@@ -37,7 +37,10 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       27 of 27 valid SPIR-V. The first text is drawn. Through the tutorial's court: 438 of 438 (a shadow sampler with a
       bias needed `GL_EXT_texture_shadow_lod`, as textureLod already did).
 - [ ] [#11](../../../issues/11) Every program of the game, not only the ones a run met: where Tennis keeps them (`42`, #2).
-- [ ] The controller button icons come out as "?": the stand-in fonts lack the Nintendo extension font's glyphs.
+- [x] The controller button icons came out as "?": the stand-in fonts lacked the Nintendo extension font's glyphs.
+      They get icons of their own where the button is known, a blank button elsewhere, or the console's font with
+      `--ext` ([research.md](research.md#the-button-icons-27112026)).
+- [ ] Which buttons U+E0AB ("Confirmar"), E0AD, E0AE, E0F1 and E0F2 are: blank buttons in the stand-in fonts.
 
 ## F4 — First picture
 
@@ -45,8 +48,7 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       libvpx) and the title screen draws on Vulkan.
 - [x] The title screen's text samples its font (it read the movie's texture: two texture pools shared one slot table).
 - [x] Only some characters of the title screen's text are drawn: the glyph staging texture was taken as written by
-      the GPU ([research.md](research.md#the-texts-glyph-cache-27112026)). The button icons stay "?" (the stand-in
-      fonts).
+      the GPU ([research.md](research.md#the-texts-glyph-cache-27112026)).
 - [ ] Some movie frames show blocks of an older picture (the VP9 decode or its frame order).
 - [x] After the title screen (A): `CallCommands with a null handle` from `basic+0x11a6b38`. The control memory's usage
       saturated, so the engine took recordings as empty ([research.md](research.md#the-engines-cache-of-recorded-commands-26112026)).
@@ -63,7 +65,10 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       ([research.md](research.md#tessellation-27112026)); 128 such programs are registered, the others not yet met.
 - [ ] An FS of the free match samples a 2D `R16G16_UNORM` texture with a depth compare (Vulkan validation
       VUID-vkCmdDrawIndexed-None-06479; the runtime has no depth twin for that format).
-- [ ] A compute program whose texture handle comes from a uniform register (`tex_scr_urc_`) does not translate.
+- [x] The upper stands had no crowd: the billboards' rectangles come from a compute program whose texture handle is
+      in a uniform register (`TEX.URC`, now translated), and their camera block from a view of a buffer that the engine
+      makes by patching the NVNbuffer's offset field, at the NVN2 driver's +0x18 and not where the runtime had it
+      ([research.md](research.md#the-crowd-in-the-stands-27112026)).
 - [ ] One frame of the main menu's transition into Historia is solid blue.
 - [ ] A cutscene of Historia's intro stayed half-way through a cross-fade between two shots for 20 s in one run.
 - [x] The grass is speckled with black: an EXIT's own predicate operand was dropped, so the lanes under the
@@ -74,8 +79,9 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 
 ## F5 — Playable
 
-- [ ] Controllers, audio, movies, saves; a match from start to end. Reached: the tutorial ends and saves, the
-      menus, a free match starts and plays (`tools/run/scripts/match.txt`).
+- [ ] Controllers, audio, movies, saves. Reached: the tutorial ends and saves, the menus, a free match plays to its end,
+      saves and unlocks a character, and the next starts (`tools/run/scripts/matches.txt`,
+      [research.md](research.md#a-match-to-its-end-27112026)).
 
 ## F6 and later
 
