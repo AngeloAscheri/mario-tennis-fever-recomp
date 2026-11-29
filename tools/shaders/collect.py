@@ -6,7 +6,8 @@ and newcomers had to know them. Each translated program lets the run get further
 until a run finds nothing missing, the same programs keep failing to translate, or --rounds runs out.
 
 Needs build/game.json (tools/setup.py) and build/sm86/instructions.json (sm86/spec/README.md); the runs go through
-tools/run/boot.py, so its toolchain or --box applies.
+tools/run/boot.py, so its toolchain or --box applies, and so does the translation: with --box, translate.py runs in the
+container too, since its glslc and spirv-val live there.
 
 Usage: uv run tools/shaders/collect.py [--rounds 5] [--seconds 20] [--box NAME]
 Writes build/shader-dump/ (the dumped programs), build/spirv/ (their SPIR-V), build/run/shaders.log (the last run).
@@ -14,6 +15,7 @@ Writes build/shader-dump/ (the dumped programs), build/spirv/ (their SPIR-V), bu
 
 import argparse
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -21,6 +23,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/run"))
+
+from boot import in_box  # noqa: E402  (the same container as the runs)
+
 SPEC = ROOT / "build/sm86/instructions.json"
 DUMP = ROOT / "build/shader-dump"
 SPIRV = ROOT / "build/spirv"
@@ -33,9 +39,10 @@ def missing(dump: Path, spirv: Path) -> set[str]:
     return {code.stem for code in dump.glob("*.code") if not (spirv / f"{code.stem}.spv").exists()}
 
 
-def collect(run_game: Callable[[int], bool], translate: Callable[[], None], dump: Path, spirv: Path,
+def collect(run_game: Callable[[int], bool], translate: Callable[[], bool], dump: Path, spirv: Path,
             rounds: int) -> int:
-    """The loop: run_game(round) -> whether the run happened; translate() turns the dump into SPIR-V."""
+    """The loop: run_game(round) -> whether the run happened; translate() turns the dump into SPIR-V and tells
+    whether the translator ran to its end (programs it could not make are in failed.tsv, not a failure here)."""
     tried: set[str] = set()
     for n in range(1, rounds + 1):
         print(f"round {n}: running the game with MKW_SPIRV_DUMP={dump}", flush=True)
@@ -52,7 +59,10 @@ def collect(run_game: Callable[[int], bool], translate: Callable[[], None], dump
                   f"in {spirv / 'failed.tsv'} (the translator's work list)")
             return 1
         print(f"round {n}: {len(new)} new programs without SPIR-V, translating", flush=True)
-        translate()
+        if not translate():
+            print("the translator stopped: its error is above (a missing glslc or spirv-val: install the toolchain, "
+                  "tools/build/README.md, or pass --box NAME)")
+            return 1
         tried |= todo
     left = missing(dump, spirv)
     print(f"stopped after {rounds} rounds with {len(left)} programs still missing: run again or raise --rounds")
@@ -87,12 +97,13 @@ def main() -> int:
         subprocess.run(cmd, cwd=ROOT)  # exits 1 at the game's stop too: whether the run happened is the log's age
         return LOG.is_file() and LOG.stat().st_mtime >= start
 
-    def translate() -> None:
-        cmd = [sys.executable, str(ROOT / "tools/shaders/translate.py"), "--shaders", str(INDEX), "--out", str(SPIRV),
-               "--dumped", str(DUMP), "--dumped-only"]
+    def translate() -> bool:
+        q = shlex.quote
+        cmd = (f"cd {q(str(ROOT))} && uv run tools/shaders/translate.py --shaders {q(str(INDEX))} "
+               f"--out {q(str(SPIRV))} --dumped {q(str(DUMP))} --dumped-only")
         if args.jobs:
-            cmd += ["--jobs", str(args.jobs)]
-        subprocess.run(cmd, cwd=ROOT, check=True)
+            cmd += f" --jobs {args.jobs}"
+        return subprocess.run(in_box(args.box, cmd)).returncode == 0
 
     return collect(run_game, translate, DUMP, SPIRV, args.rounds)
 
