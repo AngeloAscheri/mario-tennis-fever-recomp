@@ -10,4 +10,5 @@ Run with `uv run pytest -q` (seconds). None needs the game: they run in CI on ev
 | `test_unpack_engine.py` | The engine unpacker on synthetic chunks from an inverse encoder (all six threads, MT19937 against the C++ reference) |
 | `test_make_shared_fonts.py` | The stand-in fonts' BFTTF container reads back as the runtime reads it |
 | `test_boot_explain.py` | `tools/run/boot.py` finds the SDK call to replace in a stop's stack |
+| `test_glsl_tex_dyn.py` | TEX by a handle in a uniform register and ULEA's carry out (`sm86/translate/glsl`) |
 | `test_lifter.py` | Plain instructions lift; the ARMv8.1-8.3 classes agree with Unicorn (`tools/cpu/lift_diff.py`) |
