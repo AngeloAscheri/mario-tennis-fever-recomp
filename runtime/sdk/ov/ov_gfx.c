@@ -121,6 +121,7 @@ static void ov_hdr_status(Cpu *c) {
     uint8_t *on = arg_p(c, 0);
     uint32_t *format = arg_p(c, 1);
     uint16_t *peak = arg_p(c, 2), p, w;
+    gfx_hdr_asked();   // a game that asks draws HDR when told to: its swapchain may be HDR10 from the next present
     int hdr = gfx_hdr_output(&p, &w);
     static int logged = -1;
     if (logged != hdr) logged = hdr, rt_log("vi: QueryDisplayHdrStatus -> %s (peak %u nits)", hdr ? "HDR10" : "SDR", p);

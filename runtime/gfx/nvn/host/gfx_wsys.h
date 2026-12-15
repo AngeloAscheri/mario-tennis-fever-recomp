@@ -22,7 +22,7 @@ int wsys_probe_click(int where);
 // ---- gfx_hdr.c, for gfx_present.c's swapchain
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out);   // 1: HDR10 picked into *out
 void gfx_hdr_metadata(VkSwapchainKHR sc);  // VK_EXT_hdr_metadata of a new HDR10 swapchain
-int gfx_hdr_cfg_changed(void);             // MKW_HDR differs from the one the swapchain was made with
+int gfx_hdr_cfg_changed(void);             // MKW_HDR, or whether the game asked for HDR, differs from the swapchain's
 
 // ---- what gfx_present.c provides the back end
 void gfx_window_mark_dirty(void);          // the window changed size: the next present rebuilds the swapchain

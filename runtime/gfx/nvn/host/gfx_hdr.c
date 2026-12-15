@@ -3,6 +3,11 @@
 // Why: players with HDR screens (#168) and Adrià's decisions of 12/11/2026: MKW_HDR auto (the default: HDR when the
 // display is in HDR, as the console turns it on by itself) or off; peak and paper white from the system; followed live
 // (the window's HDR event and the setting rebuild the swapchain, and the game asks again every frame).
+// Only for a game that draws HDR, known by its asking nn::vi for the display's HDR status (gfx_hdr_asked): until it
+// asks, the swapchain stays SDR and the system maps the game's SDR picture onto an HDR screen, as it does for any SDR
+// window. Mario Tennis Fever never asks (no nn::vi HDR import in main or basic) and always presents 8-bit sRGB; an
+// HDR10 swapchain took those bytes as PQ codes: every colour saturated and clipped (user report, 15/12/2026). MKW asks
+// on its first frames, so its swapchain is made again in HDR10 at the next present and it draws PQ from its next ask.
 // The display is in HDR when SDL says so (Windows, Wayland with colour management); where SDL cannot tell (X11, inside
 // gamescope) when the surface offers HDR10, as gamescope does only with its HDR on.
 // MKW_HDR_FAKE=1 answers HDR10 to the game on an SDR swapchain, to see what the game draws then on a machine without
@@ -26,6 +31,8 @@ enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000 };   // scR
 static volatile int32_t g_on;              // the swapchain is HDR10
 static volatile uint32_t g_peak, g_white;  // nits, as told to the game
 static char g_cfg[8];                      // the MKW_HDR the swapchain was made with
+static volatile int32_t g_asked;           // the game asked for the HDR status: it draws HDR when told to
+static int32_t g_made_asked;               // g_asked when the swapchain was made
 
 // Everything below that differs from the console's HDR (the player's peak and paper white, MKW_HDR_SYSTEM) is the
 // RenoDX tone mapper's (MKW_HDR_TONEMAP=psychov, gfx_shader.c): a player who keeps the game's curve gets the system's
@@ -84,13 +91,20 @@ int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
     return on;
 }
 
-int gfx_hdr_cfg_changed(void) { return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0; }
+int gfx_hdr_cfg_changed(void) {
+    return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0 || __atomic_load_n(&g_asked, __ATOMIC_ACQUIRE) != g_made_asked;
+}
+
+void gfx_hdr_asked(void) {
+    if (!__atomic_load_n(&g_asked, __ATOMIC_RELAXED)) __atomic_store_n(&g_asked, 1, __ATOMIC_RELEASE);
+}
 
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out) {
     snprintf(g_cfg, sizeof g_cfg, "%s", cfg_value("MKW_HDR"));
+    g_made_asked = __atomic_load_n(&g_asked, __ATOMIC_ACQUIRE);
     float white = 0, headroom = 0;
     int sys = wsys_hdr(&white, &headroom), found = 0;
-    if (strcmp(g_cfg, "off") && sys != 0 && vk_ctx()->has_colorspace)
+    if (strcmp(g_cfg, "off") && g_made_asked && sys != 0 && vk_ctx()->has_colorspace)
         for (int pass = 0; pass < 2 && !found; pass++)   // A2B10G10R10 first, as the game's RGB10A2 window
             for (uint32_t i = 0; i < n && !found; i++)
                 if (fmts[i].colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT &&
@@ -102,10 +116,12 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
     if (p < w) p = w;
     g_white = w, g_peak = p;
     static int logged = -1;
-    if (logged != found) {
-        logged = found;
+    int why = found ? 1 : !strcmp(g_cfg, "off") ? 2 : !g_made_asked ? 3 : sys == 0 ? 4 : 5;
+    if (logged != why) {
+        logged = why;
         if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MKW_HDR %s)", p, w, g_cfg);
         else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
+        else if (!g_made_asked) rt_log("gfx: SDR output: the game has not asked for the display's HDR status (it draws SDR)");
         else if (sys == 0) rt_log("gfx: SDR output: the display is not in HDR");
         else rt_log("gfx: SDR output: the display offers no HDR10 format%s", vk_ctx()->has_colorspace ? "" :
                     " (no VK_EXT_swapchain_colorspace)");
