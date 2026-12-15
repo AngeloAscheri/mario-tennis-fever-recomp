@@ -2,7 +2,7 @@
 Linux AppImage or the Windows zip. Only the runtime, its libraries and setup/ go in, never anything of the game: a dev
 folder that also holds the built game (mkwgame.*, spirv/, the caches) packs the same release.
 
-Linux: the AppImage's AppRun keeps a copy of mkw in ${XDG_DATA_HOME:-~/.local/share}/mkw-recomp, updated when the
+Linux: the AppImage's AppRun keeps a copy of mkw in ${XDG_DATA_HOME:-~/.local/share}/mtf-recomp, updated when the
 AppImage brings a new one, links setup/ there to the mount (a new path on every start) and starts it with the bundled
 libraries first on the library path. The runtime keeps using the folder of its executable for the game the setup builds,
 its settings and caches, as in the Windows zip; the read-only mount only holds the tools. The libraries come from the
@@ -14,7 +14,7 @@ AArch64 (--target linux-aarch64): the same AppImage from build/dist/linux-aarch6
 (sysroot.py --arch aarch64), packed with this machine's appimagetool and the aarch64 type-2 runtime.
 
 Usage: uv run tools/build/release.py --target linux|linux-aarch64|windows --version 0.1.0
-       writes build/release/mkw-recomp-<version>-x86_64.AppImage, -aarch64.AppImage or -windows-x64.zip
+       writes build/release/mtf-recomp-<version>-x86_64.AppImage, -aarch64.AppImage or -windows-x64.zip
 """
 
 import argparse
@@ -66,7 +66,7 @@ if [ "${1:-}" = --prepare-next ]; then
     export LD_LIBRARY_PATH="$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     exec "$here/setup/python/bin/python3" -I "$here/setup/src/tools/prepare/prepare.py" --runtime "$here" --next "$@"
 fi
-home=${XDG_DATA_HOME:-$HOME/.local/share}/mkw-recomp
+home=${XDG_DATA_HOME:-$HOME/.local/share}/mtf-recomp
 mkdir -p "$home"
 if ! cmp -s "$here/mkw" "$home/mkw"; then
     # a rename, not a write over it: a mkw still running keeps its old file
@@ -80,10 +80,10 @@ exec "$home/mkw" "$@"
 
 DESKTOP = """[Desktop Entry]
 Type=Application
-Name=mkw-recomp
-Comment=Static recompilation of Mario Kart World; builds the game from your own copy
+Name=Mario Tennis Fever Recomp
+Comment=Static recompilation of Mario Tennis Fever; builds the game from your own copy
 Exec=AppRun
-Icon=mkw-recomp
+Icon=mtf-recomp
 Categories=Game;
 Terminal=false
 """
@@ -128,7 +128,7 @@ def check_no_game(root: Path) -> None:
 
 def licenses(dst: Path) -> None:
     dst.mkdir()
-    shutil.copy2(ROOT / "LICENSE", dst / "mkw-recomp-LICENSE")
+    shutil.copy2(ROOT / "LICENSE", dst / "mtf-recomp-LICENSE")
     for name, rel in THIRD_PARTY.items():
         shutil.copy2(ROOT / rel, dst / name)
     for name, rel in LICENSES.items():
@@ -151,13 +151,13 @@ def linux(dist: Path, version: str, arch: str = "x86_64") -> Path:
     check_no_game(app)
     (app / "AppRun").write_text(APPRUN)
     (app / "AppRun").chmod(0o755)
-    (app / "mkw-recomp.desktop").write_text(DESKTOP)
-    subprocess.run([sys.executable, str(ROOT / "tools/build/icon.py"), str(app / "mkw-recomp.png")], check=True)
-    (app / ".DirIcon").symlink_to("mkw-recomp.png")
+    (app / "mtf-recomp.desktop").write_text(DESKTOP)
+    subprocess.run([sys.executable, str(ROOT / "tools/build/icon.py"), str(app / "mtf-recomp.png")], check=True)
+    (app / ".DirIcon").symlink_to("mtf-recomp.png")
     # this machine's appimagetool packs either architecture; the runtime is the target's
     tool, runtime = fetch(*PINS["appimagetool"]), fetch(*PINS["runtime" if arch == "x86_64" else f"runtime-{arch}"])
     tool.chmod(0o755)
-    out = OUT / f"mkw-recomp-{version}-{arch}.AppImage"
+    out = OUT / f"mtf-recomp-{version}-{arch}.AppImage"
     # appimagetool is an AppImage itself: extracted and run, no FUSE in a container. Into a .part then renamed: an
     # AppImage of the same name still mounted (a test of it) made mksquashfs fail with "Text file busy" (09/11/2026).
     env = dict(os.environ, ARCH=arch, APPIMAGE_EXTRACT_AND_RUN="1")
@@ -177,18 +177,18 @@ def windows(dist: Path, version: str, noavx2: bool = False) -> Path:
     """The Windows zip. noavx2: the package for CPUs without AVX2 (#82): the same setup/ and DLLs, mkw.exe built for
     x86-64-v2 (build/dist/windows-noavx2) and setup/cpu-level naming v2, so the setup compiles the game code for v2 and
     the updater keeps the player on this package."""
-    out = OUT / f"mkw-recomp-{version}-windows-x64{'-noavx2' if noavx2 else ''}.zip"
+    out = OUT / f"mtf-recomp-{version}-windows-x64{'-noavx2' if noavx2 else ''}.zip"
     exe = ROOT / "build/dist/windows-noavx2/mkw.exe" if noavx2 else dist / "mkw.exe"
     files = [exe, *(dist / d for d in WIN_DLLS), *sorted((dist / "setup").rglob("*"))]
     check_no_game(dist / "setup")
-    top = Path("mkw-recomp")
+    top = Path("mtf-recomp")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for p in files:
             if p.is_file():
                 z.write(p, top / p.relative_to(dist if p.is_relative_to(dist) else exe.parent))
         if noavx2:
             z.writestr(str(top / "setup/cpu-level"), "v2\n")
-        z.write(ROOT / "LICENSE", top / "licenses/mkw-recomp-LICENSE")
+        z.write(ROOT / "LICENSE", top / "licenses/mtf-recomp-LICENSE")
         for name, rel in THIRD_PARTY.items():
             z.write(ROOT / rel, top / "licenses" / name)
         z.write(ROOT / "tools/build/recomplauncher.json", top / "recomplauncher.json")  # RecompLauncher's setup file (#706)

@@ -1,0 +1,100 @@
+name: Release
+
+# A tag v* drafts the release: the Linux AppImage of the start screen and its setup tools, nothing of the game
+# (tools/build/release.py) nor NVIDIA's SM86 spec (the setup builds it: sm86/spec/spec.py). A draft, not a release: it
+# is published (gh release edit vX --draft=false) once the setup ran from this very package. workflow_dispatch builds it
+# and keeps it as a run artifact only. From adriadam10/mkw-recomp@63c127bc's release.yml (MIT), Linux x86-64 only for
+# now: its AArch64 and Windows packages are not set up for Tennis yet.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # vk_mem_alloc.h 3.4.0 and its sha256 (tools/build/README.md)
+  VMA_URL: https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.4.0/include/vk_mem_alloc.h
+  VMA_SHA256: 8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git ccache clang lld llvm ninja make cmake pkgconf expat binutils uv python
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # build.py's version comes from git describe
+      - name: ccache in the checkout, kept between runs (build.py compiles through it when installed)
+        run: echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+          restore-keys: ccache-${{ github.job }}-
+      - name: Git trusts the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: VMA header
+        run: |
+          mkdir -p scratchpad/vma
+          curl -sSfL -o scratchpad/vma/vk_mem_alloc.h "$VMA_URL"
+          echo "$VMA_SHA256  scratchpad/vma/vk_mem_alloc.h" | sha256sum -c -
+      - uses: actions/cache@v6
+        with:
+          path: build/sysroot
+          key: sysroot-${{ hashFiles('tools/build/sysroot.py') }}
+      - name: Steam Runtime sysroot (glibc 2.31)
+        run: uv run tools/build/sysroot.py
+      - name: Runtime and launcher
+        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --werror
+      - uses: actions/cache@v6   # the setup's downloads, each checked by sha256 before use
+        with:
+          path: build/dist/dl
+          key: dist-dl-linux-${{ hashFiles('tools/build/dist.py', 'tools/build/llvm_clang.py') }}
+          restore-keys: dist-dl-linux-
+      - name: Setup tools
+        run: uv run tools/build/dist.py --target linux
+      - name: AppImage
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          case "$GITHUB_REF" in refs/tags/v*) ;; *) version="0.0.0-${GITHUB_SHA::8}" ;; esac
+          uv run tools/build/release.py --target linux --version "$version"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: build/release/*.AppImage
+          retention-days: 7
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write  # the provenance below
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Notes (docs/project/release-template.md with the version's section of CHANGELOG.md)
+        run: uv run tools/build/notes.py --version "${GITHUB_REF_NAME#v}" --out notes.md
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/*
+      - name: GitHub release (a draft)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md --draft

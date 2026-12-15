@@ -30,6 +30,32 @@ import update  # noqa: E402
 ODD = "Recomp C ñ"  # a space and an accent, as the players' folders have
 
 
+@pytest.fixture(autouse=True)
+def prewarm_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """mtf-recomp turns the shader prewarm off (shaderstep.PREWARM); these tests check mkw-recomp's machinery for it,
+    which stays, so they run with it on. test_prewarm_off checks the setup as it ships."""
+    import shaderstep
+
+    monkeypatch.setattr(shaderstep, "PREWARM", True)
+    monkeypatch.setattr(prepare, "PREWARM", True)
+
+
+def test_prewarm_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # without pipeline-pairs.bin neither mkw --prewarm nor the game's start builds every pair's libraries, which took
+    # 24 GB for Tennis's 43 522 pairs (15/12/2026): an earlier setup's file goes, and nothing writes one
+    import shaderstep
+
+    monkeypatch.setattr(shaderstep, "PREWARM", False)
+    dest, work = tmp_path / "game", tmp_path / "work"
+    (work / "shaders").mkdir(parents=True)
+    dest.mkdir()
+    (dest / "pipeline-pairs.bin").write_bytes(b"old")
+    calls: list[str] = []
+    monkeypatch.setattr(shaderstep, "run", lambda cmd, **_: calls.append(Path(cmd[1]).name))
+    shaderstep.ensure_pairs(tmp_path / "exefs", tmp_path / "romfs", work, dest)
+    assert not (dest / "pipeline-pairs.bin").exists() and calls == []
+
+
 def test_cc_survives_spaces(tmp_path: Path) -> None:
     # the shaders step's command line as prepare.py builds it, read back as spec.py's argparse does
     cc = [str(tmp_path / ODD / "zig.exe"), "cc", "-target", "x86_64-windows-gnu"]
