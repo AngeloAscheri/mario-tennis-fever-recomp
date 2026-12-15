@@ -298,9 +298,36 @@ asked", swapchain format 44, the window's capture (ctl screen) in normal colours
 ## The RomFS archive `42`
 
 The RomFS holds one file, `42`, of 7.84 GB (base) or 8.17 GB (update). It starts with the magic `CRA.`, then a
-version-like `u16 2, u16 1` and what look like `(offset, size)` entries. Nothing is known yet beyond that.
-Questions: the index format, whether entries are compressed (and with what), and whether the update's `42` is a full
-replacement or a patch over the base one.
+version-like `u16 2, u16 1` and what look like `(offset, size)` entries.
+
+### What a run reads, and who decodes it (15/12/2026)
+
+Measured on update 327680 with a temporary trace of `nn::fs::ReadFile` (offset, size, buffer, the guest call chain
+through `x29`) and a page-protection watch on one read's buffer (its first access names the host function, which is
+the lifted `f_<address>`). Neither is in git; the patch is kept in `build/`.
+
+- `main` (nxboot) reads the first 0x1000 bytes. Every other read of `42` goes through one read wrapper of `basic`
+  (`0x7001f9d400`) on an I/O thread, so the call chain ends at a job runner, not at the reader.
+- After the header, the first read is the last 0x2f840 bytes of the file (it ends exactly at the file's end): an
+  index block. Its entropy is 7.99 bits per byte: compressed or encrypted. A 30 s run made ~6,450 reads, from 90 KB
+  to 0.8 MB.
+- The header's table: 16-byte records `(u32, u32 size, u64 offset)`, the first `u32` of the first record being the
+  record count (672), each offset the previous offset plus its size. The offsets run past the file's end, so they
+  are not file offsets (an unpacked space?). After the table, a block of names stored with every byte inverted
+  (bitwise NOT): single lowercase words (asset kinds and scene names), likely the parts paths are built from.
+- No `BNSH`, `BNTX` or frame magic of Zstandard or LZ4 appears in plain anywhere in the file, and the reads do not
+  decompress as magicless Zstandard: the contents are encrypted.
+- The first access to the index block is from `f_7001f96620`, and it reads the block's last 0x40 bytes first (a
+  footer). That function derives a 32-bit key with the CPU's CRC32 instructions over three 8-byte ASCII constants built
+  in its code, the block's sizes and a fixed XOR; the key's low 3 bits pick one of eight nearly identical variants
+  (each XORs the key with a different repeated-nibble constant and uses CRC32 or CRC32C), which then process the data
+  in 16-byte steps through `f_70020e4170`. It reads in pieces of at most 1 GiB and calls a routine with the read
+  wrapper as a callback (`f_70020e27f0`), which may be the decompressor.
+- The engine's strings name the shader files `ArchiveShader-%s.bnsh` (and `__ArchiveShader.bnsh`), so the programs
+  are BNSH as in Mario Kart World: once decoded, mkw-recomp's `tools/shaders/extract.py` `bnsh_stages` reads them.
+
+Open: the footer's layout, the 16-byte step of `f_70020e4170`, whether data is compressed after decryption (the engine
+links LZ4 and Zstandard), how names map to entries, and whether the update's `42` replaces the base one.
 
 ## Sources
 
