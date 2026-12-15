@@ -63,8 +63,11 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] Tessellation: the free match (`tools/run/scripts/match.txt`) draws one program a frame with TCS, TES and a
       geometry stage that emits its own vertices: the grass blades around the players' feet. Translated and drawn
       ([research.md](research.md#tessellation-27112026)); 128 such programs are registered, the others not yet met.
-- [ ] An FS of the free match samples a 2D `R16G16_UNORM` texture with a depth compare (Vulkan validation
-      VUID-vkCmdDrawIndexed-None-06479; the runtime has no depth twin for that format).
+- [x] An FS of the free match samples a 2D `R16G16_UNORM` texture with a depth compare (Vulkan validation
+      VUID-vkCmdDrawIndexed-None-06479): colour textures in shadow slots read a depth twin drawn from their first
+      channel ([research.md](research.md#colour-textures-in-shadow-slots-15122026)).
+- [x] On an HDR display the colours were saturated: the SDR picture went to an HDR10 swapchain as PQ. HDR10 only for
+      a game that asks nn::vi for HDR; Tennis never does ([research.md](research.md#hdr-output-and-an-sdr-game-15122026)).
 - [x] The upper stands had no crowd: the billboards' rectangles come from a compute program whose texture handle is
       in a uniform register (`TEX.URC`, now translated), and their camera block from a view of a buffer that the engine
       makes by patching the NVNbuffer's offset field, at the NVN2 driver's +0x18 and not where the runtime had it

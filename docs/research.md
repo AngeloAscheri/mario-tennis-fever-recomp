@@ -257,6 +257,38 @@ shoulder shapes around Noto Sans Bold's letters, outlined or filled with the let
 unknown ones, so no "?" is left on the way to a match; `--ext` serves the console's own Nintendo extension font, dumped
 by the player, for exact icons.
 
+### Colour textures in shadow slots (15/12/2026)
+
+The match's lighting program (four variants of one fragment program) filters two shadow arrays with four-tap PCF. On
+the frames of the court's introduction, before the match, its second shadow slot holds a 1024x1024 `R16G16_UNORM`
+render target instead of a depth texture: a binding left from the scene before, a different texture each run. Maxwell
+compares against the first channel of any float or normalized format; Vulkan compares only on depth formats
+(VUID-vkCmdDrawIndexed-None-06479). RADV compares it anyway, so nothing showed on AMD; other drivers may return
+anything. mkw-recomp's depth twin covered only an `R32_SFLOAT` texture the CPU fills (MKW's minimap). Longshot (GPL,
+idea only) binds nothing when a stale handle names a colour texture for a compare; drawing the twin keeps the
+console's result.
+
+The runtime now gives any float or normalized 2D, 2D array or cube texture in a shadow slot a D32_SFLOAT twin drawn
+from its first channel (gfx/vk/tex/vk_tex_twin.c, runtime/shaders/texture/depth_twin.frag), before the draw or
+dispatch that samples it and outside a render pass (gfx/vk/exec/vk_exec_view.c vk_exec_depth_twins). A twin is drawn
+again on its first use in each command buffer and after each write to its colour image recorded since: the chunks of
+MKW_REPLAY_PAR record one submission on several threads in any order, so whether a twin is current is only known for
+the command buffer a thread records. Shadow slots that hold a depth texture are remembered per thread without the
+texture lock. The drawing goes through the recorder thread's calls only (`vkCmdSetViewportWithCount`, not
+`vkCmdSetViewport`: a call without a packet ran at once on the replay thread, out of order, VUID 08608 and a threading
+error in the first try). Result (match.txt with validation, dc-twin3): no 06479; two twins drawn per run; the full
+match plays at ~60 fps as before (twin-matches against quiver).
+
+### HDR output and an SDR game (15/12/2026)
+
+On an HDR desktop the picture was saturated and clipped, while MKW_SHOTS pictures (read before the present) were
+right. mkw-recomp makes an HDR10 swapchain whenever the display is in HDR, because Mario Kart World asks nn::vi for the
+display's HDR status and then draws its own PQ picture. Tennis imports no nn::vi HDR call (main and basic) and always
+presents 8-bit sRGB: the HDR10 swapchain took those bytes as PQ codes. The swapchain is now HDR10 only once the game
+has asked (gfx/nvn/host/gfx_hdr.c gfx_hdr_asked, from sdk/ov/ov_gfx.c); until then it is SDR and the system maps the
+picture onto the HDR screen as for any SDR window. Checked on KDE Wayland with HDR on: "SDR output: the game has not
+asked", swapchain format 44, the window's capture (ctl screen) in normal colours.
+
 ### Open questions
 
 1. Where does the engine keep its shaders? `nvnProgramSetShaders` is imported; the `sysCustomShader*` names suggest a
