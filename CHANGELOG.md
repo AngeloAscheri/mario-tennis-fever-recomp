@@ -15,9 +15,15 @@ game from your own dump of Mario Tennis Fever on your machine. Nothing of the ga
 - The shaders are read from the game's encrypted archive `42`, decrypted from your own dump: 28,923 programs, all
   translated (`tools/cra.py`; #2, #11).
 - The start screen is Mario Tennis Fever's: its name, a tennis ball and a court, updates from this repository; no
-  Mario Kart World mods page or Discord activity.
+  Mario Kart World mods page, package picker, Discord activity or Mario Kart-only hacks.
 - The runtime builds without the game and without warnings in CI (#10), and releases are built by GitHub Actions.
 
 ### Tested
 
-PENDING
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), run on Fedora 45 with an
+  RX 6700 XT (RADV) outside any container: the start screen found the dump tool's folder (base game and update
+  327680) and took the newest; the setup copied and checked it, rebuilt the engine, built the game code and translated
+  all 28,923 shader programs in about 2 minutes; the game then started from the AppImage to its title screen and ran 75
+  seconds at 58 fps with no fatal error.
+- The start screen in Spanish: the game files, settings and tools pages.
+- `uv run pytest -q`, ruff, the content guard and the runtime built with `--werror`.

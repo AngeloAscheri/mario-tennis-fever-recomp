@@ -66,10 +66,14 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "加速"
 
+#, fuzzy
+#| msgid ""
+#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
+#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
-"The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-"most 60 frames a second."
+"The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
+"at most 60 frames a second."
 msgstr "整个游戏都会加快：菜单、影片、读取和比赛。按住或按下 F2。画面最多每秒显示 60 帧。"
 
 msgctxt "UI_MENU_TURBO_HOLD"
@@ -100,10 +104,12 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "每次相同的随机"
 
+#, fuzzy
+#| msgid ""
+#| "The game draws the same random numbers in every session: the same title course, the same items. "
+#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
-msgid ""
-"The game draws the same random numbers in every session: the same title course, the same items. "
-"For testing."
+msgid "The game draws the same random numbers in every session. For testing."
 msgstr "游戏每次都使用相同的随机数：标题画面的赛道和道具都相同。用于测试。"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
@@ -968,9 +974,12 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "摇杆死区"
 
+#, fuzzy
+#| msgid ""
+#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
-"How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
+"How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
 msgstr "摇杆需要倾斜多少才算输入。松开摇杆时卡丁车仍在移动的话请调高。"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
@@ -2061,8 +2070,10 @@ msgctxt "UI_LAUNCH_BACK"
 msgid "Back"
 msgstr "返回"
 
+#, fuzzy
+#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgid "Game files ready"
 msgstr "游戏文件已就绪（版本 1.0.0/1.8.0）"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"

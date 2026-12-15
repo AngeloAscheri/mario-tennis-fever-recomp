@@ -66,10 +66,14 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "터보"
 
+#, fuzzy
+#| msgid ""
+#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
+#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
-"The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-"most 60 frames a second."
+"The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
+"at most 60 frames a second."
 msgstr "메뉴, 영상, 로딩, 레이스 등 게임 전체가 빨라집니다. F2를 누르고 있거나 눌러서 전환합니다. 화면에는 초당 최대 60프레임까지 표시됩니다."
 
 msgctxt "UI_MENU_TURBO_HOLD"
@@ -100,10 +104,12 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "항상 같은 랜덤"
 
+#, fuzzy
+#| msgid ""
+#| "The game draws the same random numbers in every session: the same title course, the same items. "
+#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
-msgid ""
-"The game draws the same random numbers in every session: the same title course, the same items. "
-"For testing."
+msgid "The game draws the same random numbers in every session. For testing."
 msgstr "매번 같은 난수를 사용합니다. 타이틀 코스와 아이템이 항상 같아집니다. 테스트용입니다."
 
 msgctxt "UI_MENU_FREEZE_KEYS"
@@ -1007,9 +1013,12 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "스틱 데드존"
 
+#, fuzzy
+#| msgid ""
+#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
-"How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
+"How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
 msgstr "스틱을 얼마나 기울여야 입력으로 인식되는지입니다. 스틱을 놓아도 카트가 움직이면 올리세요."
 
 msgctxt "UI_MENU_BUTTON_ICONS"
@@ -2107,8 +2116,10 @@ msgctxt "UI_LAUNCH_BACK"
 msgid "Back"
 msgstr "뒤로"
 
+#, fuzzy
+#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgid "Game files ready"
 msgstr "게임 파일 준비 완료(버전 1.0.0/1.8.0)"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"

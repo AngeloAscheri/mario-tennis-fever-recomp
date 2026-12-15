@@ -66,10 +66,14 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "ターボ"
 
+#, fuzzy
+#| msgid ""
+#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
+#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
-"The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-"most 60 frames a second."
+"The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
+"at most 60 frames a second."
 msgstr "メニュー、ムービー、読み込み、レースなど、ゲーム全体が速くなります。F2を押している間、または押すたびに切り替わります。画面表示は最大60フレーム/秒です。"
 
 msgctxt "UI_MENU_TURBO_HOLD"
@@ -100,10 +104,12 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "毎回同じランダム"
 
+#, fuzzy
+#| msgid ""
+#| "The game draws the same random numbers in every session: the same title course, the same items. "
+#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
-msgid ""
-"The game draws the same random numbers in every session: the same title course, the same items. "
-"For testing."
+msgid "The game draws the same random numbers in every session. For testing."
 msgstr "ゲームが毎回同じ乱数を使います。タイトルのコースもアイテムも同じになります。テスト用です。"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
@@ -988,9 +994,12 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "スティックのデッドゾーン"
 
+#, fuzzy
+#| msgid ""
+#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
-"How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
+"How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
 msgstr "スティックを倒したと判定されるまでの量。スティックを離してもカートが動く場合は上げてください。"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
@@ -2086,8 +2095,10 @@ msgctxt "UI_LAUNCH_BACK"
 msgid "Back"
 msgstr "もどる"
 
+#, fuzzy
+#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgid "Game files ready"
 msgstr "ゲームファイルの準備完了（バージョン 1.0.0/1.8.0）"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"

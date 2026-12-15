@@ -1321,12 +1321,9 @@ static void setup_steps(const SetupState &st, bool ready, float act_h) {
         L.picking = 1;
         SDL_ShowOpenFolderDialog(picked, nullptr, L.win, nullptr, false);
     }
-    ImGui::SameLine();
-    static const SDL_DialogFileFilter kPack[] = {{"Switch 2 package (.nup, .nx)", "nup;nx"}};
-    if (ImGui::Button(menu_text(UI_LAUNCH_PICK_NUP), ImVec2(0, act_h))) {   // the dump as one file (runtime/sdk/fs/pack.h)
-        L.picking = 1;
-        SDL_ShowOpenFileDialog(picked, nullptr, L.win, kPack, 1, nullptr, false);
-    }
+    // mtf-recomp: no "Choose .nup or .nx file" button: Tennis's setup takes folders only (tools/prepare/gamesource.py;
+    // mkw-recomp's .nup/.nx reader, nup.py, is not ported), so a package picked here could only fail the setup
+    (void)UI_LAUNCH_PICK_NUP;
     found_copies();
     step_end();
     step_head(2, false, menu_text(UI_LAUNCH_ROMFS_MODE));

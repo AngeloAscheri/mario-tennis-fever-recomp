@@ -68,7 +68,7 @@ msgstr ""
 
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
-"The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
+"The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows at "
 "most 60 frames a second."
 msgstr ""
 
@@ -102,7 +102,7 @@ msgstr ""
 
 msgctxt "UI_MENU_SEED_DESC"
 msgid ""
-"The game draws the same random numbers in every session: the same title course, the same items. "
+"The game draws the same random numbers in every session. "
 "For testing."
 msgstr ""
 
@@ -947,7 +947,7 @@ msgid "Stick dead zone"
 msgstr ""
 
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
-msgid "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
+msgid "How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
 msgstr ""
 
 msgctxt "UI_MENU_BUTTON_ICONS"
@@ -2031,7 +2031,7 @@ msgid "Back"
 msgstr ""
 
 msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgid "Game files ready"
 msgstr ""
 
 msgctxt "UI_LAUNCH_FILES_MISSING"

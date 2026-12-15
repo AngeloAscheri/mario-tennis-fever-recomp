@@ -66,10 +66,14 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "เทอร์โบ"
 
+#, fuzzy
+#| msgid ""
+#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
+#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
-"The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-"most 60 frames a second."
+"The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
+"at most 60 frames a second."
 msgstr ""
 "ทั้งเกมทำงานเร็วขึ้น: เมนู ภาพยนตร์ การโหลด และการแข่ง กดค้างหรือกด F2 หน้าจอแสดงสูงสุด 60 "
 "เฟรมต่อวินาที"
@@ -102,10 +106,12 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "สุ่มเหมือนเดิมทุกครั้ง"
 
+#, fuzzy
+#| msgid ""
+#| "The game draws the same random numbers in every session: the same title course, the same items. "
+#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
-msgid ""
-"The game draws the same random numbers in every session: the same title course, the same items. "
-"For testing."
+msgid "The game draws the same random numbers in every session. For testing."
 msgstr "เกมสุ่มตัวเลขชุดเดิมในทุกเซสชัน: สนามหน้าไตเติลเดิม ไอเทมเดิม สำหรับการทดสอบ"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
@@ -1041,9 +1047,12 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "โซนเดดของสติ๊ก"
 
+#, fuzzy
+#| msgid ""
+#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
-"How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
+"How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
 msgstr "ต้องเอียงสติ๊กแค่ไหนจึงนับ เพิ่มค่านี้ถ้าคาร์ทไถลทั้งที่ปล่อยสติ๊ก"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
@@ -2153,8 +2162,10 @@ msgctxt "UI_LAUNCH_BACK"
 msgid "Back"
 msgstr "กลับ"
 
+#, fuzzy
+#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgid "Game files ready"
 msgstr "ไฟล์เกมพร้อมแล้ว (เวอร์ชัน 1.0.0 หรือ 1.8.0)"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"
