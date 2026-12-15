@@ -19,6 +19,7 @@ import csv
 import functools
 import hashlib
 import itertools
+import json
 import os
 import struct
 import sys
@@ -289,6 +290,46 @@ def everywhere(romfs: Path, exefs: Path, everything: bool = False):
             yield from found
 
 
+# mtf-recomp: Tennis keeps its RomFS in one encrypted archive, 42 (tools/cra.py). Its shader archives are FSHA members
+# of NARC packages (each model's own, and shader/), plus a SARC (shader/ui2d/ui2d.arc) and two BNSH in the engine.
+_CRA = None
+
+
+def _cra_open(romfs: Path, modules: Path) -> None:
+    global _CRA
+    sys.path.insert(0, str(ROOT / "tools"))
+    import cra
+
+    _CRA = cra.open_dump(romfs, modules)
+
+
+def _cra_scan(index: int) -> list[tuple[str, bytes]]:
+    import cra
+
+    e = _CRA.entries[index]
+    if not e.size or e.name.endswith((".bfstm", ".webm", ".bfsar")):  # sound and movies: no shaders
+        return []
+    data = cra.unwrap(_CRA.read(e))
+    if data[:4] != b"NARC":  # models, effects (.nptl) and others are NARC packages
+        return containers(e.name, data)
+    return [c for k, m in cra.narc_members(data) for c in containers(f"{e.name}#{k}", m)]
+
+
+def cra_archives(romfs: Path, modules: Path):
+    """Every shader container of the archive 42 (decrypted in parallel) and of the engine `basic`."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    sys.path.insert(0, str(ROOT / "recomp"))
+    from nso import Nso
+
+    _cra_open(romfs, modules)
+    yield from containers("basic", bytes(Nso(modules / "basic").image))
+    workers = min(os.cpu_count() or 1, 61) if os.name == "nt" else os.cpu_count()
+    with ProcessPoolExecutor(workers, initializer=_cra_open, initargs=(romfs, modules)) as pool:
+        for found in pool.map(_cra_scan, range(len(_CRA.entries)), chunksize=8):
+            yield from found
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--romfs", type=Path, default=DEFAULT_ROMFS)
@@ -296,12 +337,19 @@ def main() -> None:
     ap.add_argument("--shader-dir", action="store_true", help="only romfs/Shader (~10 s instead of ~2 min)")
     ap.add_argument("--everything", action="store_true", help=f"every RomFS file, not only {', '.join(SHADER_DIRS)}")
     ap.add_argument("--exefs", type=Path, default=Path(os.environ.get("MKW_GAME", "game")) / "exefs")
+    ap.add_argument("--modules", type=Path, help="mtf-recomp: folder with basic (archive 42)")
     args = ap.parse_args()
+    game = ROOT / "build/game.json"  # mtf-recomp: tools/setup.py records the dump's paths there
+    if args.romfs == DEFAULT_ROMFS and not args.romfs.exists() and game.is_file():
+        args.romfs = Path(json.loads(game.read_text())["romfs"])
     args.out.mkdir(parents=True, exist_ok=True)
     rows, seen, stages, pairs = [], set(), Counter(), set()
-    sources = archives(args.romfs)
-    if not args.shader_dir:
-        sources = itertools.chain(sources, everywhere(args.romfs, args.exefs, args.everything))
+    if (args.romfs / "42").is_file() or args.romfs.name == "42":
+        sources = cra_archives(args.romfs, args.modules or Path(json.loads(game.read_text())["modules"]))
+    else:
+        sources = archives(args.romfs)
+        if not args.shader_dir:
+            sources = itertools.chain(sources, everywhere(args.romfs, args.exefs, args.everything))
     for name, data in sources:
         if data[:4] == b"FSHA":
             try:
@@ -316,6 +364,7 @@ def main() -> None:
             continue
         program, last_vs = {}, None
         for index, slot_stage, ctl, code in found:
+            ctl = ctl[:CONTROL_SIZE]  # mtf-recomp: Tennis's records give 0xe0 bytes; the runtime's key takes 0xd8
             stage = sph_stage(code) or slot_stage or "cs"
             c1 = constants(ctl, code)
             code = trim(code, stage)

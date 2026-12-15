@@ -8,6 +8,7 @@
 | `setup.py` | One command from the user's dump: finds ExeFS/RomFS, rebuilds the engine, lifts the code, makes the fonts, writes `build/game.json` |
 | `run/boot.py` | Builds `build/mkw`, runs to the current stop and explains it (`--explain LOG` for an old log) |
 | `analysis/missing_overrides.py` | The SDK imports of `main` and the engine that no `HOST_OVERRIDE` replaces, by namespace |
+| `cra.py` | Reads the RomFS archive `42`: its table of contents from the engine `basic`, every file decrypted and checked against the engine's sums (`list`, `extract REGEX`); `narc_members` unpacks the NARC packages inside (docs/research.md, "The RomFS archive 42") |
 | `unpack_engine.py` | Rebuilds the engine `basic.nrs` from the dump's `main` into `build/engine-<version>/`, and the modules folder `recomp/gen.py` lifts |
 | `analysis/plt.py` | Names a module's PLT stubs and lists the call sites of chosen imports |
 | `make_shared_fonts.py` | Stand-in system shared fonts (BFTTF) from a free font, with button icons of our own, into `build/shared-fonts/`, for nn::pl; `--ext` takes the console's Nintendo extension font |

@@ -326,8 +326,43 @@ the lifted `f_<address>`). Neither is in git; the patch is kept in `build/`.
 - The engine's strings name the shader files `ArchiveShader-%s.bnsh` (and `__ArchiveShader.bnsh`), so the programs
   are BNSH as in Mario Kart World: once decoded, mkw-recomp's `tools/shaders/extract.py` `bnsh_stages` reads them.
 
-Open: the footer's layout, the 16-byte step of `f_70020e4170`, whether data is compressed after decryption (the engine
-links LZ4 and Zstandard), how names map to entries, and whether the update's `42` replaces the base one.
+The footer guess was wrong: the block at the end is simply the last file (`vibs.narc`), read first.
+
+### The format (solved, 15/12/2026)
+
+Measured by instrumenting the lifted decoder in `build/` (the key, the variant, the inputs and the output of each
+decryption of a 15 s run: 6,453 keys, 400 decrypted pieces) and confirmed by reading every file of both versions'
+archives with `tools/cra.py`, whose docstring has the full layout. In short:
+
+- **The table of contents is in the engine**, not in the archive: `basic`'s read-only data holds one record per file
+  (8,547 in the base game, 8,672 in 327680), with the offset and size masked by XOR and the path front-coded (a
+  shared prefix taken from an earlier record, then the record's own characters and an extension from a table in
+  `.data`), each character offset by its record's index. The files tile the archive from 0 to its end, 16-aligned.
+  The 672-record table and the inverted words at the start of `42` are not needed to read it (main reads them).
+- **Each file is encrypted on its own**, in 16-byte blocks, with a 32-bit key from its size and up to four characters
+  of its name. The reader adds stack values and a counter to both halves of the key; the CRC being linear, they
+  cancel. Eight variants (by the key's low bits, through a table of the engine) differ in the CRC (CRC32 or CRC32C),
+  the word put through it and the order the pair is stored in. The engine keeps a 32-bit sum of every file; all
+  8,671 non-empty files of 327680 decrypt whole and match it, streamed audio and movies included (`FSTM`, WebM),
+  though the game reads those in pieces (each piece's key from the piece's size: how both hold is not understood).
+- **Inside**: 2,530 files are NARC packages (models, effects `.nptl`, layouts), the rest audio streams, movies,
+  textures (`.ntex`), texts. NARC members are mostly a `Z` wrapper (u32 0x5a, u32 unpacked size, one Zstandard
+  frame). Each model's package holds its own shader archive (`FSHA` with one BNSH, as in Mario Kart World): 866
+  archives, 433 MB, 860 distinct.
+- **Shaders**: `tools/shaders/extract.py` on the archive gives 28,923 distinct stages (ps 24,647, vs 4,244, cs 25,
+  gs 7). Tennis's BNSH records give control sections of 0xe0 bytes; the runtime keys programs by the first 0xd8.
+
+### Shader programs the archive does not hold (15/12/2026)
+
+Of the 847 programs our runs dumped (`MKW_SPIRV_DUMP`), 567 are among the extracted stages. Of the other 280, 252
+have code found nowhere in the archive (every file and NARC member unpacked) nor in `main`, `basic` or `sdk`; the 28
+others have the code of an extracted stage with a different control section (bytes 0x20-0x28 differ) or a nearby
+code. The engine seems to make programs at run time from the stored ones (specialisation). Until that is
+understood, a player's setup cannot translate them ahead of time; Mario Kart World has a few of the same kind
+(`translate.py --dumped`).
+
+Open: how the engine derives those programs (where it calls `nvnProgramSetShaders` with code it built), and why the
+pieces of a streamed file decrypt with their own keys.
 
 ## Sources
 
