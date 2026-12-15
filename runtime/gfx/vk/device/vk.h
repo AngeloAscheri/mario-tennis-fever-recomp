@@ -543,6 +543,11 @@ const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view);
 // For a shadow slot (a depth-compare sampler): the D32_SFLOAT twin of a colour texture (vk_tex_twin.c), made and filled
 // on first use; NULL when img gets none (bound as it is)
 const VkTexImage *vk_texture_depth_twin_locked(const VkTexImage *img);
+// A colour texture in a shadow slot of the draw or dispatch being recorded into cb: 1 when its twin, drawn from the
+// colour image, must be drawn (again) before it; then vk_texture_depth_twin_draw_locked records that outside a render
+// pass (vk_exec_depth_twins). Texture lock held.
+int vk_texture_depth_twin_due_locked(const VkTexImage *img, VkCommandBuffer cb);
+void vk_texture_depth_twin_draw_locked(const VkTexImage *img, VkCommandBuffer cb);
 VkSampler vk_sampler_by_id_locked(int id);
 // The slot's sampler with nearest filtering and no anisotropy: a depth texture read without a compare lands on one texel
 // on the Switch although the game binds a linear sampler, and MacNativeGames samples it the same way. VK_NULL_HANDLE

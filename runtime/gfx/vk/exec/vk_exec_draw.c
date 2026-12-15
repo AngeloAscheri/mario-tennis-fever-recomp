@@ -660,6 +660,11 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     if (!vk_tmp_draw(ex, vs, has_fs ? fs : NULL)) return 0;   // the scene's camera and jitter; DLAA in SMAA's place
     if (SP.n && skip_listed(vs, has_fs ? fs : NULL)) return 0;
     PD_MARK(PD_SHADER);
+    {   // colour textures in shadow slots: their depth twins drawn first (vk_tex_twin.c)
+        const GfxShader *tw[5] = {vs, has_fs ? fs : NULL, gs, tcs, tes};
+        static const int tw_st[5] = {NVN_STAGE_VS, NVN_STAGE_FS, NVN_STAGE_GS, NVN_STAGE_TCS, NVN_STAGE_TES};
+        vk_exec_depth_twins(ex, tw, tw_st, 5);
+    }
     if (ph_following()) ph_draw(ex, vs, has_fs ? fs : NULL, msh, gs, tcs, tes);
     uint32_t fbl = feedback_prepare(ex, fs);
     if (ru_cap) ru_note_fbl(fbl);

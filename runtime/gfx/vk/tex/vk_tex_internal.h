@@ -49,6 +49,10 @@ typedef struct Tex {
     uint64_t use;                 // MKW_GPU_GUARD: newest submission part that looked it up (vk_guard_note)
     VkTexImage dtwin;             // vk_tex_twin.c: its D32_SFLOAT copy for depth-compare sampling (image NULL: none)
     VmaAllocation dtwin_alloc;
+    uint8_t dtwin_drawn;          // the twin is drawn from the colour image (else filled by the uploads)
+    uint32_t dtwin_gen;           // bumped by every write to the colour image while it has a twin (tex_twin_touched)
+    VkImageView dtwin_src;        // drawn twins: the colour image as a 2D array, all levels and layers
+    VkImageView *dtwin_att;       // drawn twins: one depth view per level and layer (level-major)
 } Tex;
 
 // A slot keeps what vk_texture_by_id resolved for it, so a draw binding skips the key lookup and the address chain: the
@@ -145,6 +149,10 @@ int tracing(uint64_t addr);
 // vk_tex_twin.c: depth twins of colour textures sampled with a depth compare
 void tex_twin_copy(Tex *e, VkCommandBuffer cb, const uint8_t *stg, VkDeviceSize total, const VkBufferImageCopy *rg, uint32_t n);
 void tex_twin_destroy(Tex *e);
+// The colour image of e was written (GPU write, storage binding or upload), texture lock held: a drawn twin is due again
+static inline void tex_twin_touched(Tex *e) {
+    if (e->dtwin.image) e->dtwin_gen++;
+}
 
 // vk_tex_alias.c: aliases (MKW_TEX_ALIAS) and GPU writes into mirrored storage
 enum { WB_SMALL = 64 << 10 };

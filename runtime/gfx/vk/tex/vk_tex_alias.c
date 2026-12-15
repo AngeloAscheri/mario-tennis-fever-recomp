@@ -207,6 +207,7 @@ static void gpu_written_locked(Tex *e) {
     e->pub.gpu_owned = 1;
     uint64_t f = vk_exec_recording_fence();
     if (f > e->wr_fence) e->wr_fence = f;
+    tex_twin_touched(e);
     if (!e->pub.mirrored) return;
     e->gpu_dirty = 1;
     storage_rewritten(e, 0, &e->gpu_gen);   // CPU writes up to here are older than this one

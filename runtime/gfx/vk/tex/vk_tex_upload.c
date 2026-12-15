@@ -336,8 +336,9 @@ static void upload(Tex *e) {
                         (unsigned long long)e->pub.addr, d->format, d->width, d->height);
     } else {
         vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, n, rg);
-        if (e->dtwin.image) tex_twin_copy(e, cb, stg, total, rg, n);   // its depth twin (vk_tex_twin.c) from the same texels
+        if (e->dtwin.image && !e->dtwin_drawn) tex_twin_copy(e, cb, stg, total, rg, n);   // its depth twin (vk_tex_twin.c)
     }
+    tex_twin_touched(e);   // a drawn twin is drawn again from the new texels (an ASTC upload included)
     barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
     vk_upload_end();
     if (acheck) {   // waits for the GPU

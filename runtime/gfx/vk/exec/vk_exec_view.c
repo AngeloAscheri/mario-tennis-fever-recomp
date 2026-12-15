@@ -438,8 +438,12 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
         // A shadow slot compares, which Vulkan allows only on depth formats: a colour texture there reads its depth
         // twin (vk_tex_twin.c; the minimap's R32_SFLOAT, val-free2 21/11/2026)
         if (img && !storage && (r->type & 0x400) && !(img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) {
+            static volatile int32_t n_colour;
             const VkTexImage *tw = vk_texture_depth_twin_locked(img);
             if (tw) img = tw;
+            else if (__atomic_fetch_add(&n_colour, 1, __ATOMIC_RELAXED) < 8)
+                rt_log("vk: texture %#llx (VkFormat %d) bound as colour in a shadow slot: it has no depth twin",
+                       (unsigned long long)img->addr, (int)img->format);
         }
         if (img) view = get_view(ex, img, &v, hv, r->type, storage, r->format), *image = img->image;
         if (img && !storage) vk_tmp_sampled(image, &view);   // the screen target at the output's size (vk_temporal.c)
@@ -460,4 +464,59 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
     }
     if (!samp) samp = r->type & 0x400 ? Z.samp_shadow : Z.samp;
     *out = (VkDescriptorImageInfo){separate || storage ? VK_NULL_HANDLE : samp, view, layout};
+}
+
+// Depth twins drawn from a colour image (vk_tex_twin.c): a shadow slot of the stages about to be bound that holds a
+// colour texture reads its twin, drawn here first when this command buffer has not drawn it since the texture's last
+// write. The drawing is outside a render pass: the open pass ends and opens again behind it, as for a texture hazard
+// (vk_exec_draw.c ph_draw). The pass ends without the texture lock (its end marks its targets written, which takes it),
+// so the textures are looked up again for the drawing. Shaders without a shadow slot cost a walk of their texture list;
+// a shadow slot that holds a depth texture or nothing is remembered per recording thread while its slot resolves the
+// same (slot_still), so it takes no texture lock: MKW_REPLAY_PAR's chunks waited on it when every draw took it.
+#define TWIN_DUE_MAX 8
+#define TWM_BITS 8
+static _Thread_local struct { uint64_t h, tok; uint32_t gen; uint8_t plain; } TWM[1 << TWM_BITS];
+
+void vk_exec_depth_twins(VkExec *ex, const GfxShader *const *sh, const int *st, int n) {
+    uint64_t due[TWIN_DUE_MAX];
+    int nd = 0, locked = 0;
+    uint32_t gen = vk_texture_slots_gen();   // before any lookup
+    for (int i = 0; i < n; i++) {
+        if (!sh[i]) continue;
+        const GfxShaderRes *res;
+        int nr = gfx_shader_resources(sh[i], GFX_RES_TEX, &res);
+        for (int r = 0; r < nr; r++) {
+            if (!(res[r].type & 0x400)) continue;
+            for (int k = 0; k < (res[r].count ? res[r].count : 1); k++) {
+                int slot = res[r].slot + k;
+                uint64_t h = slot >= 0 && slot < 128 ? ex->tex[st[i]][slot] : 0;
+                if (!h) continue;
+                typeof(TWM[0]) *m = &TWM[(h * 0x9E3779B97F4A7C15ull) >> (64 - TWM_BITS)];
+                if (m->plain && m->h == h && slot_still(&m->gen, m->tok, h, gen)) continue;
+                uint64_t tok = token_of(h);   // before the lookup
+                if (!locked) vk_texture_lock(), locked = 1;
+                const VkTexImage *img = vk_texture_by_id_locked((int)(h & 0xfffff), NULL, NULL);
+                int plain = !img || (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT);   // compared as it is
+                *m = (typeof(*m)){.h = h, .tok = tok, .gen = gen, .plain = (uint8_t)(plain && tok)};
+                if (plain || !vk_texture_depth_twin_due_locked(img, ex->cb)) continue;
+                int seen = 0;
+                for (int j = 0; j < nd; j++) seen |= (due[j] & 0xfffff) == (h & 0xfffff);
+                if (!seen && nd < TWIN_DUE_MAX) due[nd++] = h;
+            }
+        }
+    }
+    if (locked) vk_texture_unlock();
+    if (!nd) return;
+    int reopen = ex->in_pass;
+    if (reopen) vk_exec_pass_end(ex);
+    vk_texture_lock();
+    for (int j = 0; j < nd; j++) {
+        const VkTexImage *img = vk_texture_by_id_locked((int)(due[j] & 0xfffff), NULL, NULL);
+        if (img && vk_texture_depth_twin_due_locked(img, ex->cb)) vk_texture_depth_twin_draw_locked(img, ex->cb);
+    }
+    vk_texture_unlock();
+    ex->recorded++;
+    vk_exec_draw_forget();   // the drawing bound its own pipeline, descriptors and dynamic state
+    ex->dirty = VK_EXEC_DIRTY_ALL;
+    if (reopen) vk_exec_pass_begin(ex);
 }

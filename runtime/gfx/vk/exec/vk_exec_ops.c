@@ -351,6 +351,7 @@ static void op_dispatch(VkExec *ex, const p_dispatch *d) {
                k[0], k[1], k[2], k[3], d->x, d->y, d->z);
     }
     dispatch_barrier(ex);   // ends the pass; earlier writes are visible to the shader
+    vk_exec_depth_twins(ex, &cs, (const int[]){NVN_STAGE_CS}, 1);   // colour textures in shadow slots (vk_tex_twin.c)
     vk_ubo_watch(ex, NVN_STAGE_CS);   // MKW_UBO_WATCH (diag/vk_ubo_watch.c)
     bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     recent_note(cs, NULL);
@@ -405,6 +406,7 @@ static void op_dispatch_ind(VkExec *ex, const p_dispatch_ind *d) {
                k[0], k[1], k[2], k[3]);
     }
     vk_exec_barrier(ex);
+    vk_exec_depth_twins(ex, &cs, (const int[]){NVN_STAGE_CS}, 1);   // colour textures in shadow slots (vk_tex_twin.c)
     VK_MEM_USE(ip);
     bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     recent_note(cs, NULL);

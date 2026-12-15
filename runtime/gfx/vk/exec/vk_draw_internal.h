@@ -231,6 +231,9 @@ void vk_exec_cb_shutdown(void);
 void dummies_init(void);
 void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
                    VkImage *image);
+// The depth twins drawn from colour images (vk_tex_twin.c) for the shadow slots of the n shaders sh (stages st), drawn
+// before the draw or dispatch that binds them; the open pass ends and opens again around them
+void vk_exec_depth_twins(VkExec *ex, const GfxShader *const *sh, const int *st, int n);
 // GFX_TYPE_* of the view TEX/IMG resource r gets for handle h (FLOAT when nothing is bound): shader_for's answers
 int vk_exec_res_numeric(uint64_t h, const GfxShaderRes *r, int storage);
 // vk_exec_draw.c
