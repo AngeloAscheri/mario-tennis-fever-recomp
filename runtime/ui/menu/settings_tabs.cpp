@@ -195,7 +195,9 @@ static void tab_screen(float scale) {
         const char *names[2] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_PERF_OFF)};
         opt_choice_list("MKW_HDR", UI_MENU_HDR, vals, names, 2, UI_MENU_HDR_DESC);
     }
-    hdr_rows();
+    // mtf-recomp: no tone mapper rows: its programs come from tools/shaders/renodx.py, written for Mario Kart World's
+    // shaders and not run by Tennis's setup, and the peak and paper white rows act only with it
+    (void)hdr_rows;
     opt_end();
 }
 
@@ -399,18 +401,9 @@ static void tab_graphics(float scale) {
     }
     static const UiTextId texq[] = {UI_MENU_TEX_QUALITY_FULL, UI_MENU_TEX_QUALITY_HALF, UI_MENU_TEX_QUALITY_QUARTER};
     opt_choice("MKW_TEX_QUALITY", UI_MENU_TEX_QUALITY, texq, 3, UI_MENU_TEX_QUALITY_DESC);
-    {   // the game's LODDistanceRatio (sdk/fs/romfs_res.c), 2 on the console
-        static const char *const vals[] = {"1", "1.5", "2", "3", "4"};
-        const char *names[5] = {menu_text(UI_MENU_DETAIL_LOW), menu_text(UI_MENU_DETAIL_MEDIUM),
-                                menu_text(UI_MENU_DETAIL_CONSOLE), menu_text(UI_MENU_DETAIL_HIGH),
-                                menu_text(UI_MENU_DETAIL_ULTRA)};
-        opt_choice_list("MKW_DETAIL_DISTANCE", UI_MENU_DETAIL, vals, names, 5, UI_MENU_DETAIL_DESC);
-    }
-    {   // the cascaded shadow map size (core/boot/patches.c, set shadow)
-        static const char *const vals[] = {"console", "1024", "2048", "3072", "4096"};
-        const char *names[5] = {menu_text(UI_MENU_DETAIL_CONSOLE), "1024", "2048", "3072", "4096"};
-        opt_choice_list("MKW_SHADOW_SIZE", UI_MENU_SHADOW, vals, names, 5, UI_MENU_SHADOW_DESC);
-    }
+    // mtf-recomp: no Detail distance or Shadow quality rows: the first rewrites a Mario Kart World resource
+    // (sdk/fs/romfs_res.c LODDistanceRatio), the second needs the shadow patch set, not in Tennis's patches
+    (void)UI_MENU_DETAIL, (void)UI_MENU_DETAIL_DESC, (void)UI_MENU_SHADOW, (void)UI_MENU_SHADOW_DESC;
     opt_indent(false);
     opt_group(UI_MENU_GROUP_RESOLUTION);
     {   // the game's internal render resolution (sdk/fs/romfs_res.c), read at start
@@ -450,11 +443,9 @@ static void tab_graphics(float scale) {
         const char *names[5] = {menu_text(UI_MENU_FPS_AUTO), "60", "30", "20", "15"};
         opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, 5, UI_MENU_FPS_DESC);
     }
-    {   // game steps a second (core/boot/game.c frame_logic_hz), read at start
-        static const char *const vals[] = {"60", "120", "144", "240"};
-        const char *names[4] = {"60 Hz", "120 Hz", "144 Hz", "240 Hz"};
-        opt_choice_list("MKW_LOGIC_HZ", UI_MENU_LOGIC_HZ, vals, names, 4, UI_MENU_LOGIC_HZ_DESC);
-    }
+    // mtf-recomp: no Logic rate row: it needs the game code's logichz patch set (core/boot/patches.c logic_hz_set),
+    // which Tennis's patches-mtf-*.txt do not have, so the game would stay at 60 whatever it said
+    (void)UI_MENU_LOGIC_HZ, (void)UI_MENU_LOGIC_HZ_DESC;
     {   // frames made between the game's (gfx/vk/device/vk_framegen.c), live
         static const char *const vals[] = {"off", "auto", "2", "3", "4", "120"};
         const char *names[6] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_FPS_AUTO), "2x", "3x", "4x", "120 fps"};
@@ -608,12 +599,14 @@ static void tab_general(float scale) {
         UI_MENU_LANGNAME_TH,
     };
     opt_choice("MKW_MENU_LANG", UI_MENU_MENU_LANG, langs, sizeof langs / sizeof *langs, UI_MENU_MENU_LANG_DESC);
-    opt_toggle("MKW_LAN", UI_MENU_LAN, UI_MENU_LAN_DESC);   // sdk/ov/ov_socket.c, the lan set of recomp/patches-mkw.txt
-    row_lan_network();   // sdk/ov/ov_lanaddr.c
+    // mtf-recomp: no LAN play rows: they need the lan patch set of Mario Kart World's patches (sdk/ov/ov_socket.c)
+    (void)UI_MENU_LAN, (void)UI_MENU_LAN_DESC, (void)row_lan_network;
     opt_toggle("MKW_UPDATE_CHECK", UI_MENU_UPDATE_CHECK, UI_MENU_UPDATE_CHECK_DESC);   // ui/launcher/launcher_update.cpp
     static const UiTextId start[] = {UI_MENU_AUTO, UI_MENU_START_ALWAYS, UI_MENU_START_SKIP};
     opt_choice("MKW_START_SCREEN", UI_MENU_START_SCREEN, start, 3, UI_MENU_START_SCREEN_DESC);   // launcher.cpp console_start
-    opt_toggle("MKW_DISCORD", UI_MENU_DISCORD, UI_MENU_DISCORD_DESC);   // core/presence/presence.c
+    // mtf-recomp: no Discord status row: without a Discord application of the port's own (MKW_DISCORD_APP) it shows
+    // nothing (core/presence/presence.c)
+    (void)UI_MENU_DISCORD, (void)UI_MENU_DISCORD_DESC;
     opt_end();
 }
 

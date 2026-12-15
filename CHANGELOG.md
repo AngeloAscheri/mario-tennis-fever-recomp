@@ -15,7 +15,8 @@ game from your own dump of Mario Tennis Fever on your machine. Nothing of the ga
 - The shaders are read from the game's encrypted archive `42`, decrypted from your own dump: 28,923 programs, all
   translated (`tools/cra.py`; #2, #11).
 - The start screen is Mario Tennis Fever's: its name, a tennis ball and a court, updates from this repository; no
-  Mario Kart World mods page, package picker, Discord activity or Mario Kart-only hacks.
+  Mario Kart World mods page, package picker, Discord activity, or settings that only act on Mario Kart World (its
+  hacks, LAN play, HDR tone mapper, detail distance and shadow size).
 - The runtime builds without the game and without warnings in CI (#10), and releases are built by GitHub Actions.
 
 ### Tested

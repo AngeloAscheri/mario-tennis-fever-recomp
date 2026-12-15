@@ -42,3 +42,6 @@ Names stay mkw-recomp's (`MKW_*` switches, `build/mkw`), so fixes can still trav
 | `sdk/ov/ov_system.c` | The shared fonts are also read from the game folder's `shared-fonts/` | The player's setup writes them there (`tools/prepare/prepare.py`): Tennis asks for them at boot |
 | `ui/launcher/launcher.cpp` | No "Choose .nup or .nx file" button | Tennis's setup takes dump folders only; mkw-recomp's package reader (`tools/prepare/nup.py`) is not ported |
 | `ui/menu/settings_tabs.cpp` | The Hacks tab keeps turbo, same randomness and freeze only | Skip movies, unlock all, quick race and classic Grand Prix/VS act on Mario Kart World's intros, save and races |
+| `ui/menu/settings_tabs.cpp` | No Logic rate row | It needs the `logichz` patch set, which Tennis's patches do not have: the game stays at 60 steps a second |
+| `core/boot/boot.c` | The already-running notice names `PORT_GAME` | It said Mario Kart World |
+| `ui/menu/settings_tabs.cpp` | No HDR tone mapper, Detail distance, Shadow quality, LAN play or Discord status rows | They act on Mario Kart World's shaders, resources or patch sets, or need a Discord application the port does not have |
