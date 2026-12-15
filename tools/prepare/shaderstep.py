@@ -26,7 +26,7 @@ PAIRS_VERSION = pipeline_pairs.VERSION
 # mtf-recomp: no shader library prewarm yet. Tennis's archive gives 43 522 vertex and fragment pairs (Mario Kart World's
 # ~15 000); on a 32 GB machine with an RX 6700 XT the prewarm's libraries (they live until the game ends) took 24 GB,
 # past the runtime's free-memory guard, and the kernel's OOM killer ended it (15/12/2026). Without pipeline-pairs.bin
-# neither mkw --prewarm nor the game's start builds them: the game builds its pipelines as it draws.
+# neither mkw --prewarm nor the game's start builds them: the game builds its pipelines as it draws. (#16)
 PREWARM = False
 PACK_VERSION = pack.VERSION
 

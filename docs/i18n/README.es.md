@@ -21,16 +21,24 @@ parte propia del juego; lo común a Switch 2 ya lo resolvieron esos proyectos.
 
 ## Estado
 
-**Investigación temprana: ya se traduce el juego entero.** Todavía no arranca nada.
+**Arranca y llega a la cancha del tutorial a 60 fps**, con sus propios shaders traducidos; falta mucho para que sea
+jugable.
 
 - `main` es solo un cargador (`nxboot`). Al arrancar, seis hilos descifran y descomprimen seis trozos de su `.data`
   en un NRO: el motor del juego (`basic.nrs`, 24 MB, unas 61.000 funciones), que pasa a `nn::ro::LoadModule`.
-- `tools/unpack_engine.py` hace lo mismo offline, en tu máquina y desde tu volcado, en un segundo y medio. El
-  SHA-256 del resultado es el que registra el propio `.nrr` del juego, en las dos versiones.
-- `main`, `basic` y `sdk` se traducen a C **sin ninguna instrucción no soportada**, y 1.541 de las 1.542 formas de
-  instrucción del juego dan lo mismo que Unicorn.
-- Detalles: [docs/research.md](../research.md). El RomFS entero es un solo archivo de 7,8 GB, `42`, con la firma
-  `CRA.`.
+  `tools/unpack_engine.py` hace lo mismo offline, desde tu volcado.
+- `main`, `basic` y `sdk` se traducen a C **sin ninguna instrucción no soportada**.
+- El RomFS entero es un solo archivo cifrado, `42`; `tools/cra.py` lo lee desde tu volcado (la clave sale del propio
+  motor, no del repositorio) y de ahí salen los 28.923 shaders del juego, todos traducidos a SPIR-V.
+- Detalles: [docs/research.md](../research.md).
+
+## Instalar (Linux)
+
+Desde la 0.2.0, cada [versión](https://github.com/AngeloAscheri/mario-tennis-fever-recomp/releases) trae un AppImage para Linux (x86-64, glibc 2.31 o más nuevo):
+dale permiso de ejecución (`chmod +x`) y abrilo. Su pantalla de inicio prepara el juego desde **tu propio volcado**
+(Ficheros del juego → Preparar): comprueba la versión, reconstruye el motor, compila el código del juego en tu
+máquina y traduce los shaders, en unos minutos, dentro de `~/.local/share/mtf-recomp`. Hace falta una GPU con Vulkan
+1.3 y unos 15 GB libres. Todavía no hay paquete para Windows.
 
 ## Cómo ayudar
 

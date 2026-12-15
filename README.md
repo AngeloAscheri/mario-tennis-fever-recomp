@@ -44,6 +44,14 @@ needs from us is mostly the game-specific part.
 | F4 Vulkan | ⏳ | First picture. |
 | F5 Playable | ⏳ | Input, audio, movies, saves. |
 
+## Install (Linux)
+
+From 0.2.0, each [release](../../releases) has a Linux AppImage (x86-64, glibc 2.31 or newer): `chmod +x` it and run
+it. Its start screen sets the game up from **your own dump** (Game files → Set up): it checks the version, rebuilds the
+engine, builds the game code on your machine and translates the shaders, in a few minutes, into
+`~/.local/share/mtf-recomp`. It needs a Vulkan 1.3 GPU and about 15 GB free. It is early work: the game boots and reaches
+its tutorial court, and much is still missing. No Windows package yet.
+
 ### How the engine is found
 
 `exefs/main` is only a loader the game calls `nxboot`: 0.6 MiB of code and a 12.9 MiB payload. At boot, six threads
@@ -69,8 +77,9 @@ skills in `.claude/skills/` walk an assistant through each kind of task.
 
 **Reverse engineering**:
 
-- [#2](../../issues/2) **The RomFS archive.** The whole RomFS is one 7.8 GB file, `42`, starting with the magic `CRA.`. Its index format
-  matters for the file system host and for modding later.
+- The RomFS archive `42` is solved ([#2](../../issues/2), `tools/cra.py`): its files, their names and their
+  decryption. Open next to it: how the engine makes ~280 shader programs at run time ([#11](../../issues/11)), and a
+  shader prewarm that fits in memory ([#16](../../issues/16)).
 
 **Porting** (the engine lifts now):
 
@@ -110,7 +119,8 @@ are not, and code that asks for keys is not accepted.
 
 ## FAQ
 
-**Can I play it?** No. Nothing runs yet; see the status table.
+**Can I play it?** Not yet. The release's AppImage sets it up from your dump and it boots to the tutorial court, but
+it is far from playable; see the status table.
 
 **Which version?** The base game and update 327680 are known (`recomp/versions.py`). Both share the same `sdk`
 (NintendoSDK 20.5.17). A dump with another build id prints it: please report it.
