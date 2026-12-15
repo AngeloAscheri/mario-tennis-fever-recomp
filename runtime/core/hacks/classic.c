@@ -347,8 +347,9 @@ static void live_scan(void *arg) {
             int st = plat_mem_state(a, end, &b);
             if (b <= a) break;
             for (uint64_t c = a; (st == PLAT_PROT_RW || st == PLAT_PROT_READ) && c < b; c += 2ull << 20) {
-                uint64_t ce = c + (2ull << 20) < b ? c + (2ull << 20) : b, lo = c;
+                uint64_t ce = c + (2ull << 20) < b ? c + (2ull << 20) : b;
 #ifndef _WIN32
+                uint64_t lo = c;   // mtf-recomp: from mkw-recomp 0b3f7404, unused on Windows
                 unsigned char vec[512];   // only the pages in memory: the rest of the heap was never touched
                 if (mincore((void *)(uintptr_t)c, ce - c, vec)) continue;
                 for (uint64_t at = c; at <= ce; at += 4096) {

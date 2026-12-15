@@ -132,7 +132,7 @@ LINUX = Target(
 WINDOWS = Target(
     str(WIN / "llvm-mingw/bin/x86_64-w64-mingw32-clang"), str(WIN / "llvm-mingw/bin/x86_64-w64-mingw32-clang++"),
     str(WIN / "llvm-mingw/bin/llvm-ar"), ROOT / "build/mkw.exe",
-    [f"-I{WIN / 'deps/include'}"],
+    ["-isystem", str(WIN / "deps/include")],
     # 16 MiB main-thread stack, as mkw; the map as on Linux.
     [f"-L{WIN / 'deps/lib'}", "-fuse-ld=lld", "-Wl,--stack,16777216", "-Wl,--Map=$builddir/mkw.map"],
     ["-lpsapi", "-lbcrypt", "-ladvapi32", "-lws2_32", "-liphlpapi", "-luser32", "-lole32", "-luuid", "-lshell32", "-lgdi32", "-ldwmapi", "-lruntimeobject", "-lwinmm", "-lvulkan-1", "-lSDL3", "-lopus",
@@ -264,7 +264,12 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     """dist: the player's build into that folder, the runtime (mkw, mkw.exe) and the game code apart (mkwgame.so,
     mkwgame.dll); else build/mkw with the game code linked in. runtime_only (with dist): the runtime alone, what a
     release ships and the CI builds, without the game's generated C."""
-    inc = " ".join(f"-I{d}" for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")}))
+    # third-party headers as system headers: their warnings are not ours to fix (mkw-recomp 0b3f7404, #1102)
+    ffx_api = RUNTIME / "third_party/ffx_sdk"
+    inc = " ".join(
+        f"-isystem {d}" if d.is_relative_to(ffx_api) else f"-I{d}"
+        for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")})
+    )
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
     pic = ["-fPIC"] if dist and target is LINUX else []
@@ -283,7 +288,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     lines = [
         f"builddir = {out}",
         f"genflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
-        f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -I{target.vma}",
+        f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
         f"tabflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
         (
@@ -295,7 +300,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
             "\n  deps = gcc\n  description = rt $in"
         ),
         (
-            f"rule rtcxx\n  command = {target.cxx} -std=c++17 $rtflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d"
+            f"rule rtcxx\n  command = {target.cxx} -std=c++17 $rtflags $cxxflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d"
             "\n  deps = gcc\n  description = rt $in"
         ),
         (
@@ -340,6 +345,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
         obj = out / "rt" / rel.with_suffix(".o")
         rt_objs.append(str(obj))
         lines.append(f"build {obj}: {'rtcxx' if src.suffix == '.cpp' else 'rtcc'} {src}")
+        if rel == Path("third_party/bc7enc/bc7enc.cpp"):
+            # The vendored encoder retains helpers for modes this implementation does not use.
+            lines.append("  cxxflags = -Wno-unused-function")
     if target.windres:  # windres writes no depfile: the manifest and the icon it embeds are listed by hand
         rc = RUNTIME / "platform/mkw.rc"
         ico = out / "rt/platform/mkw.ico"  # drawn by tools/build/icon.py, never committed
@@ -426,6 +434,10 @@ def main() -> None:
         action="store_true",
         help="runtime with frame pointers: perf call graphs (-g) of where threads block, e.g. -e cs",
     )
+    ap.add_argument(
+        "--werror", action="store_true",
+        help="runtime warnings fail the build (the CI, issue #10; from mkw-recomp 5880b449)",
+    )  # fmt: skip
     args = ap.parse_args()
     if args.gen is None and not args.runtime_only:
         try:
@@ -484,6 +496,7 @@ def main() -> None:
         dist.mkdir(parents=True, exist_ok=True)
         (dist / "mkwgame.id").write_text(game_id())
     fp = ["-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer"] if args.frame_pointers else []
+    fp += ["-Werror"] if args.werror else []
     ninja = (
         # the lifted code and its library take the sysroot only for another CPU: an x86-64 release's stay as they were
         ninja_file(

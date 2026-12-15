@@ -285,8 +285,10 @@ typedef struct {
 } NgxDiscovery;
 typedef NgxResult (*PFN_FeatInstReq)(const NgxDiscovery *, uint32_t *, VkExtensionProperties **);
 typedef NgxResult (*PFN_FeatDevReq)(VkInstance, VkPhysicalDevice, const NgxDiscovery *, uint32_t *, VkExtensionProperties **);
-static char fg_names[16][VK_MAX_EXTENSION_NAME_SIZE];   // kept: NGX's list may not outlive the call
-static int fg_nnames;
+// mtf-recomp: `unused` on what only Windows reaches in this copy (mkw-recomp asks NGX for these on Linux too since
+// 604cb194), so the CI's -Werror build passes on Linux (issue #10): fg_names, fg_nnames, fgd_names, vtable_ok, ngx_log
+static __attribute__((unused)) char fg_names[16][VK_MAX_EXTENSION_NAME_SIZE];   // kept: NGX's list may not outlive the call
+static __attribute__((unused)) int fg_nnames;
 
 void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
     unsigned ni = 0, nd = 0;
@@ -313,7 +315,7 @@ void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
 #endif
 }
 
-static char fgd_names[16][VK_MAX_EXTENSION_NAME_SIZE];
+static __attribute__((unused)) char fgd_names[16][VK_MAX_EXTENSION_NAME_SIZE];
 void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensionProperties *have, uint32_t nhave,
                         const char **ext, uint32_t *n, uint32_t max) {
     unsigned ni = 0, nd = 0;
@@ -351,7 +353,7 @@ void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensio
     }
 }
 
-static int vtable_ok(void) {
+static __attribute__((unused)) int vtable_ok(void) {
     NgxParam *p = NULL;
     if (!NGX_OK(N.alloc_params(&p)) || !p) return 0;
     int i = 0;
@@ -382,7 +384,7 @@ typedef struct {
 // The NVIDIA App's DLSS Frame Generation override: NGX then loads the App's model, whose made frames come out as an
 // even blend of the two game frames (docs/project/upscaling.md). NGX says so in its log, which is always listened to (no files).
 static volatile int ngx_fg_override, ngx_log_print;
-static void ngx_log(const char *msg, int level, int feature) {
+static __attribute__((unused)) void ngx_log(const char *msg, int level, int feature) {
     if (strstr(msg, "Feature dlssg override enabled")) ngx_fg_override = 1;
     if (!ngx_log_print) return;
     size_t n = strlen(msg);

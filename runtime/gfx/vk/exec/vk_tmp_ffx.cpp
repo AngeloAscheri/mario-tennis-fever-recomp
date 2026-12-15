@@ -41,7 +41,9 @@ struct FfxApi {
     char path[1024] = {};
 };
 FfxApi A;   // the upscaler provider, and the standard frame-generation provider
+#ifdef _WIN32  // mtf-recomp: from mkw-recomp 5880b449, only used on Windows
 FfxApi B;   // opt-in MKW_FFX_FG_LIBRARY provider for frame generation only
+#endif
 
 // a few contexts at once, as vk_temporal.c keeps DLSS features: the game's upscale writes the output texture itself in
 // some frames, of another size than the screen target
