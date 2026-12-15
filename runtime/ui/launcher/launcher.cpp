@@ -1021,10 +1021,10 @@ static void page_main(float w, float h) {
         struct {
             Brand brand;
             const char *id, *name, *url;
-        } links[] = {{BRAND_DISCORD, "##discord", "Discord", "https://discord.gg/8uYBkjQkEg"},
-                     {BRAND_GITHUB, "##github", "GitHub", github}};
+        } links[] = {{BRAND_GITHUB, "##github", "GitHub", github}};   // mtf-recomp: no Discord server of its own yet
         float is = roundf(34 * s), gap = 18 * s;
-        float x = w - edge - 2 * is - gap, y = h - 48 * s - lh - 2 * (lh + 6 * s) - (is - lh) - 8 * s;
+        const int n_links = (int)(sizeof links / sizeof links[0]);
+        float x = w - edge - n_links * (is + gap) + gap, y = h - 48 * s - lh - 2 * (lh + 6 * s) - (is - lh) - 8 * s;
         for (auto &k : links) {
             ImVec2 a(x, y), b(x + is, y + is);
             ImGui::SetCursorScreenPos(a);
