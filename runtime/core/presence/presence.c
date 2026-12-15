@@ -25,6 +25,7 @@
 #include "platform/platform.h"
 #include "menu.h"
 #include "presence.h"
+#include "core/base/brand.h"
 
 #define TICK_MS 500          // how often the thread looks at the phase and reads what Discord sent
 #define RETRY_MS 15000       // between attempts to reach Discord while it is not running
@@ -34,8 +35,9 @@
 
 enum { OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG };
 
-static const char DEFAULT_APP[] = "1571829149213925496";   // the project's Discord application, "Mario Kart World", with the
-                                                            // port's icon (tools/build/icon.py) as the "icon" asset
+// mtf-recomp: no application of its own yet: mkw-recomp's (1571829149213925496) is named "Mario Kart World", and a Tennis
+// player's Discord would show that game. MKW_DISCORD_APP names one; without it nothing is sent.
+static const char DEFAULT_APP[] = "";
 
 static _Atomic unsigned changes;   // bumped by every hook that changed something
 static _Atomic int connected;      // READY arrived on the current connection (presence_connected)
@@ -314,7 +316,7 @@ static int send_activity(Conn *c, int on, int64_t start_s) {
         json_str(state, sizeof state, st);
         snprintf(activity, sizeof activity,
                  "{\"details\":\"%s\"%s%s%s,\"timestamps\":{\"start\":%lld},"
-                 "\"assets\":{\"large_image\":\"icon\",\"large_text\":\"mkw-recomp %s\"}}",
+                 "\"assets\":{\"large_image\":\"icon\",\"large_text\":\"" PORT_SLUG " %s\"}}",
                  details, *state ? ",\"state\":\"" : "", state, *state ? "\"" : "", (long long)start_s, rt_port_version);
         rt_log("discord: %s%s%s", d, *st ? " / " : "", st);
     }
@@ -335,7 +337,7 @@ static void presence_main(void *arg) {
         int on = cfg_bool("MKW_DISCORD");
         uint64_t now = plat_now_ms();
         if (!c) {
-            if (!on || now < next_try) continue;
+            if (!on || !*app_id() || now < next_try) continue;
             c = connect_discord();
             if (c == REFUSED) c = NULL, next_try = now + REFUSED_MS;
             else if (!c) next_try = now + RETRY_MS;

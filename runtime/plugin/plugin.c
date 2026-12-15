@@ -22,6 +22,7 @@
 #include "version.h"
 #include "platform/platform.h"
 #include "ui/menu/menu.h"
+#include "core/base/brand.h"
 
 _Static_assert(offsetof(MkwCpu, x) == offsetof(Cpu, x), "MkwCpu.x");
 _Static_assert(offsetof(MkwCpu, sp) == offsetof(Cpu, sp), "MkwCpu.sp");
@@ -335,7 +336,7 @@ static void plugin_problem(const Plugin *p, const char *what) {
     char msg[512];
     snprintf(msg, sizeof msg, "The mod \"%s\" did not start (%s): %s.\nThe game goes on without it.", p->mod_name,
              p->file, what);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "mkw-recomp", msg, NULL);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, PORT_NAME, msg, NULL);
 }
 
 static int load_one(const char *name, void *ctx) {

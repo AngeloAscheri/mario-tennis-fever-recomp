@@ -12,6 +12,7 @@
 #include "platform/platform.h"
 #include "sysinfo.h"
 #include "vk.h"
+#include "core/base/brand.h"
 
 void sysinfo_cpu_name(char *out, size_t n) {
     out[0] = 0;
@@ -50,7 +51,7 @@ int sysinfo_text(char *buf, size_t n) {
     Out o = {buf, n, 0};
     buf[0] = 0;
     char s[256];
-    put(&o, "MKW Recomp system info\n");
+    put(&o, PORT_NAME " system info\n");
     put(&o, "OS: %s\n", plat_os_version(s, sizeof s) ? s : "unknown");
     sysinfo_cpu_name(s, sizeof s);
     put(&o, "CPU: %s, %u logical processors\n", s[0] ? s : "unknown", plat_cpu_count());

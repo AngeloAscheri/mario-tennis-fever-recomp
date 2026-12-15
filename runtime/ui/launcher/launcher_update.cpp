@@ -24,6 +24,7 @@
 extern "C" {
 #include "cfg.h"
 #include "platform/platform.h"
+#include "core/base/brand.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
 }
@@ -71,7 +72,7 @@ static bool installable(const char *exe_dir, char *dest, size_t cap) {
     snprintf(dest, cap, "%s", app);
     char *cut = strrchr(dest, '/');
     if (!cut) return false;
-    snprintf(cut, cap - (size_t)(cut - dest), "/.mkw-recomp-update");
+    snprintf(cut, cap - (size_t)(cut - dest), "/." PORT_SLUG "-update");
     return true;
 #endif
 }

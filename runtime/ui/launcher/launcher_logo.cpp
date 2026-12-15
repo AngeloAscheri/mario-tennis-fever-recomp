@@ -3,30 +3,31 @@
 
 #include "ui/launcher/launcher_logo.h"
 
-// The same shapes as the .svg: a chequered flag on a pole, on a blue rounded square; each check a quad strip whose edges
-// follow the wave.
+// mtf-recomp: the same shapes as tools/build/icon.py draws: a tennis ball with its two seams on a court-green rounded
+// square, in place of mkw-recomp's chequered flag.
 void launcher_logo(ImDrawList *dl, ImVec2 p, float size) {
     auto at = [&](float x, float y) { return ImVec2(p.x + x * size, p.y + y * size); };
-    auto wave = [](float x) { return 0.045f * sinf(x * 2 * 3.14159265f * 1.1f); };
-    ImU32 top = IM_COL32(36, 84, 196, 255), bottom = IM_COL32(18, 38, 110, 255);
+    ImU32 top = IM_COL32(46, 150, 84, 255), bottom = IM_COL32(20, 86, 48, 255);
     // the rounded square with its gradient: the gradient filled square, its corners cut by the background's colour
     // would show on a picture; so a rounded fill, then the gradient clipped inside its straight middle band
     float r = 0.18f;
     dl->AddRectFilled(at(0, 0), at(1, 1), top, r * size);
     dl->AddRectFilled(at(0, 0.5f), at(1, 1), bottom, r * size, ImDrawFlags_RoundCornersBottom);
     dl->AddRectFilledMultiColor(at(0, r), at(1, 1 - r), top, top, bottom, bottom);
-    dl->AddRectFilled(at(0.24f, 0.16f), at(0.30f, 0.86f), IM_COL32(235, 235, 240, 255));
-    const int kSteps = 6;
-    for (int row = 0; row < 3; row++)
-        for (int col = 0; col < 4; col++) {
-            ImU32 c = (row + col) % 2 == 0 ? IM_COL32(250, 250, 250, 255) : IM_COL32(20, 20, 24, 255);
-            for (int i = 0; i < kSteps; i++) {
-                float f0 = (col + (float)i / kSteps) / 4, f1 = (col + (float)(i + 1) / kSteps) / 4;
-                float x0 = 0.30f + 0.52f * f0, x1 = 0.30f + 0.52f * f1, y0 = 0.20f + row * 0.14f, y1 = y0 + 0.14f;
-                dl->AddQuadFilled(at(x0, y0 + wave(x0)), at(x1 + 0.002f, y0 + wave(x1)), at(x1 + 0.002f, y1 + wave(x1)),
-                                  at(x0, y1 + wave(x0)), c);
-            }
-        }
+    // the ball (icon.py BALL_C, BALL_R): its felt, darker away from the light at the top left
+    const float cx = 0.5f, cy = 0.5f, br = 0.33f;
+    dl->AddCircleFilled(at(cx, cy), br * size, IM_COL32(150, 176, 20, 255), 64);
+    dl->AddCircleFilled(at(cx - 0.035f, cy - 0.035f), (br - 0.035f) * size, IM_COL32(214, 232, 52, 255), 64);
+    // the seams (SEAM_DX, SEAM_R, SEAM_W): arcs of circles centred beside the ball, the part inside it
+    const float sdx = 0.45f, sr = 0.30f, sw = 0.028f;
+    for (int side = -1; side <= 1; side += 2) {
+        float ox = cx + side * sdx;
+        // where the seam circle meets the ball: the arc between those angles lies inside it
+        float d = sdx, a = acosf((d * d + sr * sr - br * br) / (2 * d * sr));
+        float mid = side < 0 ? 0.0f : 3.14159265f;
+        dl->PathArcTo(at(ox, cy), sr * size, mid - a, mid + a, 32);
+        dl->PathStroke(IM_COL32(250, 250, 245, 255), 0, sw * size);
+    }
 }
 
 float launcher_ease_out(float p) {

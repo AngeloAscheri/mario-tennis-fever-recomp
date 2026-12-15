@@ -311,8 +311,8 @@ msgstr "Einstellungen konnten nicht gespeichert werden"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_MENU_VERSION"
-msgid "MKW Recomp %s, game %s"
-msgstr "MKW Recomp %s, Spiel %s"
+msgid "MTF Recomp %s, game %s"
+msgstr "MTF Recomp %s, Spiel %s"
 
 msgctxt "UI_MENU_FULLSCREEN"
 msgid "Fullscreen"
@@ -2244,11 +2244,16 @@ msgstr ""
 "Zeilenumbrüche, dessen vollständiger Pfad höchstens %d UTF-16-Einheiten lang ist, damit Platz für "
 "die Spieldateien bleibt."
 
+#, fuzzy
+#| msgid ""
+#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
+#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
+#| "game code on this computer and translates the shaders."
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
-"The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-"dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-"game code on this computer and translates the shaders."
+"The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
+"or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
+"version, builds the game code on this computer and translates the shaders."
 msgstr ""
 "Das Spiel wird nicht mit dem Port mitgeliefert: Du brauchst deine eigene Kopie von Mario Kart "
 "World 1.0.0/1.8.0, von deiner Konsole gedumpt (die Ordner exefs und romfs). Die Einrichtung prüft "
@@ -2319,9 +2324,13 @@ msgid "%s is encrypted: the game's exefs must be decrypted"
 msgstr "%s ist verschlüsselt: das exefs des Spiels muss entschlüsselt sein"
 
 #. %s: the build id of the player's exefs/main (hexadecimal).
+#, fuzzy
+#| msgid ""
+#| "the game is not Mario Kart World 1.0.0 or 1.8.0 (build id %s): only those versions are supported"
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
-"the game is not Mario Kart World 1.0.0 or 1.8.0 (build id %s): only those versions are supported"
+"the game is not Mario Tennis Fever's base game or update 327680 (build id %s): only those "
+"versions are supported"
 msgstr ""
 "das Spiel ist nicht Mario Kart World 1.0.0/1.8.0 (Build-ID %s): nur 1.0.0/1.8.0 wird unterstützt"
 
@@ -2821,7 +2830,7 @@ msgctxt "UI_LAUNCH_INFO_VERSION"
 msgid "Game version"
 msgstr "Spielversion"
 
-#. What a setup installed: label; the value is MKW Recomp and its version.
+#. What a setup installed: label; the value is MTF Recomp and its version.
 msgctxt "UI_LAUNCH_INFO_PORT"
 msgid "Set up by"
 msgstr "Eingerichtet von"

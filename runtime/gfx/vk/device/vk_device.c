@@ -17,6 +17,7 @@
 #include "vk_defaults.h"
 #include "vk_gpu_check.h"
 #include "platform/platform.h"
+#include "core/base/brand.h"
 
 static VkCtx g_vk;
 static int g_ready;
@@ -107,8 +108,8 @@ static int create_instance(void) {
     }
     if (validate) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
     vk_tmp_instance_exts(ext, &n_ext, 24);   // NGX's (vk_temporal.c)
-    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "MKW Recomp",
-                             .pEngineName = "MKW Recomp", .apiVersion = VK_API_VERSION_1_3};
+    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = PORT_NAME,
+                             .pEngineName = PORT_NAME, .apiVersion = VK_API_VERSION_1_3};
     VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
                                .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext,
                                .enabledLayerCount = validate ? 1 : 0, .ppEnabledLayerNames = layers};

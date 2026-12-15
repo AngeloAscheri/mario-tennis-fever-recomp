@@ -20,6 +20,7 @@
 #include "plugin.h"
 #include "presence.h"
 #include "version.h"
+#include "core/base/brand.h"
 
 #define SYM_INIT_START "_ZN2nn4init5StartEmmPFvvES2_S2_"
 // The first nvnBootstrapLoader call (version.c nvn_ret: 1.0.0 main+0xcf3a5c in the graphics bring-up main+0xcf39b4,
@@ -394,7 +395,7 @@ static void lock_profile(void) {
     snprintf(p, sizeof p, "%s/instance.lock", rt_config()->profile_base);
     if (plat_file_lock(p)) return;   // -1 (cannot open it): played as before, without the guard
     const char *msg = "Mario Kart World is already running from this folder. Close it before starting it again.";
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkw-recomp", msg, NULL);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PORT_NAME, msg, NULL);
     rt_fatal("boot: %s (%s is held)", msg, p);
 }
 

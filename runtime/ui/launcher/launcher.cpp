@@ -71,6 +71,7 @@ extern "C" {
 #include "sysinfo.h"
 #include "ui_text.h"
 #include "vk_gpu_check.h"
+#include "core/base/brand.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
 void app_icon_set(SDL_Window *w);   // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
@@ -225,7 +226,7 @@ static bool pad_power(int i, InputPower *w, char *text, int size) {
 // The GitHub repository the releases and the issues are in: MKW_UPDATE_REPO (tests, forks), else upstream's.
 static const char *repo(void) {
     const char *r = getenv("MKW_UPDATE_REPO");
-    return r && *r ? r : "adriadam10/mkw-recomp";
+    return r && *r ? r : PORT_REPO;
 }
 
 // Whether a GPU here can run the game (vk_gpu_check.h): the setup takes many minutes and the game's window used to
@@ -536,7 +537,7 @@ static void make_shortcut(void) {
     const char *appimage = getenv("APPIMAGE");
     if (appimage && *appimage && strlen(appimage) < sizeof exe) snprintf(exe, sizeof exe, "%s", appimage);
     else if (!plat_exe_path(exe, sizeof exe)) return;
-    int ok = plat_desktop_shortcut("Mario Kart World", exe, L.exe_dir, made, sizeof made);
+    int ok = plat_desktop_shortcut(PORT_GAME, exe, L.exe_dir, made, sizeof made);
     snprintf(L.shortcut_note, sizeof L.shortcut_note, menu_text(ok ? UI_LAUNCH_SHORTCUT_DONE : UI_LAUNCH_SHORTCUT_FAILED),
              made);
     rt_log("launcher: desktop shortcut %s %s", ok ? "made:" : "failed", ok ? made : "");
@@ -619,14 +620,14 @@ static void steam_add(void) { L.steam_art = 1; }
 enum { ART_PORTRAIT, ART_WIDE, ART_HERO, ART_LOGO, ART_ICON };
 
 // The width of art_header's logo and title at logo m px and title t px.
-static float art_header_w(float m, float t) { return m * 1.28f + L.big->CalcTextSizeA(t, FLT_MAX, 0, "Mario Kart World").x; }
+static float art_header_w(float m, float t) { return m * 1.28f + L.big->CalcTextSizeA(t, FLT_MAX, 0, PORT_GAME).x; }
 
 // The port's logo and the title, as the main page's header, its top left at p: the logo m px, the title t px.
 static void art_header(ImDrawList *dl, ImVec2 p, float m, float t, bool sub) {
     launcher_logo(dl, p, m);
     float x = p.x + m + m * 0.28f, sh = t * 0.42f, gap = t * 0.08f, th = t + (sub ? gap + sh : 0);
     float y = p.y + (m - th) * 0.5f;
-    dl->AddText(L.big, t, ImVec2(x, y), LOOK_TEXT, "Mario Kart World");
+    dl->AddText(L.big, t, ImVec2(x, y), LOOK_TEXT, PORT_GAME);
     if (sub) dl->AddText(nullptr, sh, ImVec2(x + t * 0.03f, y + t + gap), LOOK_HEADING, menu_text(UI_LAUNCH_SUBTITLE));
 }
 
@@ -652,8 +653,8 @@ static bool art_one(int kind, int w, int h, const char *path) {
         dl->AddRectFilledMultiColor(ImVec2(0, fh * 0.45f), ImVec2(fw, fh), none, none, dark, dark);
         float m = fw * 0.34f, t = fw * 0.105f;
         launcher_logo(dl, ImVec2((fw - m) * 0.5f, fh * 0.50f), m);
-        ImVec2 ts = L.big->CalcTextSizeA(t, FLT_MAX, 0, "Mario Kart World");
-        dl->AddText(L.big, t, ImVec2((fw - ts.x) * 0.5f, fh * 0.50f + m + t * 0.35f), LOOK_TEXT, "Mario Kart World");
+        ImVec2 ts = L.big->CalcTextSizeA(t, FLT_MAX, 0, PORT_GAME);
+        dl->AddText(L.big, t, ImVec2((fw - ts.x) * 0.5f, fh * 0.50f + m + t * 0.35f), LOOK_TEXT, PORT_GAME);
         const char *sub = menu_text(UI_LAUNCH_SUBTITLE);
         float st = t * 0.42f;
         ImVec2 ss = ImGui::GetFont()->CalcTextSizeA(st, FLT_MAX, 0, sub);
@@ -709,7 +710,7 @@ static void steam_art_draw(void) {
     }   // the next frame's restyle puts the window's own scale back
     rt_log("launcher: Steam's library images drawn: %d of 5 in %s", drawn, dir);
     if (!shortcut_target(exe, sizeof exe)) return;
-    const char *args[] = {"add", "--name", "Mario Kart World", "--exe", exe, "--dir", L.exe_dir,
+    const char *args[] = {"add", "--name", PORT_GAME, "--exe", exe, "--dir", L.exe_dir,
                           drawn == 5 ? "--art" : nullptr, dir, nullptr};
     tool_start(L.exe_dir, JOB_STEAM, "prepare/steam.py", args);
 }
@@ -926,7 +927,7 @@ static void page_main(float w, float h) {
     int v0 = dl->VtxBuffer.Size;
     launcher_logo(dl, p, mark);
     float ts = L.big->FontSize, tx = p.x + mark + 24 * s, by = p.y + (mark - ts - 4 * s - lh) * 0.5f;
-    dl->AddText(L.big, ts, ImVec2(tx, by - ts * 0.06f), LOOK_TEXT, "Mario Kart World");
+    dl->AddText(L.big, ts, ImVec2(tx, by - ts * 0.06f), LOOK_TEXT, PORT_GAME);
     dl->AddText(ImVec2(tx, by + ts + 4 * s), LOOK_HEADING, menu_text(UI_LAUNCH_SUBTITLE));
     intro_apply(dl, v0, intro(0));
     ImGui::Dummy(ImVec2(cw, mark + 48 * s - gap));
@@ -977,7 +978,8 @@ static void page_main(float w, float h) {
     if (menu_item(menu_text(UI_LAUNCH_FILES), cw, true)) L.page = PAGE_FILES;
     intro_apply(dl, v0, intro(4));
     v0 = dl->VtxBuffer.Size;
-    if (menu_item(menu_text(UI_LAUNCH_MODS), cw, true)) L.page = PAGE_MODS;
+    // mtf-recomp: no Mods page: its GameBanana tab lists Mario Kart World's mods, and its tools (tools/mod) are not ported
+    (void)PAGE_MODS;
     intro_apply(dl, v0, intro(5));
     v0 = dl->VtxBuffer.Size;
     if (menu_item(menu_text(UI_LAUNCH_TOOLS), cw, true)) L.page = PAGE_TOOLS;
@@ -1044,7 +1046,7 @@ static void page_main(float w, float h) {
     ImDrawList *fg = ImGui::GetForegroundDrawList();
     int f0 = fg->VtxBuffer.Size;
     char foot[200];
-    snprintf(foot, sizeof foot, "%s · MKW Recomp %s", menu_text(UI_LAUNCH_NO_GAME_DATA), rt_port_version);
+    snprintf(foot, sizeof foot, "%s · " PORT_NAME " %s", menu_text(UI_LAUNCH_NO_GAME_DATA), rt_port_version);
     const char *keys = menu_text(UI_LAUNCH_KEYS);
     float right = w - edge, y = h - 48 * s - lh;
     fg->AddText(ImVec2(right - ImGui::CalcTextSize(keys).x, y), LOOK_DIM, keys);
@@ -1302,7 +1304,7 @@ static void found_copies(void) {
                          : !strcmp(f[i].kind, "nx")     ? ".nx"
                                                         : ".nup";
         char label[sizeof f[i].path + 96];
-        snprintf(label, sizeof label, "Mario Kart World %s  \xc2\xb7  %s  \xc2\xb7  %s##found%d", f[i].version, kind,
+        snprintf(label, sizeof label, PORT_GAME " %s  \xc2\xb7  %s  \xc2\xb7  %s##found%d", f[i].version, kind,
                  f[i].path, i);
         if (ImGui::Selectable(label, !strcmp(L.source, f[i].path))) snprintf(L.source, sizeof L.source, "%s", f[i].path);
     }
@@ -1356,7 +1358,7 @@ static void setup_steps(const SetupState &st, bool ready, float act_h) {
 // copy it came from and the game folder), with the folder's buttons.
 static void files_summary(const SetupState &st, float act_h) {
     char port[64];
-    snprintf(port, sizeof port, "MKW Recomp %s", L.setup_port);
+    snprintf(port, sizeof port, PORT_NAME " %s", L.setup_port);
     const struct {
         UiTextId label;
         const char *value;
@@ -1988,7 +1990,7 @@ static bool open_window(void) {
     // minimized and without focus (tools/run/kwin-rule.sh), as gfx_window_sdl.c does for the game's window.
     const char *bg = getenv("MKW_BACKGROUND_WINDOW");
     bool background = bg && *bg && strcmp(bg, "0");
-    SDL_SetHint(SDL_HINT_APP_ID, background ? "mkw-recomp-run" : "mkw-recomp");
+    SDL_SetHint(SDL_HINT_APP_ID, background ? PORT_SLUG "-run" : PORT_SLUG);
     if (background) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
     const char *drv = cfg_steam_video_driver();   // as the game's window (cfg.h)
     if (drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, drv);
@@ -2021,7 +2023,7 @@ static bool open_window(void) {
         float fit = SDL_min(0.9f * usable.w / w, 0.9f * usable.h / h);
         if (fit < 1) w = (int)(w * fit), h = (int)(h * fit);
     }
-    L.win = SDL_CreateWindow("Mario Kart World", w, h, f);
+    L.win = SDL_CreateWindow(PORT_GAME, w, h, f);
     if (L.win) app_icon_set(L.win);
     L.ren = L.win ? SDL_CreateRenderer(L.win, nullptr) : nullptr;
     if (!L.ren) {
@@ -2163,9 +2165,9 @@ static int no_window(void) {
         rt_log("launcher: no start screen: the game starts");
         return LAUNCHER_PLAY;
     }
-    fprintf(stderr, "mkw-recomp: %s\n", L.no_window);
+    fprintf(stderr, PORT_SLUG ": %s\n", L.no_window);
     SDL_Quit();   // its SIGTERM handler too: the box blocks, and a process stopped from outside must end
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkw-recomp", L.no_window, nullptr);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PORT_NAME, L.no_window, nullptr);
     return LAUNCHER_FAILED;
 }
 
@@ -2203,8 +2205,7 @@ extern "C" int launcher_run(void) {
     pads_refresh();
     char state[PLAT_PATH_MAX * 3];
     snprintf(state, sizeof state, "%s/setup-state.json", cfg_game_dir());
-    if (L.gb_open && rt_game_present()) L.page = PAGE_MODS;
-    if (!L.shot_at && plat_file_exists(state)) {   // a set-up folder: GameBanana's 1-Click opens this program
+    if (0 && !L.shot_at && plat_file_exists(state)) {   // mtf-recomp: no GameBanana 1-Click (no Mods page)
         char exe[PLAT_PATH_MAX * 2];
         const char *appimage = getenv("APPIMAGE");   // Linux: the AppImage, not the mounted copy inside it
         if (appimage && *appimage) snprintf(exe, sizeof exe, "%s", appimage);

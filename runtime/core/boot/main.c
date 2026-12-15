@@ -46,6 +46,7 @@
 #include "platform/platform.h"
 #include "sha256.h"
 #include "ui/launcher/launcher.h"
+#include "core/base/brand.h"
 
 #define MAX_MODULES 16
 
@@ -164,7 +165,7 @@ static void log_open(int game, const char *own) {
     // the port's version as git describe gave it at build time (tools/build/build.py port_version): "-dirty" or a
     // commit no release has tells a report from a build with local changes (#88 on 11/11/2026: a log line of a
     // transcoder that is in no commit)
-    rt_log("log: %s (MKW Recomp %s)", g_log_path, rt_port_version);
+    rt_log("log: %s (" PORT_NAME " %s)", g_log_path, rt_port_version);
     unsigned ssf = 0;   // Windows 0xC0000409/0xD exits: is hardware stack protection on (platform.h)
     int ss = plat_shadow_stack(&ssf);
     if (ss == 0)
@@ -234,12 +235,11 @@ void rt_udf(Cpu *c, uint64_t pc) {
 // The -noavx2 package (build.py --cpu noavx2, x86-64-v2) asks only for SSE4.2.
 #ifdef __AVX2__
 #define CPU_OK() (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("bmi2"))
-#define CPU_MSG "This processor lacks AVX2, which this mkw-recomp package needs. Download the package whose name ends in " \
-                "-noavx2 from https://github.com/adriadam10/mkw-recomp/releases/latest (more in " \
-                "https://github.com/adriadam10/mkw-recomp/discussions/82)"
+#define CPU_MSG "This processor lacks AVX2, which this " PORT_SLUG " package needs. Download the package whose name ends " \
+                "in -noavx2 from https://github.com/" PORT_REPO "/releases/latest, when it has one"
 #else
 #define CPU_OK() __builtin_cpu_supports("sse4.2")
-#define CPU_MSG "This processor lacks SSE4.2, which even the -noavx2 package of mkw-recomp needs (an AMD Phenom or an " \
+#define CPU_MSG "This processor lacks SSE4.2, which even the -noavx2 package of " PORT_SLUG " needs (an AMD Phenom or an " \
                 "Intel Core 2 is too old)."
 #endif
 __attribute__((constructor(101), target("arch=x86-64"))) static void require_x86_64_v3(void) {
@@ -247,7 +247,7 @@ __attribute__((constructor(101), target("arch=x86-64"))) static void require_x86
     if (CPU_OK()) return;
     const char *msg = CPU_MSG;
     fprintf(stderr, "cpu: %s\n", msg);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkw-recomp", msg, NULL);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PORT_NAME, msg, NULL);
     _Exit(3);
 }
 #endif

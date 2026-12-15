@@ -27,6 +27,7 @@ extern "C" {
 #include "ui/menu/menu.h"
 #include "sdk/ov/ov_lanif.h"
 #include "ui_text.h"
+#include "core/base/brand.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
 
@@ -462,7 +463,7 @@ static void tab_graphics(float scale) {
     }
     {   // who makes those frames (gfx/vk/device/vk_framegen.c, gfx/vk/exec/vk_temporal.c), live
         static const char *const vals[] = {"flow", "dlss", "fsr3"};
-        const char *names[3] = {"MKW Recomp", "NVIDIA DLSS", "AMD FSR 3.1"};
+        const char *names[3] = {PORT_NAME, "NVIDIA DLSS", "AMD FSR 3.1"};
         opt_choice_list("MKW_FG_ENGINE", UI_MENU_FG_ENGINE, vals, names, 3, UI_MENU_FG_ENGINE_DESC);
         libs_sync();
         bool dlss = !strcmp(cfg_value("MKW_FG_ENGINE"), "dlss");
