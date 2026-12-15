@@ -8,6 +8,7 @@ Run with `uv run pytest -q` (seconds). None needs the game: they run in CI on ev
 | `test_check_content.py` | The content guard refuses Switch files, the game's archive, the generated-code marker and key lines |
 | `test_versions.py` | `recomp/versions.py` finds the known builds by build id and names an unknown one |
 | `test_unpack_engine.py` | The engine unpacker on synthetic chunks from an inverse encoder (all six threads, MT19937 against the C++ reference) |
+| `prepare/` | The player's setup (`tools/prepare/`), without the game ([prepare/README.md](prepare/README.md)) |
 | `test_cra.py` | The archive reader on a made-up engine and archive: every variant against a slow reference, the key's cancelling stack values, front-coded names with `$` and extensions, the sums, NARC members, the instruction reader |
 | `test_make_shared_fonts.py` | The stand-in fonts' BFTTF container reads back as the runtime reads it |
 | `test_boot_explain.py` | `tools/run/boot.py` finds the SDK call to replace in a stop's stack |

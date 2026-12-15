@@ -842,7 +842,12 @@ static struct { PlatMutex lock; const uint8_t *file[SHARED_FONT_TYPES]; uint64_t
 
 const char *ov_shared_font_dir(char *buf, size_t n) {
     const char *e = cfg_get("MKW_SHARED_FONTS");
+    // mtf-recomp: then the game folder's, which the player's setup writes (tools/prepare/prepare.py shared_fonts)
+    char probe_game[PLAT_PATH_MAX + 40];
+    const char *game = cfg_game_dir();
+    snprintf(probe_game, sizeof probe_game, "%s/shared-fonts/0-standard.bfttf", game);
     if (e && *e) snprintf(buf, n, "%s", e);
+    else if (game[0] && plat_file_exists(probe_game)) snprintf(buf, n, "%s/shared-fonts", game);
     else {
         char exe[PLAT_PATH_MAX], probe[PLAT_PATH_MAX + 40];   // shared-fonts next to mkw (tools/package_build.py), else the repo's
         int len = plat_exe_path(exe, sizeof exe);

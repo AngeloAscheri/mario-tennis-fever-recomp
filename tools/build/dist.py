@@ -128,13 +128,15 @@ PINS = {
 # steam.py draws Steam's library images with tools/build/icon.py).
 # tools/mod: the Mods page's import, merge, GameBanana and .ips tools (the launcher runs them; tests/launcher/test_setup.py checks
 # every tool it names is here: until 13/11/2026 none was, and the page failed with "no setup tools" in every package)
-SOURCES = ["recomp", "sm86", "tools/build/build.py", "tools/build/icon.py", "tools/prepare", "tools/mod", "tools/romfs/resolution.py",
-           "tools/i18n/catalog.py", "tools/i18n/game_texts.py", "tools/i18n/game_fonts.py", "i18n/game",
+# mtf-recomp: Tennis's setup also rebuilds the engine (unpack_engine.py) and reads the archive 42 (cra.py); Mario
+# Kart World's mods, resolution overlay, game texts, tone mapper and known-error list are not its
+SOURCES = ["recomp", "sm86", "tools/build/build.py", "tools/build/icon.py", "tools/prepare",
+           "tools/unpack_engine.py", "tools/cra.py", "tools/i18n/catalog.py",
+           "tools/make_shared_fonts.py", "runtime/ui/fonts/Roboto-Medium.ttf", "runtime/ui/fonts/LICENSE-Roboto.txt",
            "tools/shaders/extract.py", "tools/shaders/translate.py", "tools/shaders/shaderc_lib.py",
-           "tools/shaders/pipeline_pairs.py", "tools/shaders/pack.py", "tools/shaders/renodx.py",
+           "tools/shaders/pipeline_pairs.py", "tools/shaders/pack.py",
            "runtime/cpu",
-           "runtime/core/boot/gamelib.h",
-           "tools/github/signatures.toml"]  # fmt: skip  (the known errors tools/prepare/lastrun.py names)
+           "runtime/core/boot/gamelib.h"]  # fmt: skip
 # Windows DLLs mkw.exe needs beside it (build/win/deps/bin, tools/build/windeps.py); vulkan-1.dll is the driver's.
 WIN_DLLS = ["SDL3.dll", "libopus-0.dll", "libusb-1.0.dll"]   # libusb: SDL3.dll loads it (windeps.py)
 
