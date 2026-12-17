@@ -1,5 +1,5 @@
-"""Structured control flow (sm86/translate/frontend/flow.py): a jump out of a loop becomes a `break`, and a flagged
-jump whose target is not where its blocks fall through to keeps the switch.
+"""Structured control flow (sm86/translate/frontend/flow.py): a jump out of a loop becomes a `break`, and a flagged jump
+whose target is not where its blocks fall through to gets a copy of its target's block.
 
 Each graph is a list of marker statements (flow_sim's S<k> / R<k>) and the BRA instructions between them; every
 structured form is checked against the graph by flow_sim on 64 sets of branch outcomes.
@@ -68,15 +68,14 @@ def test_flagged_jump_to_the_join() -> None:
 
 def test_flagged_jump_into_a_siblings_else_part() -> None:
     # VS c928a689…'s graph: 32: @C32 BRA 70 jumps from the then-part of the if / else at 26 into its else-part (69's
-    # if). A flag at 32 would skip 33..69 and then not run 70 at all: _structure refuses, and whatever structure()
-    # returns runs what the graph runs.
+    # if). A flag at 32 would skip 33..69 and then not run 70 at all: _structure refuses; structure() gives the jump its
+    # own copy of 70..71 (_structure_regions), which runs what the graph runs.
     br_ = {26: (51, True), 28: (45, True), 30: (39, True), 32: (70, True), 38: (72, False), 44: (72, False),
            50: (72, False), 52: (63, True), 62: (72, False), 69: (72, True)}  # fmt: skip
     stmts, br = graph(75, br_, returns=(73, 74))
     with pytest.raises(flow.Fail):
         flow._structure(stmts, br)
-    try:
-        lines = flow.structure(stmts, br)
-    except flow.Fail:
-        return
+    lines = flow.structure(stmts, br)
+    assert sum(x.strip() == "S70;" for x in lines) == 2
     assert same(stmts, br, lines)
+

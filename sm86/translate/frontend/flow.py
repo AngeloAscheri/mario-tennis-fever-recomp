@@ -20,6 +20,15 @@ class Fail(Exception):
     """The program's branches do not nest."""
 
 
+class _Misplaced(Fail):
+    """Flagged jumps whose targets are inside blocks the jumps do not fall through to (_gotos_fall_through): regions
+    maps each jump to (t, u), its target and the end of the outermost such block around it."""
+
+    def __init__(self, regions: dict[int, tuple[int, int]]) -> None:
+        super().__init__()
+        self.regions = regions
+
+
 def structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) -> list[str]:
     """_structure, refused (Fail: the caller keeps the switch) unless flow_sim finds that it runs the same instructions
     as the branch graph on 4 sets of branch outcomes. When that fails, once more with the short tails copied to the
@@ -40,7 +49,76 @@ def structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) -> 
                 return lines
         except Fail:
             pass
+    return _structure_regions(stmts, branches, mk, nb)
+
+
+REGION_ROUNDS = 8  # _structure_regions: copies of misplaced targets, rounds at most
+REGION_GROWTH = 2  # and the program at most this many times its size
+REGION_SEEDS = 16  # flow_sim's sets of branch outcomes for its result
+
+
+def _structure_regions(stmts: list[str], branches: dict, mk: list[str], nb: dict) -> list[str]:
+    """The last resort before the switch (mtf-recomp): each flagged jump that lands inside a block it does not fall
+    through to (_Misplaced) gets its own copy of the code from its target to the end of that block, with the branches
+    in it (_dup_regions), and the program is structured again, a few rounds at most. ptxas shares tails between the
+    branches of if / else chains that hold branches of their own, which _dup_tails does not copy: the two largest
+    fragment programs of Tennis's archive (6a16b02e…, b373d8cb…, 1.1 MB of SPIR-V) kept the switch so, and RADV did not
+    finish one in 109 s and 16 GB (#16, 17/12/2026). Checked against the original graph on REGION_SEEDS sets of
+    outcomes; Fail when a round fails another way or the copies grow past REGION_GROWTH."""
+    cur = (stmts, branches, mk, nb)
+    for _ in range(REGION_ROUNDS):
+        try:
+            lines = _structure(cur[0], cur[1])
+        except _Misplaced as e:
+            cur = _dup_regions(*cur, e.regions)
+            if len(cur[0]) > REGION_GROWTH * len(stmts):
+                raise Fail from None
+            continue
+        if flow_sim.diff(mk, nb, _structure(cur[2], cur[3]), REGION_SEEDS):
+            raise Fail
+        return lines
     raise Fail
+
+
+def _dup_regions(stmts: list[str], branches: dict, mk: list[str], nb: dict, regions: dict[int, tuple[int, int]]):
+    """After each jump k of regions, a copy of [t, u) and a jump to u; k then jumps into its copy (past it when its
+    condition fails). Branches in the copy to [t, u) go to their copies, to u to the copy's last jump, elsewhere where
+    they went. Copies keep their instruction's marker and each branch its condition's name, as in _dup_tails. Returns
+    the new stmts and branches, and the same for flow_sim (mk, nb)."""
+    n = len(stmts)
+    pos: dict[int, int] = {}  # original index -> new index
+    s2: list[str] = []
+    m2: list[str] = []
+    copies = []  # (new index of the copy's first instruction, t, u, new index of its last jump)
+    for k in range(n):
+        pos[k] = len(s2)
+        s2.append(stmts[k])
+        m2.append(mk[k])
+        if k in regions:
+            t, u = regions[k]
+            base = len(s2)
+            s2 += stmts[t:u]
+            m2 += mk[t:u]
+            copies.append((base, t, u, len(s2)))
+            s2.append("")
+            m2.append("")
+    pos[n] = len(s2)
+    b2, n2 = {}, {}
+    for k, (t, c) in branches.items():
+        if k in regions:  # into its copy when it jumps, past it when not
+            if c is not None:
+                b2[pos[k]], n2[pos[k]] = (pos[k + 1], f"!({c})"), (pos[k + 1], f"!({nb[k][1]})")
+        else:
+            b2[pos[k]], n2[pos[k]] = (pos.get(t, pos[n]), c), (pos.get(t, pos[n]), nb[k][1])
+    for base, t, u, last in copies:
+        for k in range(t, u):
+            if k not in branches:
+                continue
+            x, c = branches[k]
+            to = base + x - t if t <= x < u else last if x == u else pos.get(x, pos[n])
+            b2[base + k - t], n2[base + k - t] = (to, c), (to, nb[k][1])
+        b2[last] = n2[last] = (pos.get(u, pos[n]), None)
+    return s2, b2, m2, n2
 
 
 TAIL_MAX = 16  # instructions copied per jump at most
@@ -118,6 +196,7 @@ def _gotos_fall_through(before: dict[int, list[str]], gotos: list[tuple[int, int
     stack: list[tuple[str, int]] = []
     at: dict[int, tuple] = {}  # instruction -> the blocks open at its statement
     entry: dict[int, tuple] = {}  # the same without the loops that open at it
+    closes: dict[tuple[str, int], int] = {}  # block -> the instruction where it ends
     uid = 0
     for k in range(n + 1):
         loops = 0
@@ -126,21 +205,28 @@ def _gotos_fall_through(before: dict[int, list[str]], gotos: list[tuple[int, int
                 stack.append(("if", uid))
                 loops = 0
             elif line == "    } else {":
+                closes[stack[-1]] = k
                 stack[-1] = ("else", stack[-1][1])
                 loops = 0
             elif line == "    do {":
                 stack.append(("do", uid))
                 loops += 1
             elif line == "    }" or line.startswith("    } while"):
-                stack.pop()
+                closes[stack.pop()] = k
                 loops = 0
             uid += 1
         at[k] = tuple(stack)
         entry[k] = tuple(stack[: len(stack) - loops])
+    regions: dict[int, tuple[int, int]] = {}
     for j, t, _ in gotos:
         e = entry[min(t, n)]
         if at[j][: len(e)] != e:
-            raise Fail
+            p = next(x for x in range(len(e)) if x >= len(at[j]) or at[j][x] != e[x])
+            if e[p][0] == "do":  # into the middle of a loop: no copy makes that a nest
+                raise Fail
+            regions[j] = (t, closes[e[p]])
+    if regions:
+        raise _Misplaced(regions)
 
 
 def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) -> list[str]:
