@@ -20,8 +20,8 @@ Steps, into --game (by default the folder of mkw / mkw.exe):
   compile   that C with the package's zig (or clang) into mkwgame.so / mkwgame.dll
   shaders   the SM86 spec built here from NVIDIA's nvdisasm (sm86/spec/spec.py, into sm86/; never shipped), then
             tools/shaders/extract.py (through tools/cra.py) and translate.py into spirv/
-  warm      spirv/shaders.pack; mkw --prewarm (every program pair's shader libraries) is off for Tennis for now
-            (shaderstep.py PREWARM: its 43 522 pairs took 24 GB), so the game builds its pipelines as it draws
+  warm      mkw --prewarm, without the game: the shader libraries of every program pair of the copy into the driver's
+            pipeline cache for the first start
   cleanup   setup-work removed but its obj/, zig-cache/ and shaders/: the next update compiles only the chunks whose C
             changed (gamecode.py), zig does not build its libc again, and extract.py writes only new programs
 
@@ -106,7 +106,6 @@ from beside import Beside
 from shaderstep import (  # noqa: F401  (spec_command: tests/tools/prepare/test_prepare.py)
     PACK_VERSION,
     PAIRS_VERSION,
-    PREWARM,
     ensure_pack,
     ensure_pairs,
     shaders,
@@ -548,8 +547,7 @@ def main() -> None:
             elif step == "warm":
                 ensure_pairs(game / "exefs", romfs, work, dest)
                 ensure_pack(dest / "spirv")
-                if PREWARM:  # mtf-recomp: off for now (shaderstep.py PREWARM)
-                    warm(game, work, runtime, dest if args.next else None)
+                warm(game, work, runtime, dest if args.next else None)
             elif step == "cleanup":
                 clear_work(work)
                 shared_fonts(game)

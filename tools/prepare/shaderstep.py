@@ -23,11 +23,6 @@ import pack  # noqa: E402  (spirv/shaders.pack)
 import pipeline_pairs  # noqa: E402  (MAGIC, VERSION: the format the runtime of this package reads)
 
 PAIRS_VERSION = pipeline_pairs.VERSION
-# mtf-recomp: no shader library prewarm yet. Tennis's archive gives 43 522 vertex and fragment pairs (Mario Kart World's
-# ~15 000); on a 32 GB machine with an RX 6700 XT the prewarm's libraries (they live until the game ends) took 24 GB,
-# past the runtime's free-memory guard, and the kernel's OOM killer ended it (15/12/2026). Without pipeline-pairs.bin
-# neither mkw --prewarm nor the game's start builds them: the game builds its pipelines as it draws. (#16)
-PREWARM = False
 PACK_VERSION = pack.VERSION
 
 
@@ -71,9 +66,6 @@ def ensure_pairs(exefs: Path, romfs: Path, work: Path, dest: Path) -> None:
     in version 3, 18/11/2026); and an update set up beside (--next) with the shaders skipped had none in setup-next/.
     A few seconds, with extract.py again when setup-work/shaders is gone."""
     out, sh = dest / "pipeline-pairs.bin", work / "shaders"
-    if not PREWARM:
-        out.unlink(missing_ok=True)
-        return
     if pairs_current(out):
         return
     if not (sh / "index.csv").is_file():
@@ -150,8 +142,7 @@ def shaders(
     # reads only the extracted shaders, so it runs beside translate.py. Before it, beside generate on the Windows PC,
     # its 6.6 s took 124 s and held translate.py back (18/11/2026)
     pairs = Beside("pairs", lambda _: run([sys.executable, str(ROOT / "tools/shaders/pipeline_pairs.py"),
-                                          "--shaders", str(sh), "--out", str(dest / "pipeline-pairs.bin")])  # fmt: skip
-                   if PREWARM else (dest / "pipeline-pairs.bin").unlink(missing_ok=True))
+                                          "--shaders", str(sh), "--out", str(dest / "pipeline-pairs.bin")]))  # fmt: skip
     before_translate()
     n = jobs()
     print(f"shaders: translate.py with {n} workers", file=sys.stderr)
