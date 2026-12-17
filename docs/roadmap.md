@@ -40,6 +40,10 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] The controller button icons came out as "?": the stand-in fonts lacked the Nintendo extension font's glyphs.
       They get icons of their own where the button is known, a blank button elsewhere, or the console's font with
       `--ext` ([research.md](research.md#the-button-icons-27112026)).
+- [x] Loops with a `break` are structured: 600 of the 633 programs in the translator's switch form, among them 268 of the
+      270 largest, which RADV took seconds and gigabytes to compile ([research.md](research.md#loops-with-a-break-and-the-prewarms-memory-17122026)).
+- [ ] The 34 programs still in the switch form, above all the two 1.1 MB fragment programs (jumps into a sibling's
+      else-part) and the vertex program with `BRX`: one took RADV over 109 s and 16 GB without finishing (#16).
 - [ ] Which buttons U+E0AB ("Confirmar"), E0AD, E0AE, E0F1 and E0F2 are: blank buttons in the stand-in fonts.
 
 ## F4 — First picture

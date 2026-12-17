@@ -364,6 +364,30 @@ understood, a player's setup cannot translate them ahead of time; Mario Kart Wor
 Open: how the engine derives those programs (where it calls `nvnProgramSetShaders` with code it built), and why the
 pieces of a streamed file decrypt with their own keys.
 
+### Loops with a break, and the prewarm's memory (17/12/2026)
+
+The setup's prewarm of every program pair (#16) ran out of memory on a 32 GB machine. Measured on an RX 6700 XT
+(RADV, Mesa 26.2.7) with `mkw --prewarm` on subsets of `pipeline-pairs.bin` and the driver's cache empty: loading the
+28,924 programs takes ~1.4 GB, and a median fragment program (48 KB of SPIR-V) compiles in 5 ms with no visible
+memory. But when memory ran out, the 28 threads were each compiling one of the largest programs (320-490 KB of
+SPIR-V), and one of them alone took 7 s and 3.3 GB. 268 of the archive's 270 largest programs were in the translator's
+fallback form, a `for` loop around a `switch` on the pc, which drivers compile slowly (`sm86/translate/frontend/flow.py`).
+
+Why they kept the switch (a census of the 633 programs in that form): 600 stopped at a jump from inside a loop to the
+instruction after it, a `break`, which `flow.py` did not express. It does now. Of those 28 programs: 71 ms on average
+(was 3,172 ms), and the 28 at once on 28 threads peak at 2.6 GB (was over 17 GB, stopped). In a full prewarm 32,469 of
+32,473 libraries are built in ~13 s.
+
+On the way, `tools/shaders/flow_check.py` found that one program, VS c928a689…, was structured wrong: a jump from a
+then-part into the else-part of an if / else around it, which the guard flag cannot express (the target never ran).
+`flow_sim`'s 4 seeds passed it because the difference needs four branches to go one way. A rule now refuses such a
+jump (the target must be where the blocks around the jump fall through to); the program keeps the switch.
+
+Still in the switch form: 34 programs. Three of them are the heaviest of the archive: two fragment programs of
+1.1 MB of SPIR-V (6a16b02e…, b373d8cb…), with jumps into a sibling's else-part like c928a689 and tails too long to
+copy, and a vertex program with `BRX` (6f98ea89…). Alone, one of the two fragment programs took RADV over 109 s and
+16 GB without finishing. Our runs have not drawn any of the three yet.
+
 ## Sources
 
 Projects we read or take code from. Code only from MIT-compatible ones (CONTRIBUTING.md, "Licenses").
