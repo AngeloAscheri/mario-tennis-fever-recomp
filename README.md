@@ -78,8 +78,7 @@ skills in `.claude/skills/` walk an assistant through each kind of task.
 **Reverse engineering**:
 
 - The RomFS archive `42` is solved ([#2](../../issues/2), `tools/cra.py`): its files, their names and their
-  decryption. Open next to it: how the engine makes ~280 shader programs at run time ([#11](../../issues/11)), and a
-  shader prewarm that fits in memory ([#16](../../issues/16)).
+  decryption. Open next to it: how the engine makes ~280 shader programs at run time ([#11](../../issues/11)).
 
 **Porting** (the engine lifts now):
 

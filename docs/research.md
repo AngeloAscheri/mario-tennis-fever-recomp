@@ -364,7 +364,7 @@ understood, a player's setup cannot translate them ahead of time; Mario Kart Wor
 Open: how the engine derives those programs (where it calls `nvnProgramSetShaders` with code it built), and why the
 pieces of a streamed file decrypt with their own keys.
 
-### Loops with a break, and the prewarm's memory (17/12/2026)
+### The switch form, and the prewarm's memory (17/12/2026)
 
 The setup's prewarm of every program pair (#16) ran out of memory on a 32 GB machine. Measured on an RX 6700 XT
 (RADV, Mesa 26.2.7) with `mkw --prewarm` on subsets of `pipeline-pairs.bin` and the driver's cache empty: loading the
@@ -383,10 +383,26 @@ then-part into the else-part of an if / else around it, which the guard flag can
 `flow_sim`'s 4 seeds passed it because the difference needs four branches to go one way. A rule now refuses such a
 jump (the target must be where the blocks around the jump fall through to); the program keeps the switch.
 
-Still in the switch form: 34 programs. Three of them are the heaviest of the archive: two fragment programs of
-1.1 MB of SPIR-V (6a16b02e…, b373d8cb…), with jumps into a sibling's else-part like c928a689 and tails too long to
-copy, and a vertex program with `BRX` (6f98ea89…). Alone, one of the two fragment programs took RADV over 109 s and
-16 GB without finishing. Our runs have not drawn any of the three yet.
+That left 34 programs in the switch form, three of them the heaviest of the archive: two fragment programs of 1.1 MB
+of SPIR-V (6a16b02e…, b373d8cb…) and a vertex program with `BRX` (6f98ea89…). Alone, one of the two fragment
+programs took RADV over 109 s and 16 GB without finishing. Our runs have not drawn any of the three yet.
+
+- **Jumps into a sibling's else-part** (27 programs, the two fragment ones among them): ptxas shares the tail of an
+  if / else chain, branches included, between its branches. Such a jump now gets its own copy of the code from its
+  target to the end of the block it lands in, and the program is structured again, a few rounds at most and up to
+  twice its size (`flow._structure_regions`). The two fragment programs come out at 2.2 MB of SPIR-V and compile in
+  0.7 s each.
+- **`BRX`** (5 vertex programs): each `BRX`/`BRXU` reads its target from its own jump table in `c[1]`
+  (`LDC`/`ULDC c[0x1][R + table]`). The translator read the whole bank as one table and did not follow `BRXU`'s
+  uniform register, so in 6f98ea89 (28 jumps) every one of its 2,304 instructions was a case of the switch. Each table
+  now runs to the next one's start (132 targets), and the structured form turns a `BRX` into a jump per entry. A
+  switch's cases then jump to its end over the next cases, which other jumps land in: such a jump is flagged now.
+
+Left in the switch form: 2 fragment programs of 36 KB (a jump out of a loop to somewhere other than its end). Every
+result above runs the instructions of its branch graph on 64 sets of outcomes (`flow_sim`), and all 28,923 programs
+translate to valid SPIR-V. The full prewarm, every pair with the driver's cache empty: 32,473 libraries in 7 s, at
+most 3.7 GB, 632 MB once the prewarm's SPIR-V is released. The libraries themselves were never the problem; the
+setup prewarms again.
 
 ## Sources
 
