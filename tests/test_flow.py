@@ -1,5 +1,5 @@
-"""Structured control flow (sm86/translate/frontend/flow.py): a flagged jump whose target is not where its blocks fall
-through to keeps the switch.
+"""Structured control flow (sm86/translate/frontend/flow.py): a jump out of a loop becomes a `break`, and a flagged
+jump whose target is not where its blocks fall through to keeps the switch.
 
 Each graph is a list of marker statements (flow_sim's S<k> / R<k>) and the BRA instructions between them; every
 structured form is checked against the graph by flow_sim on 64 sets of branch outcomes.
@@ -25,6 +25,37 @@ def graph(n: int, branches: dict[int, tuple[int, bool]], returns: tuple[int, ...
 
 def same(stmts: list[str], branches: dict, lines: list[str]) -> bool:
     return flow_sim.diff(stmts, branches, lines, 64) is None
+
+
+def test_break_out_of_a_loop() -> None:
+    # 1: loop head; 2: @C2 BRA 6 (the instruction after the loop); 5: @C5 BRA 1
+    stmts, br = graph(8, {2: (6, True), 5: (1, True)})
+    lines = flow.structure(stmts, br)
+    assert "        if (C2) break;" in lines
+    assert same(stmts, br, lines)
+
+
+def test_break_inside_an_if() -> None:
+    # 2: @C2 BRA 5 opens an if over [3, 5); in it 3: @C3 BRA 8 leaves the loop 1..7
+    stmts, br = graph(9, {2: (5, True), 3: (8, True), 7: (1, True)})
+    lines = flow.structure(stmts, br)
+    assert any(x.strip() == "if (C3) break;" for x in lines)
+    assert same(stmts, br, lines)
+
+
+def test_endless_loop_left_by_its_break() -> None:
+    # 5: BRA 1, unconditional: the loop ends only by 3: @C3 BRA 6
+    stmts, br = graph(7, {3: (6, True), 5: (1, False)})
+    lines = flow.structure(stmts, br)
+    assert "    } while ((true) && ++loops < LOOP_CAP);" in lines
+    assert same(stmts, br, lines)
+
+
+def test_break_out_of_two_loops_keeps_the_switch() -> None:
+    # inner loop 2..4 inside outer loop 1..6; 3: @C3 BRA 7 leaves both
+    stmts, br = graph(8, {3: (7, True), 4: (2, True), 6: (1, True)})
+    with pytest.raises(flow.Fail):
+        flow.structure(stmts, br)
 
 
 def test_flagged_jump_to_the_join() -> None:

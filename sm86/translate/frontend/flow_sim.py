@@ -37,6 +37,10 @@ def _top_or(c: str) -> list[str]:
     return parts + [c[start:]]
 
 
+class _Break(Exception):
+    """A `break` taken: out to the innermost do / while."""
+
+
 class Run:
     def __init__(self, seed: int):
         self.seed, self.occ, self.trace, self.done = seed, {}, [], False
@@ -99,7 +103,7 @@ def run_original(stmts: list[str], branches: dict, seed: int) -> list[int]:
 
 def parse(lines: list[str]):
     """Nested blocks: ('stmt', s, guard) | ('set', flag, cond, guard) | ('if', cond, then, else) | ('do', body, cond)
-    | ('reset', [flags])."""
+    | ('reset', [flags]) | ('break', cond or None, guard)."""
     pos = 0
 
     def block(stop: tuple[str, ...]):
@@ -134,8 +138,11 @@ def parse(lines: list[str]):
                 if m:
                     guard, s = m.group(1).split(" || "), m.group(2)
                 m = re.fullmatch(r"(g\d+) = (.*);", s)
+                b = re.fullmatch(r"(?:if \((.*)\) )?break;", s)
                 if m:
                     out.append(("set", m.group(1), m.group(2), guard))
+                elif b:
+                    out.append(("break", b.group(1), guard))
                 else:
                     out.append(("stmt", s.rstrip(";"), guard))
         return out
@@ -152,12 +159,15 @@ def run_structured(tree, seed: int) -> list[int]:
                 return
             steps[0] += 1
             kind = node[0]
-            if kind in ("stmt", "set") and node[-1] and any(flags.get(g, False) for g in node[-1]):
+            if kind in ("stmt", "set", "break") and node[-1] and any(flags.get(g, False) for g in node[-1]):
                 continue
             if kind == "stmt":
                 r.stmt(node[1])
             elif kind == "set":
                 flags[node[1]] = r.cond(node[2], flags)
+            elif kind == "break":
+                if node[1] is None or r.cond(node[1], flags):
+                    raise _Break
             elif kind == "reset":
                 for g in node[1]:
                     flags[g] = False
@@ -165,7 +175,10 @@ def run_structured(tree, seed: int) -> list[int]:
                 ex(node[3] if r.cond(node[1], flags) else node[2])
             elif kind == "do":
                 while True:
-                    ex(node[1])
+                    try:
+                        ex(node[1])
+                    except _Break:
+                        break
                     if r.done or steps[0] >= STEPS or not r.cond(node[2], flags):
                         break
 

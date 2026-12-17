@@ -7,9 +7,10 @@ a sample 42.9 -> 14.6 s of CPU), and glslc gains the same way. The idea and the 
 it: BSSY/BSYNC are scheduling hints the translator drops, and EXIT is a GLSL return, valid anywhere in main.
 
 A forward conditional BRA over [n, t) becomes `if (!cond) { [n, t) }`, or if / else when the code before t ends with
-an unconditional jump further on; a backward BRA at `back` to `i` becomes `do { [i, back) } while (cond);`; an
-unconditional forward jump skips dead code. Anything else (a jump into or out of a range other than its own end,
-CALL, RET, BRX) raises Fail and the caller keeps the switch.
+an unconditional jump further on; a backward BRA at `back` to `i` becomes `do { [i, back) } while (cond);`; a jump
+from inside it to back + 1 is a `break` (mtf-recomp); an unconditional forward jump skips dead code. Anything else (a
+jump into or out of a range other than its own end, a jump out of two loops at once, CALL, RET, BRX) raises Fail and
+the caller keeps the switch.
 """
 
 import flow_sim
@@ -172,9 +173,12 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
     def put(at: int, line: str) -> None:
         before.setdefault(at, []).append(line)
 
-    def run(lo: int, hi: int, latch: int | None, depth: int, outs: frozenset[int] = frozenset()) -> None:
+    def run(
+        lo: int, hi: int, latch: int | None, depth: int, outs: frozenset[int] = frozenset(), exit_: int | None = None
+    ) -> None:
         """outs: targets that are the end of this range in effect: the join of an enclosing if / else whose then- or
-        else-part this range ends (an if / else-if chain whose branches all jump to one far join)."""
+        else-part this range ends (an if / else-if chain whose branches all jump to one far join). exit_: the
+        instruction after the innermost enclosing loop, where a `break` goes."""
         if depth > 64:
             raise Fail
         i = lo
@@ -183,13 +187,11 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
             if back is not None and i not in opened:
                 if back >= hi:
                     raise Fail
-                cond = branches[back][1]
-                if cond is None:
-                    raise Fail  # an endless loop left only by breaks
+                cond = branches[back][1] or "true"  # unconditional: an endless loop left by its breaks
                 opened.add(i)
                 consumed.add(back)
                 put(i, "    do {")
-                run(i, back, back, depth + 1)
+                run(i, back, back, depth + 1, exit_=back + 1)
                 put(back + 1, f"    }} while (({cond}) && ++loops < LOOP_CAP);")
                 i = back + 1
                 continue
@@ -199,8 +201,22 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
             t, cond = branches[i]
             if t in outs:
                 t = hi
-            if t == hi + 1 and latch == hi:
-                raise Fail  # a break out of the loop
+            if t == exit_ and t > hi:
+                # mtf-recomp: a jump to the instruction after the innermost loop is a break. 600 of the 633 programs
+                # of Tennis's archive that kept the switch stopped here, among them 268 of its 270 largest; in the
+                # switch form RADV took 3 s on average (up to 7 s) and ~3 GB of memory to compile one of them, and the
+                # prewarm compiling 28 at once ran out of memory (#16, 17/12/2026). What follows an unconditional one
+                # in its range is dead, unless something else jumps into it.
+                consumed.add(i)
+                sets[i] = f"if ({cond}) break;" if cond is not None else "break;"
+                if cond is None:
+                    if any(i < x < hi for x in targets):
+                        raise Fail
+                    dead.update(range(i + 1, hi))
+                    i = hi
+                else:
+                    i += 1
+                continue
             if t == latch:
                 t = hi  # continue: on to the loop's condition
             if t > hi and t <= n and no_loop_between(i, t):
@@ -236,14 +252,14 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
                 inner = (outs if join == hi else frozenset()) | {other[0]}
             put(i + 1, f"    if (!({cond})) {{")
             if join is not None:
-                run(i + 1, last, None, depth + 1, inner)
+                run(i + 1, last, None, depth + 1, inner, exit_)
                 consumed.add(last)
                 put(t, "    } else {")
-                run(t, join, None, depth + 1, inner)
+                run(t, join, None, depth + 1, inner, exit_)
                 put(join, "    }")
                 i = join
             else:
-                run(i + 1, t, None, depth + 1)
+                run(i + 1, t, None, depth + 1, exit_=exit_)
                 put(t, "    }")
                 i = t
 
