@@ -6,7 +6,7 @@ The SM86 → GLSL 4.6 translator, split by responsibility. Used as `import glsl`
 | File | Contents |
 |---|---|
 | `__init__.py` | What the package exports (`translate`, `compute_shape`, `Unsupported`) |
-| `core.py` | `Builder` (state, operands, dispatch by opcode in `insn`) and `translate()`: branches, structured form (`flow.py`) or a `switch` on the PC, `inline_single_call`, `compute_shape` |
+| `core.py` | `Builder` (state, operands, dispatch by opcode in `insn`) and `translate()`: branches, structured form (`flow.py`) or a `switch` on the PC, `inline_single_call`, `compute_shape`; each `BRX`'s own jump table in `c[1]` (`brx_tables`), and in the structured form a jump per table entry (`expand_brx`, mtf-recomp) |
 | `alu.py` | Integer, float, predicate and packing instructions (`IADD3`, `IMAD`, `LOP3`, `FSET`, `HADD2`…) |
 | `mem.py` | Memory: constant banks (`ULDC`, `LDC`), global as storage buffers (`LDG`/`STG`, atomics, base tracking), shared, local, attributes (`ALD`/`AST`) and `IPA` with its `w` fold |
 | `tex.py` | Textures and images (`TEX`, `TLD`, `TLD4`, `TMML`, `TXQ`, `SUST`/`SULD`/`SURED`) |

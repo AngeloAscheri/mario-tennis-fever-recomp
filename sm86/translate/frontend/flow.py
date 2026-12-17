@@ -305,7 +305,10 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
                 continue
             if t == latch:
                 t = hi  # continue: on to the loop's condition
-            if t > hi and t <= n and no_loop_between(i, t):
+            # mtf-recomp: an unconditional jump over code that other jumps land in (a switch's case jumping to the
+            # end over the next cases, VS 1f3a7f5f… of Tennis's archive once its BRX is expanded) is flagged too
+            skips_targets = cond is None and i < t <= hi and any(i < x < t for x in targets)
+            if (t > hi and t <= n or skips_targets) and no_loop_between(i, t):
                 # A jump out of its range to a later join (an if / else chain's end): a flag set at the jump guards
                 # every instruction up to the target. Flags are assigned at the jump and cleared at each loop pass.
                 flag = f"g{len(gotos)}"

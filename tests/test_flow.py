@@ -1,5 +1,6 @@
-"""Structured control flow (sm86/translate/frontend/flow.py): a jump out of a loop becomes a `break`, and a flagged jump
-whose target is not where its blocks fall through to gets a copy of its target's block.
+"""Structured control flow (sm86/translate/frontend/flow.py): a jump out of a loop becomes a `break`, a flagged jump
+whose target is not where its blocks fall through to gets a copy of its target's block, and a switch's cases jump to
+its end over each other.
 
 Each graph is a list of marker statements (flow_sim's S<k> / R<k>) and the BRA instructions between them; every
 structured form is checked against the graph by flow_sim on 64 sets of branch outcomes.
@@ -79,3 +80,10 @@ def test_flagged_jump_into_a_siblings_else_part() -> None:
     assert sum(x.strip() == "S70;" for x in lines) == 2
     assert same(stmts, br, lines)
 
+
+def test_switch_cases_jumping_to_the_end() -> None:
+    # an expanded BRX: 1..3 jump to the cases at 5, 7, 9, 4 returns; each case jumps over the next ones to 11
+    stmts, br = graph(12, {1: (5, True), 2: (7, True), 3: (9, True), 6: (11, False), 8: (11, False), 10: (11, False)},
+                      returns=(4,))  # fmt: skip
+    lines = flow.structure(stmts, br)
+    assert same(stmts, br, lines)

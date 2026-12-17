@@ -16,7 +16,8 @@ Run with `uv run pytest -q` (seconds). None needs the game: they run in CI on ev
 | `test_lifter.py` | Plain instructions lift; the ARMv8.1-8.3 classes agree with Unicorn (`tools/cpu/lift_diff.py`) |
 | `test_glsl_images.py` | Only images a shader stores into are reflected as written (`sm86/translate/glsl`) |
 | `test_glsl_pred.py` | A BRA's or EXIT's own predicate holds together with its guard (`sm86/translate/glsl`) |
-| `test_flow.py` | A jump out of a loop is a `break`; a flagged jump that does not land where its blocks fall through to keeps the switch (`sm86/translate/frontend/flow.py`) |
+| `test_flow.py` | A jump out of a loop is a `break`; a flagged jump that does not land where its blocks fall through to gets a copy of its target's block; a switch's cases jump to its end (`sm86/translate/frontend/flow.py`) |
+| `test_glsl_brx.py` | Each BRX/BRXU's own jump table in `c[1]`, and the structured form's jump per entry (`sm86/translate/glsl`) |
 | `test_glsl_tess.py` | Tessellation programs' layouts from SET_TESSELLATION_PARAMETERS (`sm86/translate/glsl`) |
 | `test_docs_check.py` | `tools/docs/check.py` finds the files a folder's README does not name |
 | `test_shaders_collect.py` | `tools/shaders/collect.py` runs and translates until nothing is missing, with fake runs |

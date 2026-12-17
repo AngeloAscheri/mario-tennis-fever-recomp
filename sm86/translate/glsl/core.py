@@ -372,31 +372,75 @@ def inline_single_call(insns: list[Insn]) -> list[Insn]:
     return rest[:at] + [insns[k] for k in body] + rest[at:]
 
 
-def brx_targets(insns: list[Insn], c1: bytes) -> set[int]:
-    """Where the BRX/BRXU jumps of a program may land. ptxas lowers a switch to `LDC Rn, c[0x1][Ri]` from a jump table
-    of absolute pcs in the program's own constants, then `BRX Rn` with an offset that cancels pc + 16: the targets are
-    the table's words that are instruction pcs. Without that shape every instruction may be a target, and the switch
-    then gets one case per instruction: AMD's compiler took minutes on such programs (issue #36: 9 of the first 981
-    did not finish in 120 s in amdllpc, against ~60 ms for the rest), and the first frame waited for them."""
+def brx_tables(insns: list[Insn], c1: bytes) -> dict[int, list[int] | None]:
+    """Where each BRX/BRXU of a program (by instruction index) may land, in its table's order; None when unknown. ptxas
+    lowers a switch to `LDC Rn, c[0x1][Ri + table]` (ULDC with a uniform register for BRXU) from a jump table of
+    absolute pcs in the program's own constants, then `BRX Rn` with an offset that cancels pc + 16: the targets are the
+    table's words that are instruction pcs. A table runs to the next one's start (mtf-recomp: VS 8dca5695… of Tennis's
+    archive has 28 BRX and BRXU, each with its own table in c[1]; read whole, and with BRXU not followed, every
+    instruction was a target)."""
     pcs = {i.pc for i in insns}
     words = struct.unpack_from(f"<{len(c1) // 4}I", c1) if c1 else ()
-    found: set[int] = set()
+    found: dict[int, tuple[int, int] | None] = {}  # BRX -> (its table's offset in c[1], its base)
     for k, i in enumerate(insns):
         if i.op not in ("BRX", "BRXU"):
             continue
-        ra, off = (i.v("URa"), i.sv("UR_offset")) if i.op == "BRXU" else (i.v("Ra"), i.sv("Ra_offset"))
+        u = i.op == "BRXU"
+        ra, off = (i.v("URa"), i.sv("UR_offset")) if u else (i.v("Ra"), i.sv("Ra_offset"))
+        rd = "URd" if u else "Rd"
         # the latest writer of Ra; an instruction without Rd (DEPBAR.LE in two of 1.8.0's programs) writes none.
         # p.v("Rd", None) raised there: a default of None is "no default" for v()
-        src = next((p for p in reversed(insns[:k]) if "Rd" in p.f and p.v("Rd") == ra), None) if i.op == "BRX" else None
-        iv = next((v for n, v in src.f.items() if n.startswith("ConstBankAddress")), None) if src and src.op == "LDC" else None
-        if not iv or next(v for _, v in iv.slot_values) != 1:
-            return pcs
-        base = i.pc + 16 + 4 * off
-        hit = {(w + base) & 0xFFFFFFFF for w in words} & pcs
-        if not hit:
-            return pcs
-        found |= hit
-    return found
+        src = next((p for p in reversed(insns[:k]) if rd in p.f and p.v(rd) == ra), None)
+        iv = next((v for n, v in src.f.items() if n.startswith("ConstBankAddress")), None) if src and src.op in (
+            "LDC", "ULDC") else None
+        vals = [v for _, v in iv.slot_values] if iv else []
+        found[k] = (vals[1], i.pc + 16 + 4 * off) if len(vals) > 1 and vals[0] == 1 else None
+    starts = sorted({x[0] for x in found.values() if x})
+    out: dict[int, list[int] | None] = {}
+    for k, x in found.items():
+        if x is None:
+            out[k] = None
+            continue
+        start, base = x
+        end = next((y for y in starts if y > start), len(words) * 4)
+        hit = [(w + base) & 0xFFFFFFFF for w in words[start // 4 : end // 4]]
+        out[k] = list(dict.fromkeys(h for h in hit if h in pcs)) or None
+    return out
+
+
+def brx_targets(insns: list[Insn], c1: bytes) -> set[int]:
+    """Where the BRX/BRXU jumps of a program may land (brx_tables). Without a table for each, every instruction may be
+    a target, and the switch then gets one case per instruction: AMD's compiler took minutes on such programs (issue
+    #36: 9 of the first 981 did not finish in 120 s in amdllpc, against ~60 ms for the rest), and the first frame
+    waited for them."""
+    tables = brx_tables(insns, c1).values()
+    if not tables or any(t is None for t in tables):
+        return {i.pc for i in insns}
+    return {pc for t in tables for pc in t}
+
+
+def expand_brx(stmts: list[str], branches: dict, slots: dict, index: dict[int, int]):
+    """The structured form's BRX (mtf-recomp): slot k of slots, (target expression, guard or None, table), becomes a
+    jump per table entry, `if (expr == pc) jump`, and without a guard a return after them, as the switch's default.
+    Returns stmts and branches with every index moved past the new slots."""
+    new: dict[int, int] = {}
+    s2: list[str] = []
+    jumps: dict[int, tuple[int, str]] = {}  # new index -> (old target index, condition)
+    for k, x in enumerate(stmts):
+        new[k] = len(s2)
+        if k not in slots:
+            s2.append(x)
+            continue
+        expr, guard, table = slots[k]
+        for pc in table:
+            jumps[len(s2)] = (index[pc], f"({guard}) && ({expr}) == {pc}u" if guard else f"({expr}) == {pc}u")
+            s2.append("")
+        if guard is None:
+            s2.append("return;")
+    new[len(stmts)] = len(s2)
+    b2 = {new[k]: (new.get(t, new[len(stmts)]), c) for k, (t, c) in branches.items()}
+    b2.update({at: (new[t], c) for at, (t, c) in jumps.items()})
+    return s2, b2
 
 
 def compute_shape(control: bytes) -> tuple[int, int, int, int]:
@@ -461,8 +505,10 @@ def translate(
             targets.add(i.pc + 16)
         elif i.op in ("RET", "EXIT"):
             targets.add(i.pc + 16)
-    if any(i.op in ("BRX", "BRXU") for i in insns):
+    tables = brx_tables(insns, c1) if any(i.op in ("BRX", "BRXU") for i in insns) else {}
+    if tables:
         targets |= brx_targets(insns, c1)
+    brx_slots: dict[int, tuple[str, str | None, list[int]]] = {}  # BRX -> expand_brx's (expression, guard, table)
     body = []
     stmts: list[str] = []  # per instruction, for the structured form (flow.py)
     branches: dict[int, tuple[int, str | None]] = {}
@@ -473,7 +519,7 @@ def translate(
     inline = subroutines.calls(insns) or {}
     rets = {r for _, r in inline.values()}
     structurable = not any(
-        i.op in ("BRX", "BRXU")
+        (i.op in ("BRX", "BRXU") and (inline or not tables.get(k)))  # a known table, and no copied subroutines
         or (i.op == "RET" and k not in rets)
         or (i.op == "CALL" and not call_jumps and k not in inline)
         for k, i in enumerate(insns)
@@ -514,6 +560,13 @@ def translate(
                 base = reg(i.v("Ra"))
             off = i.sv("UR_offset" if i.op == "BRXU" else "Ra_offset")
             stmt = f"{{ pc = {base} + {(i.pc + 16 + 4 * off) & 0xFFFFFFFF}u; continue; }}"
+            if tables.get(len(stmts)):
+                guard = None
+                if i.v("Pg", PT) != PT or i.v("Pg@not", 0):
+                    guard = pred(i.v("Pg"), i.v("Pg@not"))
+                elif i.v("UPg", PT) != PT or i.v("UPg@not", 0):
+                    guard = pred(i.v("UPg"), i.v("UPg@not"), True)
+                brx_slots[len(stmts)] = (f"{base} + {(i.pc + 16 + 4 * off) & 0xFFFFFFFF}u", guard, tables[len(stmts)])
         elif i.op == "BRA":
             b.fold.clear()
             target = i.pc + 16 + 4 * i.sv("sImm")
@@ -557,6 +610,8 @@ def translate(
             stmts, branches = subroutines.splice(stmts, branches, inline)
         else:
             structurable = False  # a RET that may go elsewhere: only the switch follows it
+    if structurable and brx_slots:
+        stmts, branches = expand_brx(stmts, branches, brx_slots, index)
     if structurable and branches:
         try:
             structured = flow.structure(stmts, branches)
