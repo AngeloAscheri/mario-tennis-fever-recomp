@@ -105,6 +105,43 @@ def _dup_tails(
     return s2, b2, m2, n2
 
 
+def _gotos_fall_through(before: dict[int, list[str]], gotos: list[tuple[int, int, str]], n: int) -> None:
+    """Fail unless each flagged jump's target is where the blocks around the jump fall through to: the blocks open at
+    the target (leaving out loops that start there, which the flow enters by falling into them) are the outer ones of
+    those open at the jump. Otherwise the target is in a sibling's else-part or inside an if past its test, and the
+    flag only skips what follows the jump (mtf-recomp: VS c928a689… jumped from a then-part into the else-part of an
+    if / else around it; that target never ran, and only when four branches went one way, which flow_sim's 4 seeds
+    missed: 1 of the 28 898 programs of Tennis's archive, 17/12/2026)."""
+    if not gotos:
+        return
+    stack: list[tuple[str, int]] = []
+    at: dict[int, tuple] = {}  # instruction -> the blocks open at its statement
+    entry: dict[int, tuple] = {}  # the same without the loops that open at it
+    uid = 0
+    for k in range(n + 1):
+        loops = 0
+        for line in before.get(k, []):
+            if line.startswith("    if ("):
+                stack.append(("if", uid))
+                loops = 0
+            elif line == "    } else {":
+                stack[-1] = ("else", stack[-1][1])
+                loops = 0
+            elif line == "    do {":
+                stack.append(("do", uid))
+                loops += 1
+            elif line == "    }" or line.startswith("    } while"):
+                stack.pop()
+                loops = 0
+            uid += 1
+        at[k] = tuple(stack)
+        entry[k] = tuple(stack[: len(stack) - loops])
+    for j, t, _ in gotos:
+        e = entry[min(t, n)]
+        if at[j][: len(e)] != e:
+            raise Fail
+
+
 def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) -> list[str]:
     """Lines of main's body. stmts[k]: GLSL of instruction k ('' for none); branches[k] = (target index, condition or
     None when unconditional) for each BRA, a target past the end meaning the end."""
@@ -213,6 +250,7 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
     run(0, n, None, 0)
     if set(branches) - consumed:
         raise Fail
+    _gotos_fall_through(before, gotos, n)
     flags = [f for _, _, f in gotos]
     # Where each if's block (both parts) closes: an if that opens and closes inside a guarded stretch tests the guard
     # first, as every statement there does, so its condition is not read on the way to the join (harmless on the GPU,
