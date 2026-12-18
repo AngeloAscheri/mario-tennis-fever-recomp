@@ -14,12 +14,6 @@ uint64_t turbo_clock(uint64_t real_ticks); // the guest clock for a host tick co
 uint64_t rt_ticks_real(void);              // main.c: the host's clock in guest ticks; rt_ticks is turbo_clock of it
 int turbo_drop_present(uint64_t now_ns);   // 1: leave this frame out of the window (gfx_present.c)
 
-// ---- skip movies (skip.c): MTF_SKIP_MOVIES=1 presses A while a cup opening plays
-void skip_file_opened(const char *path);   // fs_host.c: a romfs file opened
-void skip_movie_closed(void);              // ov_codec.c: a VP9 decoder finalized
-int skip_opening_playing(void);            // a cup opening's file opened and its decoder not closed yet (game.c)
-void skip_input(uint64_t *buttons);        // input.c: the buttons the game gets this tick
-
 // ---- fixed seed (seed.c): MTF_SEED=<number> for the system's random entropy
 int seed_random(uint64_t sub, uint64_t *out);   // svc.c GetInfo 11: 1 and *out when MTF_SEED is set
 int seed_time(int64_t *out);                    // ov_system.c: the clock with MTF_SEED; 0 without it
@@ -31,14 +25,6 @@ void freeze_present(void);               // the game's present: waits while froz
 
 // ---- pause (pause.c): F5 stops the game and starts it again, as the console's HOME button does (always on)
 void pause_poll(void);                   // freeze.c, once per present and while frozen: the key
-
-// ---- unlock everything (unlock.c): MTF_UNLOCK_ALL=1 edits Play/account.sav when the game opens it
-int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a save of another layout
-
-// ---- Classic Grand Prix and VS (classic.c): MTF_CLASSIC_GP=1 / MTF_CLASSIC_VS=1, every race of a Grand Prix cup / of
-// VS is laps on one course
-void classic_seen(void *p, size_t n);      // ov_zstd.c: n bytes the host zstd decoder wrote (the archive, when it is)
-void classic_poll(void);                   // menu.cpp, each frame: a setting changed, the game's copies follow
 
 // ---- the lock (lock.c, plugin API 6 hacks_lock): a plugin holds it; turbo, freeze and the input
 // script's playback are ignored while it holds, and the frame rate is automatic (API 7, game.c fps_setting). hacks_lock returns the MTF_HACK_* on since the start that no lock

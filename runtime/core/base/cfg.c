@@ -77,13 +77,6 @@ static const CfgRow rows[] = {
     S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160|2880", RESTART),
     S("ASPECT", "display", "16:9", "16:9|window|21:9|32:9|48:9", RESTART),
     S("HUD_POSITION", "display", "16:9", "16:9|edges", RESTART),   // the race HUD in the middle 16:9 or at the screen edges
-    S("FPCAM", "display", "0", "0|1", LIVE),   // the race camera from the driver's seat (core/boot/fpcam.c, #1133)
-    S("FPCAM_SHAKE", "display", "0", "0|1", LIVE),   // the game's camera shakes in first person (fpcam.c)
-    // the first-person eye in the kart's frame: cm above and ahead of the kart's position, the look's pitch in degrees
-    // (negative: down); a seat whose view shows the wheel and the kart's front, not the driver's head (Adrià 07/12/2026)
-    S("FPCAM_HEIGHT", "display", "125", "0..250", LIVE),
-    S("FPCAM_AHEAD", "display", "-5", "-150..150", LIVE),
-    S("FPCAM_PITCH", "display", "-18", "-45..20", LIVE),
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
     S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
@@ -203,21 +196,15 @@ static const CfgRow rows[] = {
     // Hacks: none of them on the console, all off by default
     S("TURBO", "hacks", "off", "off|hold|toggle|on|until", LIVE),
     S("TURBO_SPEED", "hacks", "4", "2..8", LIVE),
-    S("SKIP_MOVIES", "hacks", "0", "0|1", LIVE),
     S("SEED", "hacks", "", NULL, RESTART),
-    S("UNLOCK_ALL", "hacks", "0", "0|1", RESTART),
     S("FREEZE_KEYS", "hacks", "0", "0|1", LIVE),
     // input/input_map.c input_hack_gate: the modifier of the controller's pairs for the keys above (with ZR, ZL, R);
     // they act only while turbo is hold/toggle or the freeze keys are on, so the console's pad is unchanged by default
     S("HACK_PAD", "hacks", "minus", "off|minus|lstick", LIVE),
-    S("QUICK_RACE", "hacks", "off", "off|tt|gp|free", RESTART),
-    S("CLASSIC_GP", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: the cups' intermissions become laps on one course
-    S("CLASSIC_VS", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: VS races' routes become laps on one course
     // no menu row
     KS("BIND_A", "input"),
     KS("BIND_B", "input"),
     KS("BIND_DOWN", "input"),
-    KS("BIND_FPCAM", "input"),
     KS("BIND_L", "input"),
     KS("BIND_LCLICK", "input"),
     KS("BIND_LEFT", "input"),

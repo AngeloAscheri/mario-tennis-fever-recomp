@@ -203,11 +203,6 @@ static void tab_screen(float scale) {
         const char *names[2] = {menu_text(UI_MENU_HUD_POSITION_16X9), menu_text(UI_MENU_HUD_POSITION_EDGES)};
         opt_choice_list("MTF_HUD_POSITION", UI_MENU_HUD_POSITION, vals, names, 2, UI_MENU_HUD_POSITION_DESC);
     }
-    opt_toggle("MTF_FPCAM", UI_MENU_FPCAM, UI_MENU_FPCAM_DESC);   // core/boot/fpcam.c, live; also its key (menu_fpcam_key)
-    opt_toggle("MTF_FPCAM_SHAKE", UI_MENU_FPCAM_SHAKE, UI_MENU_FPCAM_SHAKE_DESC);   // fpcam.c, live
-    opt_slider("MTF_FPCAM_HEIGHT", UI_MENU_FPCAM_HEIGHT, 0, 250, UI_MENU_FPCAM_HEIGHT_DESC, 5, "%.0f cm");
-    opt_slider("MTF_FPCAM_AHEAD", UI_MENU_FPCAM_AHEAD, -150, 150, UI_MENU_FPCAM_AHEAD_DESC, 5, "%.0f cm");
-    opt_slider("MTF_FPCAM_PITCH", UI_MENU_FPCAM_PITCH, -45, 20, UI_MENU_FPCAM_PITCH_DESC, 1, "%.0f°");
     {   // the game's own HDR picture on an HDR display (gfx/nvn/host/gfx_hdr.c), live
         static const char *const vals[] = {"auto", "off"};
         const char *names[2] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_PERF_OFF)};
@@ -906,11 +901,6 @@ static void tab_hacks(float scale) {
     static const UiTextId pad[] = {UI_MENU_OFF, UI_MENU_HACK_PAD_MINUS, UI_MENU_HACK_PAD_LSTICK};
     locked_next();
     opt_choice("MTF_HACK_PAD", UI_MENU_HACK_PAD, pad, 3, UI_MENU_HACK_PAD_DESC);
-    // mtf-recomp: not offered for Tennis. Skip movies presses A over Mario Kart's cup intros (*Op.webm), unlock all
-    // edits Mario Kart's account.sav, quick race and the classic Grand Prix and VS script and rewrite its races: on
-    // Tennis they would do nothing or touch files that are not Tennis's (core/hacks/README.md)
-    (void)UI_MENU_SKIP_MOVIES, (void)UI_MENU_UNLOCK_ALL, (void)UI_MENU_QUICK_RACE, (void)UI_MENU_CLASSIC_GP;
-    (void)UI_MENU_CLASSIC_VS;
     opt_end();
 }
 

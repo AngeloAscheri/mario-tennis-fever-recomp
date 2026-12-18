@@ -1,4 +1,4 @@
-// Scripted and recorded input (input.c merges it): MTF_INPUT_SCRIPT and MTF_QUICK_RACE presses, MTF_CTL injections and
+// Scripted and recorded input (input.c merges it): MTF_INPUT_SCRIPT presses, MTF_CTL injections and
 // MTF_INPUT_RECORD. Split from input.c; every function here runs on the input thread or ctl.c's, under script_lock.
 #include <stdint.h>
 #include <stdio.h>
@@ -128,49 +128,6 @@ static void script_add(const ScriptEv *e) {
     script_ev[script_n++] = *e;
 }
 
-// MTF_QUICK_RACE (Hacks tab): the menus pressed through by phase (seqwatch.c turns the watch on
-// for it). tt: a time trial, Mario, standard kart, the course the map offers (the title's; fixed with MTF_SEED, tt6a/b),
-// alone (tt2: race 29,6 s after boot); gp: a Grand Prix, the first entry everywhere (the character, kart and cup the
-// menus offer: the save's last ones), against 23 rivals; free: free roam, the main menu's Plus (Tab on the keyboard).
-// tt, MenuTimeAttackPre: 1.9.0 gives some courses a second layout (Mario Bros. Circuit 2...), and the course select
-// then waits on MenuTimeAttackPre for the layout, the first one highlighted; without that A the run stayed there
-// (1.9.0, tt190: no ReadyRace in 240 s). Where there is no layout to pick (1.8.0), MenuTimeAttackMain starts 2 frames
-// after it, so this A and Main's overlap into one press: tt180-std and tt180-pre took the same menus to ReadyRace.
-static const char *const quick_tt[] = {
-    "TitleWait+40 A 6",       "TitleMenuMain+40 A 6",     "TitleMenuMain+160 DOWN 6", "TitleMenuMain+190 DOWN 6",
-    "TitleMenuMain+230 A 6",  "PartsSelectEx+60 A 6",     "PartsSelectEx+180 A 6",    "VSStageSelect+60 A 6",
-    "MenuTimeAttackPre+60 A 6", "MenuTimeAttackMain+60 A 6", "SimpleConfirm+40 A 6",
-};
-// gp: GrandprixListup takes the cup and then its start; a third A there lands on SimpleConfirm or later when the second
-// already went on. IntoRace2 starts the course's flyover, which A skips (a press, not a hold: four of them, 3 s apart). The race
-// needs no A: Smart Steering and Auto-Accelerate (the game's own options, kept in the save) drive the kart, as they
-// cannot in a time trial; without them A held after the flyover keeps the kart moving, into the walls.
-// Steam Deck, 14/11/2026 (1.8.0): A pressed every 1.5 s reached the race (gp1); these are the presses that landed.
-static const char *const quick_gp[] = {
-    "TitleWait+40 A 6",         "TitleMenuMain+40 A 6",     "TitleMenuMain+230 A 6",   "PartsSelectEx+60 A 6",
-    "PartsSelectEx+180 A 6",    "GrandprixListup+60 A 6",   "GrandprixListup+150 A 6", "GrandprixListup+240 A 6",
-    "SimpleConfirm+40 A 6",     "IntoRace2+120 A 6",        "IntoRace2+300 A 6",       "IntoRace2+480 A 6",
-    "IntoRace2+660 A 6",        "IntoRace2+800 A 4320000 90",
-};
-// The last line holds A and lets it go for 0.1 s every 1.5 s to the end: phase lines fire on a node's first start
-// only, and a held A never leaves the race results (mem6b, 24/11/2026: the cup sat on the first race's results until A was pressed by ctl).
-static const char *const quick_free[] = {"TitleWait+40 A 6", "TitleMenuMain+60 PLUS 6"};
-
-static void script_load_quick(const char *mode) {
-    int free_roam = !strcmp(mode, "free"), gp = !strcmp(mode, "gp");
-    const char *const *lines = free_roam ? quick_free : gp ? quick_gp : quick_tt;
-    int n = free_roam ? (int)(sizeof quick_free / sizeof *quick_free)
-            : gp      ? (int)(sizeof quick_gp / sizeof *quick_gp)
-                      : (int)(sizeof quick_tt / sizeof *quick_tt);
-    for (int i = 0; i < n; i++) {
-        char line[64];
-        ScriptEv e;
-        snprintf(line, sizeof line, "%s", lines[i]);
-        if (script_parse(line, i + 1, &e) > 0) script_add(&e);
-    }
-    rt_log("input: MTF_QUICK_RACE=%s, %d presses by phase", mode, script_n);
-}
-
 // One script file's lines (script_load). A line "include <file>" (mtf-recomp) reads another script there, its path
 // relative to this file's folder: a script that goes on from another's end (tools/run/scripts/matches.txt plays on from
 // match.txt) need not copy its lines.
@@ -220,11 +177,7 @@ static void script_load_file(const char *path, int depth) {
 
 static void script_load(void) {
     script_state = 1;
-    const char *path = cfg_get("MTF_INPUT_SCRIPT"), *quick = cfg_value("MTF_QUICK_RACE");
-    if ((!path || !*path) && strcmp(quick, "off")) {
-        script_load_quick(quick);
-        return;
-    }
+    const char *path = cfg_get("MTF_INPUT_SCRIPT");
     if (!path || !*path) return;
     script_load_file(path, 0);
     rt_log("input: script %s, %d events", path, script_n);

@@ -122,10 +122,8 @@ static int node_index(const char *name) {
 }
 
 void seqwatch_init(void) {
-    // MTF_QUICK_RACE's presses wait for phases (input.c): the watch goes on for it and off where it arrives
-    const char *on = cfg_get("MTF_SEQ_WATCH"), *quick = cfg_value("MTF_QUICK_RACE");
-    int quick_on = strcmp(quick, "off") != 0;
-    if ((!on || !*on || *on == '0') && !quick_on) return;
+    const char *on = cfg_get("MTF_SEQ_WATCH");
+    if (!on || !*on || *on == '0') return;
     // Each version's own table: another's offsets would watch unrelated code (1.8.0 had none, so MTF_SEQ_EXIT
     // never ended its runs; 13/11/2026)
     // The setup writes it into the game folder (tools/prepare/seqnodes.py); a source checkout's build/ has
@@ -168,8 +166,6 @@ void seqwatch_init(void) {
         p += n + (p[n] == ',');
     }
     const char *until = cfg_get("MTF_SEQ_UNTIL"), *ex = cfg_get("MTF_SEQ_EXIT");
-    // free roam starts from the title's scene with no load: IntoRace2 five frames after Plus (fr1)
-    if ((!until || !*until) && quick_on) until = strcmp(quick, "free") ? "ReadyRace" : "IntoRace2";
     for (const char *p = until; p && *p && nuntil < UNTIL_MAX;) {
         size_t n = strcspn(p, ",");
         char name[48];

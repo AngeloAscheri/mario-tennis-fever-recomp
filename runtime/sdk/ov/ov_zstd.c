@@ -231,7 +231,6 @@ static void decode(Cpu *c, uint64_t dict, uint64_t dict_size, uint64_t ddict, ui
     }
     c->x[0] = r;
     count(size, r, kern_now_ns() - t0);
-    classic_seen(gp(dst), r);
     audio_tag_decoded(gp(dst), r);
 }
 
@@ -252,7 +251,7 @@ static void host_multiframe(Cpu *c) { decode(c, c->x[5], c->x[6], c->x[7], GUEST
 #define DCTX_EXPECTED 0x7068
 
 static struct {
-    uint64_t obj, start, size;   // start, size: the frame's output, for romfs_classic_seen
+    uint64_t obj, start, size;   // start, size: the frame's output, for audio_tag_decoded
     ZSTD_DCtx *d;
 } streams[NSTREAM];
 static PlatMutex stream_lock = PLAT_MUTEX_INIT;
@@ -395,7 +394,7 @@ static int32_t stream_chunk(Cpu *c, uint64_t obj, const uint8_t *src, int32_t si
         uint64_t start = 0, n = 0;
         stream_output_get(obj, &start, &n);
         gb(obj)[0] = 4, stream_drop(obj);
-        if (start && n) classic_seen(gp(start), (size_t)n), audio_tag_decoded(gp(start), n);
+        if (start && n) audio_tag_decoded(gp(start), n);
     }
     return rd32(obj + 0x14);
 }

@@ -279,20 +279,14 @@ static void host_frame_update(Cpu *c) {
     static int saved = -1;
     uint32_t *fixed = (uint32_t *)(uintptr_t)(c->x[0] + FRAME_FIXED);
     const char *fps = fps_setting();   // auto while a plugin holds the hacks' lock
-    // A full-screen movie (a cup opening) goes at the game's own choice, 60 or 30 as on the console, whatever MTF_FPS
-    // says: at 15 it played at 15 and its skip (core/hacks/skip.c, presses counted in 60 Hz ticks) never landed
-    // (gp15a, vis2: "no end of the movie after 600 ticks"; Adrià 15/11/2026: "el vídeo no se salta y se ve laggeado")
-    // A cup opening goes at 1 from its file's open until its decoder closes (core/hacks/skip.c): opened at 2 or 4 it
-    // was not skipped in 7 of 9 runs, at 1 in none of 13 (dn2), and the movie itself shows its pictures at their rate
-    int movie = ov_movie_playing(), opening = skip_opening_playing();
-    static int was_movie, was_opening;
+    // A full-screen movie goes at the game's own choice, 60 or 30 as on the console, whatever MTF_FPS says
+    int movie = ov_movie_playing();
+    static int was_movie;
     if (movie != was_movie) rt_log("game: %s", movie ? "a movie plays: the game picks the interval" : "movie over");
-    if (opening != was_opening) rt_log("game: %s", opening ? "a cup opening: interval 1" : "cup opening over");
-    was_movie = movie, was_opening = opening;
-    // At n Hz a cup opening goes at n / 60 (the console's 1), and a movie or MTF_FPS=game at auto's (auto_want)
+    was_movie = movie;
+    // At n Hz a movie or MTF_FPS=game goes at auto's (auto_want)
     int n = frame_logic_hz();
-    int want = opening                       ? (n + 59) / 60
-             : movie || !strcmp(fps, "game") ? (n != 60 ? auto_want(c->x[0]) : 0)
+    int want = movie || !strcmp(fps, "game") ? (n != 60 ? auto_want(c->x[0]) : 0)
              : !strcmp(fps, "auto")          ? auto_want(c->x[0])
                                              : fixed_interval(fps, n);
     // 20 and 15 only in a race (race_scene.c): menus and loads go at 30 at most, as on the console (Adrià 15/11/2026);

@@ -421,7 +421,7 @@ extern "C" void menu_perf_cycle(void) {
     g_perf_save.store(1);
 }
 
-// A host action's setting flipped (MTF_MUTE, MTF_FPCAM: core/boot/fpcam.c, live), with the same deferred write as F10's
+// A host action's setting flipped (MTF_MUTE, live), with the same deferred write as F10's
 static void host_flip(const char *var) {
     cfg_set(var, cfg_int(var) ? "0" : "1");
     g_perf_save.store(1);
@@ -439,13 +439,8 @@ extern "C" void menu_mute_key(int key) {
     if (key_bound(B_MUTE, key)) host_flip("MTF_MUTE");
 }
 
-extern "C" void menu_fpcam_key(int key) {
-    if (key_bound(B_FPCAM, key)) host_flip("MTF_FPCAM");
-}
-
 extern "C" void menu_host_press(uint64_t actions) {
     if (actions & 1ull << B_MUTE) host_flip("MTF_MUTE");
-    if (actions & 1ull << B_FPCAM) host_flip("MTF_FPCAM");
 }
 
 // The device the game renders on, for perfmon's GPU counters (by LUID), NVML (by name) and ADL (by PCI bus, else
@@ -764,7 +759,6 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     if (g_perf_save.exchange(0)) cfg_save();
     perf_tick(plat_now_ns(), frame, t);
     text_entry_test(frame);
-    classic_poll();   // MTF_CLASSIC_GP or _VS changed: the cups and routes in the game's memory (core/hacks/classic.c)
     if (overlay_switch()) g_font_scale = 0, g_reset.store(1);   // the other interface chosen: its fonts, a fresh menu
     bool open = g_open.load(std::memory_order_relaxed);
     if (!open && !g_failed_flag() && overlay_popup_opens()) {   // a mod's popup while the game has the screen

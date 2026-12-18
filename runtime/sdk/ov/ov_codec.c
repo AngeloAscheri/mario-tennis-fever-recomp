@@ -423,7 +423,6 @@ static void ov_vp9_fini(Cpu *c) {
     rt_log("codec: VP9 decoder %u finalized (at most %llu frames ahead of the player)", d->id,
            (unsigned long long)d->peak);
     free(d);
-    skip_movie_closed();   // core/hacks/skip.c: MTF_SKIP_MOVIES stops pressing
     ret_x(c, 0);
 }
 

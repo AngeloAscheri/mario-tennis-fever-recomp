@@ -30,7 +30,7 @@ enum { CAPTURE_SECONDS = 5 };
 static const uint64_t kDoneNs = 350000000ull;
 
 static const int kButtons[] = {B_A, B_B, B_X, B_Y, B_L, B_R, B_ZL, B_ZR, B_STICK_L, B_STICK_R, B_PLUS, B_MINUS,
-                               B_UP, B_DOWN, B_LEFT, B_RIGHT, B_MUTE, B_FPCAM, B_SHAKE};
+                               B_UP, B_DOWN, B_LEFT, B_RIGHT, B_MUTE, B_SHAKE};
 static const int kMove[] = {B_SL_UP, B_SL_DOWN, B_SL_LEFT, B_SL_RIGHT};
 static const int kCamera[] = {B_SR_UP, B_SR_DOWN, B_SR_LEFT, B_SR_RIGHT};
 
@@ -49,7 +49,6 @@ static UiTextId action_desc(int a) {
     if (a <= B_MINUS) return (UiTextId)(UI_BIND_DESC_A + a);
     if (a <= B_DOWN) return UI_BIND_DESC_DPAD;
     if (a == B_MUTE) return UI_BIND_DESC_MUTE;
-    if (a == B_FPCAM) return UI_BIND_DESC_FPCAM;
     if (a == B_SHAKE) return UI_BIND_DESC_SHAKE;
     return a <= B_SL_DOWN ? UI_BIND_DESC_MOVE : UI_BIND_DESC_CAMERA;
 }

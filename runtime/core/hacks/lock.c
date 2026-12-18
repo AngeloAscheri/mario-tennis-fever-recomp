@@ -5,7 +5,6 @@
 // fps_setting): a fixed rate the PC does not hold runs the race slower than real time, so that player falls behind. The seed and the logic rate apply at start and cannot be taken back
 // live: hacks_lock says when one is on, and (API 7) when a mod's exefs/ code change was built into the game's code,
 // which no lock can take out either: a patch that changes the game's frame pacing (a 30 FPS one) changes its speed.
-// The other hacks (Classic GP / VS, unlock everything, the quick race, skip movies) are left as they are.
 #include <stdatomic.h>
 
 #include "cfg.h"

@@ -36,7 +36,6 @@ Default keyboard (`input_map.c`, changeable in the `.ini`):
 | Tab | + | pause |
 | M | − | |
 | \ | (none: the port's Mute Toggle) | sound on and off |
-| P | (none: the port's First-Person Camera) | race camera from the driver's seat (`core/boot/fpcam.c`) |
 
-The two port rows (Mute Toggle, First-Person Camera) also take a controller or wheel button, in the Controls tab or
-as `bind_fpcam = pad:back`: player 1's press does the action (`menu_host_press`) and `input.c` takes it from the game.
+The port's Mute Toggle row also takes a controller button, in the Controls tab or
+as `bind_mute = pad:back`: player 1's press does the action (`menu_host_press`) and `input.c` takes it from the game.

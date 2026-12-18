@@ -1007,7 +1007,6 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     }
     shake_take(0, &b, g_block == 1 || g_menu == 1 || g_plugin == 1, pad_shake != 0, key_shake != 0, s0.generation);
     script_apply(&b, sl, sr, 0);
-    skip_input(&b);
     rec_apply(b, sl, sr);
     // The menu shortcut (gamepad or keys) opens or closes the menu and never reaches the game
     static int combo_held;

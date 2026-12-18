@@ -141,7 +141,6 @@ extern "C" void menu_sdl_event(const SDL_Event *e) {
         }
         if (!e->key.repeat && !takes_input()) {
             menu_mute_key(input_sdl_key(e->key.scancode));
-            menu_fpcam_key(input_sdl_key(e->key.scancode));
         }
         [[fallthrough]];
     case SDL_EVENT_KEY_UP:

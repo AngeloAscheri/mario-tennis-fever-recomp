@@ -969,30 +969,9 @@ static int64_t host_read_at(PlatFile *f, void *buf, uint32_t n, uint64_t off) {
     return got < 0 ? -1 : got;
 }
 
-// MTF_UNLOCK_ALL (core/hacks/unlock.c): Play/account.sav's working copy edited once a session, before the game's first
-// read of it; the committed save changes only when the game saves.
-static void unlock_on_open(const char *host_path, int kind) {
-    static int done;
-    size_t n = strlen(host_path);
-    if (done || n < 16 || strcmp(host_path + n - 16, "Play/account.sav") || !cfg_bool("MTF_UNLOCK_ALL")) return;
-    done = 1;
-    if (kind != M_SAVE) {
-        rt_log("unlock: account.sav opened from a read-only mount: not edited");
-        return;
-    }
-    uint64_t size = 0;
-    uint8_t *data = plat_file_read(host_path, &size);
-    if (data && unlock_save(data, size) && !plat_file_write_atomic(host_path, data, size))
-        rt_log("unlock: cannot write %s", host_path);
-    free(data);
-}
-
 static uint32_t open_file(uint64_t *out, const char *path, int mode) {
     presence_file_opened(path);   // core/presence: what the Discord profile says the player does
-    if (romfs_owns(path)) {
-        skip_file_opened(path);   // core/hacks/skip.c: MTF_SKIP_MOVIES
-        return romfs_open(out, path, mode);
-    }
+    if (romfs_owns(path)) return romfs_open(out, path, mode);
     fs_trace(mode & FS_OPEN_WRITE ? "write" : "read", path);
     if (!out || !(mode & (FS_OPEN_READ | FS_OPEN_WRITE)) || (mode & ~7)) return FS_R_INVALID_ARGUMENT;
     char p[PATH_CAP];
@@ -1001,7 +980,6 @@ static uint32_t open_file(uint64_t *out, const char *path, int mode) {
     if (r) return r;
     if (plat_fs_kind(p) != PLAT_FS_FILE) return FS_R_PATH_NOT_FOUND;
     if (kind == M_SAVE_RO && (mode & FS_OPEN_WRITE)) return FS_R_UNSUPPORTED_OPEN;
-    unlock_on_open(p, kind);
     int save_writer = kind == M_SAVE && (mode & FS_OPEN_WRITE);
     int err = 0;
     PlatFile *f = plat_fs_open(p, (mode & FS_OPEN_WRITE) != 0, &err);
