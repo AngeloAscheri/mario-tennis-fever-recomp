@@ -236,9 +236,15 @@ static void request_update(AudioRenderer *r, const uint8_t *input, uint64_t in_s
     take(&in, h.render_info, "render info");
     need(in.p == in.end, "unconsumed update input");
 
+    // Each voice channel resource by its position in the section, as Ryujinx's StateUpdater.UpdateVoiceChannelResources
+    // (MIT): the game sends every resource, the unused ones with id 0 and no volumes. Stored by id, those overwrote
+    // resource 0 in the same update, silencing the voice that uses it: the left half of Mario Tennis Fever's intro
+    // movie, a mono voice per side (mtf-recomp, 18/12/2026). A used resource's id is its position.
     for (uint32_t i = 0; i < h.voice_resources / sizeof(AudrenChannelIn); i++) {
-        need(chans[i].id < (uint32_t)vc * 6, "channel resource id");
-        r->channels[chans[i].id] = chans[i];
+        static int32_t said;
+        if (chans[i].in_use && chans[i].id != i && !plat_xchg32(&said, 1))
+            rt_log("audio: voice channel resource %u says id %u (kept at %u, logged once)", i, chans[i].id, i);
+        r->channels[i] = chans[i];
     }
     for (int i = 0; i < vc; i++) {
         AudrenVoiceIn v;

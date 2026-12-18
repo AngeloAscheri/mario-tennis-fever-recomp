@@ -97,7 +97,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 
 - [ ] Controllers, audio, movies, saves. Reached: the tutorial ends and saves, the menus, a free match plays to its end,
       saves and unlocks a character, and the next starts (`tools/run/scripts/matches.txt`,
-      [research.md](research.md#a-match-to-its-end-27112026)).
+      [research.md](research.md#a-match-to-its-end-27112026)). The intro movie's left channel was silent: fixed
+      ([research.md](research.md#the-intro-movies-silent-left-channel-18122026)).
 
 ## F6 and later
 

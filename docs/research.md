@@ -338,6 +338,23 @@ through the same screens (`tools/run/scripts/historia.txt`) has no busy answer a
 and every frame of the transition is as expected: the pressed tile fades through black into Historia's background,
 which is the game's own animation.
 
+### The intro movie's silent left channel (18/12/2026)
+
+The intro movie's sound came out of the right speaker only: in the runtime's raw output (`MKW_AUDIO_RAW`) the left
+channel held zeros for the whole movie, while the title screen's music after it was stereo. The movie plays its sound
+as two mono voices into the same mix, and each voice's channel resource gives its volume per output channel: resource
+0, 0.707 to the left, for voice 0, and resource 1, 0.707 to the right, for voice 1. The game sends all 96 resources in
+every update, the unused ones with id 0 and no volumes, and the runtime stored each at the index its id names, so the
+unused entries after the first overwrote resource 0 with zeros in the same update: voice 0 played into nothing. Ryujinx
+stores the resources by their position in the section (`StateUpdater.UpdateVoiceChannelResources`), and so does the
+runtime now (`audren.c`). In a free match no used resource had an id other than its position. Measured on the movie:
+the two channels within 0.1 dB of each other, the overall level 3 dB up. Any other voice that got resource 0 was
+silent the same way.
+
+One of the runs played only the first 19 s of the movie, then the title screen, with no script and nothing in the log;
+the next two played it whole. The runtime does not log key presses, and a key or click in the game's window skips the
+movie, so that may have been the "movie skipped" item of the roadmap or a stray key.
+
 
 
 1. Where does the engine keep its shaders? `nvnProgramSetShaders` is imported; the `sysCustomShader*` names suggest a
