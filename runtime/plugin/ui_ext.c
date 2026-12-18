@@ -1,4 +1,4 @@
-// The plugins' "ui" extension (ui_ext.h, mkw_ui.h): one MkwUiApi per plugin library, whose ctx is its record here,
+// The plugins' "ui" extension (ui_ext.h, mtf_ui.h): one MkwUiApi per plugin library, whose ctx is its record here,
 // and the two load points. What a plugin passes is checked and copied here, before the registry's lock is taken
 // (ui/shell/registry/registry.c says why): a struct by its size field, an id by its length, every string cut by the registry.
 //
@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "cfg.h"
-#include "mkw_ui.h"
+#include "mtf_ui.h"
 #include "mod_settings.h"
 #include "mod_text.h"
 #include "players.h"
@@ -34,7 +34,7 @@ const char *menu_lang(void);
 #else
 #define PLUGIN_EXT ".so"
 #endif
-#define UI_INIT_EXPORT "mkw_ui_init"
+#define UI_INIT_EXPORT "mtf_ui_init"
 
 enum { MAX_OWNERS = UI_OWNERS - 1, MAX_REFUSALS_LOGGED = 8, MAX_SKIPPED = 64 };
 
@@ -42,8 +42,8 @@ typedef struct Owner {
     MkwUiApi api;        // what the plugin holds; api.ctx is this record
     uint32_t id;         // the registry's owner: the record's place + 1
     int used;
-    int live;            // its UI is open: the table was handed out or mkw_ui_init went well, and nothing closed it
-    int off;             // no UI for the rest of this process: its mkw_ui_init or its plugin declined, or it faulted
+    int live;            // its UI is open: the table was handed out or mtf_ui_init went well, and nothing closed it
+    int off;             // no UI for the rest of this process: its mtf_ui_init or its plugin declined, or it faulted
     MkwUiInit init;      // the library's export; NULL: none, or it must not be called again (it faulted)
     void (*close)(void *user);
     void *close_user;
@@ -82,7 +82,7 @@ static const char *owner_text(uint32_t owner, const char *key) {
 static void host_start(uint32_t host, const char *players) {
     X.host = host;
     snprintf(X.players, sizeof X.players, "%s", players ? players : "");
-    const char *g = cfg_get("MKW_OVERLAY_GUARD");   // 0: a plugin's fault is the process's, to see it where it happens
+    const char *g = cfg_get("MTF_OVERLAY_GUARD");   // 0: a plugin's fault is the process's, to see it where it happens
     X.unguarded = g && !strcmp(g, "0");
     ui_reg_set_guard(!X.unguarded);
     ui_reg_set_log(reg_log);
@@ -91,7 +91,7 @@ static void host_start(uint32_t host, const char *players) {
 
 // The folder of the player whose settings a plugin reads and writes now.
 static void player_dir_now(char *out, size_t cap) {
-    if (X.host == MKW_UI_HOST_LAUNCHER && X.players[0]) player_active_dir(X.players, out, cap);
+    if (X.host == MTF_UI_HOST_LAUNCHER && X.players[0]) player_active_dir(X.players, out, cap);
     else snprintf(out, cap, "%s", X.players);
 }
 
@@ -141,8 +141,8 @@ static int id_copy(char dst[UI_ID_MAX], const char *src) {
 
 static void icon_copy(UiReg *r, const MkwUiIcon *ic) {
     r->icon_kind = ic->kind;
-    r->icon_texture = ic->kind == MKW_UI_ICON_TEXTURE || ic->kind == MKW_UI_ICON_AVATAR ? ic->texture : 0;
-    if (ic->kind == MKW_UI_ICON_NAMED || ic->kind == MKW_UI_ICON_AVATAR) ui_str_copy(r->icon, sizeof r->icon, ic->name);
+    r->icon_texture = ic->kind == MTF_UI_ICON_TEXTURE || ic->kind == MTF_UI_ICON_AVATAR ? ic->texture : 0;
+    if (ic->kind == MTF_UI_ICON_NAMED || ic->kind == MTF_UI_ICON_AVATAR) ui_str_copy(r->icon, sizeof r->icon, ic->name);
 }
 
 static int reg(Owner *o, const UiReg *r, const char *what) {
@@ -158,7 +158,7 @@ static int api_page(void *ctx, const MkwUiPage *src) {
     MkwUiPage p;
     if (!o) return 0;
     if (!take(&p, sizeof p, src, offsetof(MkwUiPage, user) + sizeof p.user)) return refused(o, "page", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_PAGE, .variant = p.layout, .flags = p.flags, .build = p.build, .user = p.user,
+    UiReg r = {.owner = o->id, .kind = MTF_UI_PAGE, .variant = p.layout, .flags = p.flags, .build = p.build, .user = p.user,
                .present = p.present};   // (0, a PAGE, from a struct that ends before it: take zeroes the rest)
     if (!id_copy(r.id, p.id) || !id_copy(r.title_key, p.title_key) || !id_copy(r.text_key, p.subtitle_key) ||
         !id_copy(r.page, p.start_entry))   // (the registry's PAGE keeps its start entry in page)
@@ -174,7 +174,7 @@ static int api_nav_item(void *ctx, const MkwUiNavItem *src) {
     MkwUiNavItem n;
     if (!o) return 0;
     if (!take(&n, sizeof n, src, offsetof(MkwUiNavItem, label_key))) return refused(o, "sidebar entry", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_NAV_ITEM, .flags = n.flags, .order = n.order, .badge = n.badge,
+    UiReg r = {.owner = o->id, .kind = MTF_UI_NAV_ITEM, .flags = n.flags, .order = n.order, .badge = n.badge,
                .build = n.build, .user = n.user};
     if (!id_copy(r.id, n.id) || !id_copy(r.parent, n.page) || !id_copy(r.title_key, n.label_key))
         return refused(o, "sidebar entry", "", TOO_LONG);
@@ -188,7 +188,7 @@ static int api_tab(void *ctx, const MkwUiTab *src) {
     MkwUiTab t;
     if (!o) return 0;
     if (!take(&t, sizeof t, src, offsetof(MkwUiTab, title_key))) return refused(o, "tab", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_TAB, .variant = t.where ? t.where : MKW_UI_TAB_OVERLAY, .flags = t.flags,
+    UiReg r = {.owner = o->id, .kind = MTF_UI_TAB, .variant = t.where ? t.where : MTF_UI_TAB_OVERLAY, .flags = t.flags,
                .order = t.order, .badge = t.badge, .build = t.build, .user = t.user};
     if (!id_copy(r.id, t.id) || !id_copy(r.page, t.page) || !id_copy(r.title_key, t.title_key))
         return refused(o, "tab", "", TOO_LONG);
@@ -202,7 +202,7 @@ static int api_home_item(void *ctx, const MkwUiHomeItem *src) {
     MkwUiHomeItem h;
     if (!o) return 0;
     if (!take(&h, sizeof h, src, offsetof(MkwUiHomeItem, title_key))) return refused(o, "home item", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_HOME_ITEM, .variant = h.kind, .flags = h.flags, .tone = h.tone,
+    UiReg r = {.owner = o->id, .kind = MTF_UI_HOME_ITEM, .variant = h.kind, .flags = h.flags, .tone = h.tone,
                .order = h.order, .badge = h.badge, .activate = h.activate, .user = h.user, .button = h.button};
     if (!id_copy(r.id, h.id) || !id_copy(r.page, h.page) || !id_copy(r.title_key, h.title_key) ||
         !id_copy(r.text_key, h.subtitle_key))
@@ -218,7 +218,7 @@ static int api_toast(void *ctx, const MkwUiToast *src) {
     MkwUiToast t;
     if (!o) return 0;
     if (!take(&t, sizeof t, src, sizeof t)) return refused(o, "toast", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_TOAST, .tone = t.tone, .seconds = t.seconds, .activate = t.activate,
+    UiReg r = {.owner = o->id, .kind = MTF_UI_TOAST, .tone = t.tone, .seconds = t.seconds, .activate = t.activate,
                .user = t.user};
     if (!id_copy(r.id, t.id) || !id_copy(r.page, t.page)) return refused(o, "toast", "", TOO_LONG);
     if (!r.id[0])   // each call its own toast
@@ -355,7 +355,7 @@ static int api_open_url(void *ctx, const char *url) {
     if (plat_open_url(given)) return 1;
     rt_log("mod %s: ui: the address could not be opened in a browser: shown to the player", o->mod);
     UiAsk a = {.owner = o->id, .kind = UI_ASK_URL};
-    snprintf(a.id, sizeof a.id, "mkw.url");
+    snprintf(a.id, sizeof a.id, "mtf.url");
     ui_str_copy(a.text, sizeof a.text, copy);
     ui_reg_ask(&a, NULL);
     return 0;
@@ -392,7 +392,7 @@ static int api_welcome(void *ctx, const MkwUiWelcome *src) {
     MkwUiWelcome w;
     if (!o) return 0;
     if (!take(&w, sizeof w, src, offsetof(MkwUiWelcome, page) + sizeof w.page)) return refused(o, "welcome step", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_WELCOME, .variant = w.flags, .order = w.order};
+    UiReg r = {.owner = o->id, .kind = MTF_UI_WELCOME, .variant = w.flags, .order = w.order};
     if (!id_copy(r.id, w.id) || !id_copy(r.page, w.page)) return refused(o, "welcome step", "", TOO_LONG);
     return reg(o, &r, "welcome step");
 }
@@ -430,9 +430,9 @@ static int api_popup(void *ctx, const char *page_id) {
     return refused(o, "popup", id, why ? why : "?");
 }
 
-// The key of a welcome step's "shown once" in the mod's settings: "mkw.welcome.<id>", the id's ':' and '/' as '_'.
+// The key of a welcome step's "shown once" in the mod's settings: "mtf.welcome.<id>", the id's ':' and '/' as '_'.
 static void welcome_key(const char *id, char key[MOD_SETTING_KEY_MAX + 1]) {
-    int n = snprintf(key, MOD_SETTING_KEY_MAX + 1, "mkw.welcome.%s", id);
+    int n = snprintf(key, MOD_SETTING_KEY_MAX + 1, "mtf.welcome.%s", id);
     if (n > MOD_SETTING_KEY_MAX) n = MOD_SETTING_KEY_MAX;
     for (int i = 0; i < n; i++)
         if (key[i] == ':' || key[i] == '/') key[i] = '_';
@@ -464,7 +464,7 @@ static Owner *owner_get(const char *mod, const char *mod_dir, const char *file, 
         snprintf(o->file, sizeof o->file, "%s", file);
         snprintf(o->mod_dir, sizeof o->mod_dir, "%s", mod_dir);
         o->api = (MkwUiApi){
-            .size = sizeof(MkwUiApi), .version = MKW_UI_VERSION, .host = X.host, .ctx = o,
+            .size = sizeof(MkwUiApi), .version = MTF_UI_VERSION, .host = X.host, .ctx = o,
             .port_version = rt_port_version, .mod_dir = o->mod_dir, .mod_name = o->mod, .language = o->language,
             .profile_name = o->profile_name, .log = api_log, .setting_get = api_setting_get,
             .setting_set = api_setting_set, .i18n = api_i18n, .page = api_page, .nav_item = api_nav_item,
@@ -524,10 +524,10 @@ static void owner_close(Owner *o, const char *why) {
 struct InitCall { MkwUiInit fn; const MkwUiApi *api; int r; const char *message; };
 static void call_init(void *arg) {
     struct InitCall *c = arg;
-    c->r = c->fn(c->api, MKW_UI_VERSION, &c->message);
+    c->r = c->fn(c->api, MTF_UI_VERSION, &c->message);
 }
 
-// o's mkw_ui_init. A plugin that declines or faults there has no UI this run; the plugin itself goes on.
+// o's mtf_ui_init. A plugin that declines or faults there has no UI this run; the plugin itself goes on.
 static void owner_start(Owner *o) {
     if (!o->init || !owner_open(o)) return;
     struct InitCall c = {o->init, &o->api, 0, NULL};
@@ -535,32 +535,32 @@ static void owner_start(Owner *o) {
     char detail[160];
     if (!guarded(call_init, &c, &crash)) {
         o->init = NULL;   // not again in this process: what it left half done is unknown
-        snprintf(detail, sizeof detail, "mkw_ui_init: %s at %s+%#llx, address %#llx", crash.what ? crash.what : "fault",
+        snprintf(detail, sizeof detail, "mtf_ui_init: %s at %s+%#llx, address %#llx", crash.what ? crash.what : "fault",
                  crash.module ? crash.module : "?", (unsigned long long)crash.offset, (unsigned long long)crash.addr);
     } else if (c.r) {
         char msg[96];
         ui_str_copy(msg, sizeof msg, c.message);
-        snprintf(detail, sizeof detail, "mkw_ui_init declined (code %d)%s%s", c.r, msg[0] ? ": " : "", msg);
+        snprintf(detail, sizeof detail, "mtf_ui_init declined (code %d)%s%s", c.r, msg[0] ? ": " : "", msg);
     } else {
-        rt_log("mod %s: ui: %s started (\"ui\" %d, %s)", o->mod, o->file, MKW_UI_VERSION,
-               X.host == MKW_UI_HOST_GAME ? "the game" : "the start screen");
+        rt_log("mod %s: ui: %s started (\"ui\" %d, %s)", o->mod, o->file, MTF_UI_VERSION,
+               X.host == MTF_UI_HOST_GAME ? "the game" : "the start screen");
         return;
     }
     rt_log("mod %s: ui: %s: %s; its pages, tabs and items are left out", o->mod, o->file, detail);
     ui_reg_notice(o->id, UI_NOTICE_DECLINED, detail);
     o->off = 1;
-    owner_close(o, "its mkw_ui_init did not go through");
+    owner_close(o, "its mtf_ui_init did not go through");
 }
 
 // ---- the game's process
 void ui_ext_game_start(const char *player_dir) {
-    host_start(MKW_UI_HOST_GAME, player_dir);
+    host_start(MTF_UI_HOST_GAME, player_dir);
     // the overlay's textures (plugin_overlay.cpp): the ones a plugin's own drawings use, so a handle serves both
     ui_reg_set_textures(&(UiTextures){plugin_texture_create, plugin_texture_update, plugin_texture_destroy});
 }
 
 const void *ui_ext_api(const char *mod, const char *mod_dir, const char *file, const char *name, uint32_t version) {
-    if (X.host != MKW_UI_HOST_GAME || !name || strcmp(name, MKW_UI_EXT_NAME) || !version || version > MKW_UI_VERSION)
+    if (X.host != MTF_UI_HOST_GAME || !name || strcmp(name, MTF_UI_EXT_NAME) || !version || version > MTF_UI_VERSION)
         return NULL;
     Owner *o = owner_get(mod, mod_dir, file, 1);
     return o && owner_open(o) ? &o->api : NULL;
@@ -568,7 +568,7 @@ const void *ui_ext_api(const char *mod, const char *mod_dir, const char *file, c
 
 void ui_ext_game_init(void *lib, const char *mod, const char *mod_dir, const char *file) {
     MkwUiInit init = lib ? (MkwUiInit)plat_lib_sym(lib, UI_INIT_EXPORT) : NULL;
-    Owner *o = init && X.host == MKW_UI_HOST_GAME ? owner_get(mod, mod_dir, file, 1) : NULL;
+    Owner *o = init && X.host == MTF_UI_HOST_GAME ? owner_get(mod, mod_dir, file, 1) : NULL;
     if (!o) return;
     o->init = init;
     owner_start(o);
@@ -582,9 +582,9 @@ void ui_ext_drop(const char *mod, const char *file) {
 }
 
 // ---- the start screen's process
-// name is one of mkw.ini's MODS (the Mods page's enabled list; plugin.c reads the same in the game).
+// name is one of mtf.ini's MODS (the Mods page's enabled list; plugin.c reads the same in the game).
 static int mod_enabled(const char *name) {
-    const char *list = cfg_get("MKW_MODS");
+    const char *list = cfg_get("MTF_MODS");
     size_t n = strlen(name);
     for (const char *s = list ? list : ""; *s;) {
         const char *end = strchr(s, ','), *next = end ? end + 1 : s + strlen(s);
@@ -649,11 +649,11 @@ static int scan_lib(const char *name, void *ctx) {
 }
 
 void ui_ext_launcher_sync(void) {
-    if (X.host != MKW_UI_HOST_LAUNCHER || X.ended) return;
+    if (X.host != MTF_UI_HOST_LAUNCHER || X.ended) return;
     for (int i = 0; i < MAX_OWNERS; i++)
         if (X.owners[i].used && X.owners[i].live && !mod_enabled(X.owners[i].mod))
             owner_close(&X.owners[i], "the player disabled the mod");
-    const char *list = cfg_get("MKW_MODS");
+    const char *list = cfg_get("MTF_MODS");
     // by hand, not strtok: its state is the C library's, which a plugin's init may use too (plugin.c)
     for (const char *s = list ? list : ""; *s;) {
         const char *end = strchr(s, ','), *next = end ? end + 1 : s + strlen(s);
@@ -673,7 +673,7 @@ void ui_ext_launcher_sync(void) {
 
 void ui_ext_launcher_start(const char *profile_base) {
     if (X.host) return;
-    host_start(MKW_UI_HOST_LAUNCHER, profile_base);
+    host_start(MTF_UI_HOST_LAUNCHER, profile_base);
     ui_reg_popup_host(1);   // (called only for the native start screen, which shows the mods' pages)
     ui_ext_launcher_sync();
 }

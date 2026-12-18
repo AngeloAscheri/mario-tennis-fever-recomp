@@ -19,7 +19,7 @@ pipeline, which the game otherwise made on the drawing thread at its first dispa
 the mesh programs ("tes?" in index.csv), which the runtime runs as compute too.
 
 Usage: python tools/shaders/pipeline_pairs.py [--shaders build/shaders] [--out build/pipeline-pairs.bin]
-Layout: "MKW_PAIR", u32 version 3, u32 record count, then per record the vertex and the fragment program key (32 bytes
+Layout: "MTF_PAIR", u32 version 3, u32 record count, then per record the vertex and the fragment program key (32 bytes
 each; all zero: none) and u32 flags (bit 0: the fragment stage may draw with the alpha test; bit 1: the vertex slot
 holds a compute program).
 """
@@ -32,7 +32,7 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC, VERSION = b"MKW_PAIR", 3
+MAGIC, VERSION = b"MTF_PAIR", 3
 FLAG_ALPHA, FLAG_CS = 1, 2
 # extract.py's source column: "<romfs>::Layout/..." from a .nup, "<romfs>/Layout/..." from a folder ("\" on Windows),
 # "<exefs>/main@0x..." for exefs/main

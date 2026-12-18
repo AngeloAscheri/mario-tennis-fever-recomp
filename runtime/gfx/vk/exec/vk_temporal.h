@@ -1,6 +1,6 @@
 // Temporal upscaling (vk_temporal.c): NVIDIA DLSS Super Resolution, AMD FSR 3.1 and AMD FSR 4 in the place of MKW's own
-// upscale pass, with jitter, camera motion vectors and the game's depth. MKW_TEMPORAL=off|dlss|fsr3|fsr4 (live),
-// MKW_TEMPORAL_QUALITY=native|quality|balanced|performance|ultra (the 3D resolution: applies at the next start).
+// upscale pass, with jitter, camera motion vectors and the game's depth. MTF_TEMPORAL=off|dlss|fsr3|fsr4 (live),
+// MTF_TEMPORAL_QUALITY=native|quality|balanced|performance|ultra (the 3D resolution: applies at the next start).
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -12,8 +12,8 @@
 enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };   // FSR4 appended: the others keep their numbers
 
 int vk_tmp_engine(void);   // the engine the setting asks for now (VK_TMP_*)
-// The share of the screen's lines the 3D scene renders at for MKW_TEMPORAL_QUALITY, in thousandths; 1000 for native,
-// 0 when MKW_TEMPORAL is off (romfs_res.c reads it to write the game's 3D resolution).
+// The share of the screen's lines the 3D scene renders at for MTF_TEMPORAL_QUALITY, in thousandths; 1000 for native,
+// 0 when MTF_TEMPORAL is off (romfs_res.c reads it to write the game's 3D resolution).
 int vk_tmp_scene_permille(void);
 int vk_tmp_engine_usable(void);   // before the device: the engine asked for can come up here (romfs_res.c)
 // The last frame the upscaler made: its engine (VK_TMP_*; VK_TMP_OFF when none ran in the last half second), the 3D
@@ -37,7 +37,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs);
 int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs);
 void vk_tmp_viewport(const VkExec *ex, VkViewport *v);
 // 1 while the upscaler is on: its hooks follow the frame's draws in order (the camera, the jitter, the SMAA blend before
-// the upscale dispatch, the last pass after it), so MKW_REPLAY_PAR records the submission serially (vk_exec_par.c).
+// the upscale dispatch, the last pass after it), so MTF_REPLAY_PAR records the submission serially (vk_exec_par.c).
 int vk_tmp_in_order(void);
 void vk_tmp_present(uint64_t frame);   // the replay thread, at each game present
 // the size of the picture that present shows (the game output's crop) and of the texture holding it; the last pass

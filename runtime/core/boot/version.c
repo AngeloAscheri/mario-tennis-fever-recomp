@@ -5,9 +5,9 @@
 // - frame_update: main+0x69cbb0 is the only function of main using the frame object's +0x210 (fixed interval), +0x214,
 //   +0x218, +0x128 and +0xf0 (game.c); vtable column main+0x367a9e0 slot 28, as 1.0.0's; the game clock is the u32
 //   it adds [+0x214] to (adrp/ldr/add/str at main+0x69cd30).
-// - zstd: recomp/patches-mkw-180.txt says how each function was found.
+// - zstd: recomp/patches-mtf-180.txt says how each function was found.
 // - sdk: tools/gpu/nvn2_procs.py locate(), checked by disassembly.
-// - shadow, seed, aspect and the menu focus probe (13/11/2026): recomp/patches-mkw-180.txt says how each site was
+// - shadow, seed, aspect and the menu focus probe (13/11/2026): recomp/patches-mtf-180.txt says how each site was
 //   matched; rb_create is the only function using the string "shadow_map_depth", rb_alloc_init and rb_pool_init the
 //   ones naming "agl::utl::DynamicTextureAllocator(DL)" and "...Allocator", rb_pool_new the operator new main+0xeb1a10
 //   calls as 1.0.0's main+0x8eb85c does; the two sead::Random constructors are byte-identical to 1.0.0's;
@@ -20,7 +20,7 @@
 // - display size (16/11/2026): 1.8.0's render targets and window crop follow the display object's requested size
 //   at +0x10 (main+0x471c70 scales it into the targets, main+0x471700 makes it the crop that main+0x69d110 passes
 //   to nvnWindowSetCrop), not the output set's GraphicsSystem fields: with a 2448x1848 output the crop stayed
-//   2560x1440, and with MKW_RESOLUTION=1080 it was 1920x1080 (MKW_TRACE=gfx). Its only writers are
+//   2560x1440, and with MTF_RESOLUTION=1080 it was 1920x1080 (MTF_TRACE=gfx). Its only writers are
 //   str x12, [x9, #0x10] at main+0x3723b4 (the per-mode size, in main+0x372240, which saves x30) and the leaf
 //   setter main+0xde6060 (str x9, [x0 + w2 * 8 + 0x10]), called from main+0x372840 and main+0xde5b58 (the initial
 //   size). A leaf's own store cannot take a bl: its ret would return there, so its two calls are hooked instead.

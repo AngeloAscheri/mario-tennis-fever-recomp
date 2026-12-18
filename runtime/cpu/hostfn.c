@@ -3,7 +3,7 @@
 // linker tables, the registry behind them, and the calls between host and guest (rt_call, rt_original).
 //
 // Every registered function dispatches through hostfn_entry, which counts the call, traces the first one
-// (MKW_TRACE=host) and tail-calls the real function. The registry is fixed by hostfn_seal, which builds the dispatch
+// (MTF_TRACE=host) and tail-calls the real function. The registry is fixed by hostfn_seal, which builds the dispatch
 // table; guest threads start after that, so lookups need no lock.
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,15 +27,15 @@ __attribute__((section(".fns$z"), used)) static const RtHostEntry fns_stop[1];
 #else
 // ELF: the linker defines __start_<section> and __stop_<section> around a section named like a C identifier. Weak: a
 // build without observers has no such section, and both bounds are then NULL.
-extern const RtHostEntry __start_mkw_ovr[] __attribute__((weak)), __stop_mkw_ovr[] __attribute__((weak));
-extern const RtHostEntry __start_mkw_obs[] __attribute__((weak)), __stop_mkw_obs[] __attribute__((weak));
-extern const RtHostEntry __start_mkw_fns[] __attribute__((weak)), __stop_mkw_fns[] __attribute__((weak));
-#define ovr_start __start_mkw_ovr
-#define ovr_stop __stop_mkw_ovr
-#define obs_start __start_mkw_obs
-#define obs_stop __stop_mkw_obs
-#define fns_start __start_mkw_fns
-#define fns_stop __stop_mkw_fns
+extern const RtHostEntry __start_mtf_ovr[] __attribute__((weak)), __stop_mtf_ovr[] __attribute__((weak));
+extern const RtHostEntry __start_mtf_obs[] __attribute__((weak)), __stop_mtf_obs[] __attribute__((weak));
+extern const RtHostEntry __start_mtf_fns[] __attribute__((weak)), __stop_mtf_fns[] __attribute__((weak));
+#define ovr_start __start_mtf_ovr
+#define ovr_stop __stop_mtf_ovr
+#define obs_start __start_mtf_obs
+#define obs_stop __stop_mtf_obs
+#define fns_start __start_mtf_fns
+#define fns_stop __stop_mtf_fns
 #endif
 
 // Hot read-only dispatch metadata separated from mutable call counters so concurrent calls never bounce fn's cache line.
@@ -47,7 +47,7 @@ typedef struct {
 typedef struct {
     const char *name;
     uint64_t original;   // observers: the guest definition rt_original calls
-    uint64_t ns_render, ns_other, n_render;   // MKW_HOST_TIME: time inside, on the presenting thread and elsewhere
+    uint64_t ns_render, ns_other, n_render;   // MTF_HOST_TIME: time inside, on the presenting thread and elsewhere
 } Slot;
 static HotSlot hot_slots[MAX_HOSTFN];
 static Slot slots[MAX_HOSTFN];
@@ -170,7 +170,7 @@ static inline void hostfn_tracked(Cpu *c, GuestFn fn) {
 }
 
 // nn::fs: the call waits for the disk and the OS, and on the Switch it is an IPC request that blocks its thread, so
-// the thread gives its virtual core up for it. MKW_CORE_DIAG found the game's loader threads (priority 58) holding
+// the thread gives its virtual core up for it. MTF_CORE_DIAG found the game's loader threads (priority 58) holding
 // a core through CloseFile and CreateCacheStorage while job workers and better threads waited 2-6 ms for it.
 __attribute__((noinline)) static void hostfn_blocking(Cpu *c, GuestFn fn) {
     int away = kern_core_away();
@@ -179,7 +179,7 @@ __attribute__((noinline)) static void hostfn_blocking(Cpu *c, GuestFn fn) {
     kern_core_back(&away);
 }
 
-// MKW_HOST_TIME=1: time every host function call takes on the guest thread that made it, the work done in series with
+// MTF_HOST_TIME=1: time every host function call takes on the guest thread that made it, the work done in series with
 // the game (01/11/2026: nothing serial that can run elsewhere). Inclusive: a host function that calls guest code
 // that calls another counts both. hostfn_time_report lists the costliest every 600 presents.
 static int host_time = -1;
@@ -236,13 +236,13 @@ void hostfn_time_window(uint64_t frame) {
                order[i]->ns_other * 1e3 / span, (unsigned long long)order[i]->calls, order[i]->name);
 }
 
-// The long way: MKW_HOST_TIME, MKW_TRACE=host (the first call of each function) and the blocking functions.
+// The long way: MTF_HOST_TIME, MTF_TRACE=host (the first call of each function) and the blocking functions.
 __attribute__((noinline)) static void hostfn_entry_slow(Cpu *c, int i) {
     HotSlot *h = &hot_slots[i];
     Slot *s = &slots[i];
     if (__builtin_expect(host_time, 0)) {
         if (host_time < 0) {
-            const char *e = cfg_get("MKW_HOST_TIME");
+            const char *e = cfg_get("MTF_HOST_TIME");
             host_time = e && *e && *e != '0';
         }
         if (host_time) {
@@ -269,8 +269,8 @@ __attribute__((noinline)) static void hostfn_entry_slow(Cpu *c, int i) {
 
 // 1.3 million calls a second in a 2-player race, most from the two threads that record the draws: the common call
 // reads its read-only hot slot, counts itself without a lock (in a separate array so fn's cache line stays shared) and
-// goes on. entry_slow: MKW_HOST_TIME or MKW_TRACE=host is on, the fast way is not plainly on, or none of it is known
-// yet. MKW_HOSTFN_FAST (default 1; 0 the long way for every call, "ab").
+// goes on. entry_slow: MTF_HOST_TIME or MTF_TRACE=host is on, the fast way is not plainly on, or none of it is known
+// yet. MTF_HOSTFN_FAST (default 1; 0 the long way for every call, "ab").
 static int entry_slow = 1;
 
 static void hostfn_entry(Cpu *c) {
@@ -279,7 +279,7 @@ static void hostfn_entry(Cpu *c) {
     HotSlot *h = &hot_slots[i];
     if (__builtin_expect(entry_slow | h->slow, 0)) {
         if (host_time < 0) {
-            const char *e = cfg_get("MKW_HOST_TIME");
+            const char *e = cfg_get("MTF_HOST_TIME");
             host_time = e && *e && *e != '0';
         }
         static int fast = -1;

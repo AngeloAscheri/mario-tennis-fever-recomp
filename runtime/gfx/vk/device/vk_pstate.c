@@ -1,4 +1,4 @@
-// MKW_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux, standard on
+// MTF_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux, standard on
 // the Steam Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere;
 // adaptive, Linux only: the standard pstate, the peak while the render thread waits for the GPU, vk_pstate_adapt.h; not
 // a default anywhere yet: on the Radeon 660M the peak cost the frame 1.9 ms even with the GPU waited for, gc-ab3
@@ -14,19 +14,19 @@
 // same race took 16.8 ms, its GPU busy 5.3 ms a frame instead of 19, and the replay's CPU 4.4 ms instead of 8 (pk1,
 // 17/11/2026); at the standard one (1825 MHz) 18.5 ms (pk-std2). The same machine raced at 19-22 ms whenever
 // something else kept the GPU's clock up, which made runs of one hour twice as slow as the next.
-// Issue #496 (7900 XT: 60 fps with MKW_QUEUE_WAITS=0, 50 with its default 1) is the same clock: the queue waits hold
-// work a little longer, the GPU idles a little more and amdgpu lowers its clock further. In-run A/B of MKW_QUEUE_WAITS
+// Issue #496 (7900 XT: 60 fps with MTF_QUEUE_WAITS=0, 50 with its default 1) is the same clock: the queue waits hold
+// work a little longer, the GPU idles a little more and amdgpu lowers its clock further. In-run A/B of MTF_QUEUE_WAITS
 // and its inverted twin, one player: +15.3 ms a frame (medians) with amdgpu choosing the clock (qw-auto, qw-autoi:
 // 18-19 against 33-34 ms), +0.01 ms with the clock held (qw-pk, qw-pki: 16.7-16.8 both), 17/11/2026.
 //
 // Off by default on integrated GPUs (a Steam Deck, Ryzen APUs): their GPU shares the chip's power budget with the CPU,
 // and the peak GPU clock takes it from the game's threads. Radeon 660M (Ryzen 5 6600H, RADV, 1280x720), in-run A/B
-// with MKW_FPS=60 and its inverted twin over 40 s of race: +1.9 ms a frame with the peak held (scene balanced), the
+// with MTF_FPS=60 and its inverted twin over 40 s of race: +1.9 ms a frame with the peak held (scene balanced), the
 // GPU 2.2-3.1 ms faster and the recording CPU 1.1-1.4 ms slower (gc-ab3, gc-ab3i, 17/11/2026); at the game's own
-// pace the race stayed at 15 fps either way (gc-ab1). "ab" holds the peak pstate in the B blocks only (MKW_AB).
+// pace the race stayed at 15 fps either way (gc-ab1). "ab" holds the peak pstate in the B blocks only (MTF_AB).
 // The Steam Deck (Van Gogh, RADV names it VANGOGH: LCD and OLED) is the exception, at the standard pstate: amdgpu's
 // automatic choice kept its GPU at 200-1040 MHz in split screen, the standard pstate holds 1100 MHz (of 1600, the peak,
-// which costs the CPU its clock within the 15 W). 2 players handheld at MKW_FPS=60, game 1.8.0 at 720 lines, separate
+// which costs the CPU its clock within the 15 W). 2 players handheld at MTF_FPS=60, game 1.8.0 at 720 lines, separate
 // runs in turn (auto, standard, auto, standard; 19/11/2026): 38.5 / 38.4 against 36.4 / 36.2 ms a frame (means),
 // 37.8 / 37.1 against 35.5 / 35.0 (medians). A SteamOS per-game GPU clock (a manual level) is left alone, as above.
 //
@@ -179,7 +179,7 @@ static int mode_from_cfg(const char *e, int discrete, int deck) {
     return PSTATE_NONE;
 }
 
-// MKW_GPU_CLOCKS=adaptive: a tick every half second on a thread of its own, as amdgpu takes 5-11 ms to change the
+// MTF_GPU_CLOCKS=adaptive: a tick every half second on a thread of its own, as amdgpu takes 5-11 ms to change the
 // state (Longshot, Steam Deck OLED), so no frame waits for it. The share is the render thread's wait for GPU fences
 // over the tick (perf_fence_total).
 static void adapt_worker(void *arg) {
@@ -238,7 +238,7 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     VkPhysicalDeviceProperties p;
     vkGetPhysicalDeviceProperties(phys, &p);
     if (p.vendorID != 0x1002) return;
-    const char *e = cfg_get("MKW_GPU_CLOCKS");
+    const char *e = cfg_get("MTF_GPU_CLOCKS");
     int discrete = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     int deck = strstr(p.deviceName, "VANGOGH") != NULL;   // the Steam Deck's APU, as RADV names it
     S.mode = mode_from_cfg(e, discrete, deck);
@@ -252,7 +252,7 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     int have_node = find_node(&p, slot, node);
     if (have_node) power_init(node);
     if (S.mode == PSTATE_NONE) {
-        rt_log("vk: GPU clocks chosen by amdgpu (MKW_GPU_CLOCKS=%s%s)", e && *e ? e : "auto",
+        rt_log("vk: GPU clocks chosen by amdgpu (MTF_GPU_CLOCKS=%s%s)", e && *e ? e : "auto",
                discrete ? "" : ": off on an integrated GPU, whose CPU loses power to it");
         return;
     }
@@ -269,16 +269,16 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     if (S.mode == MODE_ADAPT) {
         apply(PSTATE_STANDARD);
         if (S.ctx && !plat_thread_spawn(adapt_worker, NULL, "gpu clocks", 0)) {
-            rt_log("vk: GPU clocks: no thread for MKW_GPU_CLOCKS=adaptive; held at the standard stable pstate");
+            rt_log("vk: GPU clocks: no thread for MTF_GPU_CLOCKS=adaptive; held at the standard stable pstate");
             return;
         }
         if (S.ctx)
             rt_log("vk: GPU clocks: adaptive: the standard stable pstate, the peak while the render thread waits for "
-                   "the GPU more than %.0f%% of the time (MKW_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
+                   "the GPU more than %.0f%% of the time (MTF_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
         return;
     }
     if (S.ctx)
-        rt_log("vk: GPU clocks held at the %s stable pstate%s (MKW_GPU_CLOCKS: amdgpu left a GPU this frame chain keeps "
+        rt_log("vk: GPU clocks held at the %s stable pstate%s (MTF_GPU_CLOCKS: amdgpu left a GPU this frame chain keeps "
                "half busy at its lowest clock)", S.mode == PSTATE_STANDARD ? "standard" : "peak",
                S.mode == MODE_AB ? " in the B blocks" : "");
 }
@@ -410,11 +410,11 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     VkPhysicalDeviceProperties p;
     vkGetPhysicalDeviceProperties(phys, &p);
     if (p.vendorID != 0x1002) return;
-    const char *e = cfg_get("MKW_GPU_CLOCKS");
+    const char *e = cfg_get("MTF_GPU_CLOCKS");
     int discrete = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     W.mode = win_mode_from_cfg(e, discrete);
     if (!W.mode) {
-        rt_log("vk: GPU clocks chosen by AMD driver (MKW_GPU_CLOCKS=%s%s)", e && *e ? e : "auto",
+        rt_log("vk: GPU clocks chosen by AMD driver (MTF_GPU_CLOCKS=%s%s)", e && *e ? e : "auto",
                discrete ? "" : ": off on an integrated GPU");
         return;
     }
@@ -424,8 +424,8 @@ void vk_pstate_init(VkPhysicalDevice phys) {
         return;
     }
     W.device = c->device, W.vma = c->vma, W.queue = c->clk_queue;
-    W.pulse_us = u32_cfg("MKW_CLK_PULSE_US", 500, 100, 5000);
-    W.idle_us = u32_cfg("MKW_CLK_IDLE_US", 1500, 100, 20000);
+    W.pulse_us = u32_cfg("MTF_CLK_PULSE_US", 500, 100, 5000);
+    W.idle_us = u32_cfg("MTF_CLK_IDLE_US", 1500, 100, 20000);
     W.gap_us = W.pulse_us / 2;
 
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 4096,
@@ -477,7 +477,7 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     W.active = W.mode > 0 ? 1 : 0;
     W.thr = plat_thread_new(pstate_worker, NULL, "vk pstate");
     if (!W.thr) { destroy_win_objects(); return; }
-    rt_log("vk: GPU clock keeper active on async compute family %u (pulse %u us, idle %u us%s; MKW_GPU_CLOCKS)",
+    rt_log("vk: GPU clock keeper active on async compute family %u (pulse %u us, idle %u us%s; MTF_GPU_CLOCKS)",
            c->clk_family, W.pulse_us, W.idle_us, W.mode < 0 ? ", in the B blocks" : "");
 }
 

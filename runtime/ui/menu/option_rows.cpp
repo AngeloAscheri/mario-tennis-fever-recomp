@@ -276,7 +276,7 @@ static int row_text(const char *key, const char *label, UiTextId desc, const Row
     return off ? 0 : step;
 }
 
-// ---- writing a setting: at once in memory (live settings follow), to mkw.ini a moment later (opt_save_tick)
+// ---- writing a setting: at once in memory (live settings follow), to mtf.ini a moment later (opt_save_tick)
 // g_save_at is atomic: a plugin's overlay flushes the write from the thread that hides it (plugin_overlay.cpp)
 static std::atomic<uint64_t> g_save_at;   // plat_now_ns deadline of the pending write; 0 none
 static std::atomic<bool> g_save_logged;
@@ -284,7 +284,7 @@ static std::atomic<bool> g_save_logged;
 static void apply(const char *key, const char *value) {
     if (*value) {
         cfg_set(key, value);
-    } else {   // the automatic choice: the key unset, its line removed from mkw.ini
+    } else {   // the automatic choice: the key unset, its line removed from mtf.ini
         const char *k = key;
         cfg_reset(&k, 1);
     }
@@ -298,7 +298,7 @@ int opt_save_tick(int force) {
     if (!at || (!force && plat_now_ns() < at)) return at != 0;
     if (!g_save_at.compare_exchange_strong(at, 0)) return 1;   // changed meanwhile: the newer deadline holds
     if (!cfg_save() && !g_save_logged.exchange(true))
-        rt_log("menu: could not write mkw.ini; the changed settings hold for this session");
+        rt_log("menu: could not write mtf.ini; the changed settings hold for this session");
     return 0;
 }
 
@@ -350,8 +350,8 @@ static void sink_emit(const MkwSettingRow &r) {
     g_pend.n_choices = n;
     g_pend.choice_values = n ? g_pv : nullptr;
     g_pend.choice_names = n ? g_pn : nullptr;
-    if (g_pend.current >= n && r.kind == MKW_SET_CHOICE) g_pend.current = -1;
-    if (g_pend.def >= n && r.kind == MKW_SET_CHOICE) g_pend.def = -1;
+    if (g_pend.current >= n && r.kind == MTF_SET_CHOICE) g_pend.current = -1;
+    if (g_pend.def >= n && r.kind == MTF_SET_CHOICE) g_pend.def = -1;
     g_have_pend = true;
 }
 
@@ -366,7 +366,7 @@ static void sink_blank(MkwSettingRow &r, uint32_t kind) {
 }
 
 static void sink_text(const char *t, bool warn) {
-    if (g_have_pend && g_pend.kind != MKW_SET_GROUP && g_pend.kind != MKW_SET_TEXT) {   // the row's note
+    if (g_have_pend && g_pend.kind != MTF_SET_GROUP && g_pend.kind != MTF_SET_TEXT) {   // the row's note
         if (g_pend.note) {
             char both[1200];
             snprintf(both, sizeof both, "%s\n%s", g_pend.note, t);
@@ -374,12 +374,12 @@ static void sink_text(const char *t, bool warn) {
         } else {
             g_pend.note = adup(t);
         }
-        if (warn) g_pend.flags |= MKW_SETF_WARNING;
+        if (warn) g_pend.flags |= MTF_SETF_WARNING;
         return;
     }
     MkwSettingRow r;
-    sink_blank(r, MKW_SET_TEXT);
-    if (warn) r.flags |= MKW_SETF_WARNING;
+    sink_blank(r, MTF_SET_TEXT);
+    if (warn) r.flags |= MTF_SETF_WARNING;
     r.label = t;
     sink_emit(r);
 }
@@ -393,8 +393,8 @@ static bool sink_fill(MkwSettingRow &r, uint32_t kind, const char *key, const ch
     g_disable_next = false;
     bool env = cfg_from_env(key) != 0, off = disabled || env;
     sink_blank(r, kind);
-    r.flags |= (off ? MKW_SETF_DISABLED : 0) | (env ? MKW_SETF_ENV : 0) | (m && !m->live ? MKW_SETF_RESTART : 0) |
-               (is_default ? MKW_SETF_DEFAULT : 0) | (g_indent ? MKW_SETF_INDENT : 0);
+    r.flags |= (off ? MTF_SETF_DISABLED : 0) | (env ? MTF_SETF_ENV : 0) | (m && !m->live ? MTF_SETF_RESTART : 0) |
+               (is_default ? MTF_SETF_DEFAULT : 0) | (g_indent ? MTF_SETF_INDENT : 0);
     r.id = key;
     r.label = label;
     snprintf(d, sizeof d, "%s%s%s", menu_text(desc), desc_note ? "\n\n" : "", desc_note ? desc_note : "");
@@ -469,7 +469,7 @@ bool opt_toggle(const char *key, UiTextId label, UiTextId desc, bool inverted) {
     RowView v = {menu_text(on ? UI_MENU_ON : UI_MENU_OFF), set == def, false, NULL};
     if (g_sink) {
         MkwSettingRow r;
-        bool off = sink_fill(r, MKW_SET_TOGGLE, key, menu_text(label), desc, nullptr, nullptr, set == def);
+        bool off = sink_fill(r, MTF_SET_TOGGLE, key, menu_text(label), desc, nullptr, nullptr, set == def);
         r.value = on ? "1" : "0";
         r.value_text = v.value;
         sink_emit(r);
@@ -489,7 +489,7 @@ void opt_info(const char *id, const char *label, const char *value, UiTextId des
     RowView v = {value ? value : "", false, false, note};
     if (g_sink) {
         MkwSettingRow r;
-        bool off = sink_fill(r, MKW_SET_INFO, id, label, desc, nullptr, note, false);
+        bool off = sink_fill(r, MTF_SET_INFO, id, label, desc, nullptr, note, false);
         r.value = r.value_text = v.value;
         sink_emit(r);
         if (sink_take(id, off)) sink_bad();   // nothing to change
@@ -501,7 +501,7 @@ void opt_info(const char *id, const char *label, const char *value, UiTextId des
 // A button in a pass: "press" runs it
 static bool sink_button(const char *id, const char *label, UiTextId desc, const char *value) {
     MkwSettingRow r;
-    bool off = sink_fill(r, MKW_SET_BUTTON, id, label, desc, nullptr, nullptr, false);
+    bool off = sink_fill(r, MTF_SET_BUTTON, id, label, desc, nullptr, nullptr, false);
     r.value_text = value ? value : "";
     sink_emit(r);
     const char *in = sink_take(id, off);
@@ -526,7 +526,7 @@ bool opt_button_text(const char *id, const char *label, UiTextId desc, const cha
 void opt_group(UiTextId title) {
     if (g_sink) {
         MkwSettingRow r;
-        sink_blank(r, MKW_SET_GROUP);
+        sink_blank(r, MTF_SET_GROUP);
         r.label = menu_text(title);
         sink_emit(r);
         return;
@@ -561,7 +561,7 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
     RowView v = {cur >= 0 ? names[cur] : now, cur == def, true, note, desc_note};
     if (g_sink) {
         MkwSettingRow r;
-        bool off = sink_fill(r, MKW_SET_CHOICE, key, menu_text(label), desc, desc_note, note, cur == def);
+        bool off = sink_fill(r, MTF_SET_CHOICE, key, menu_text(label), desc, desc_note, note, cur == def);
         r.value = now;
         r.value_text = v.value;
         r.n_choices = n, r.current = cur, r.def = def;
@@ -611,7 +611,7 @@ bool opt_choice(const char *key, UiTextId label, const UiTextId *names, int n, U
 bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId desc, float step, const char *fmt) {
     const CfgMeta *m = cfg_meta(key);
     double v = cfg_double(key), def = m ? strtod(m->def, NULL) : lo;
-    if (!strcmp(key, "MKW_STICK_DEADZONE")) {   // unset: the open gamepad's own default (an Xbox pad's is not 8 %)
+    if (!strcmp(key, "MTF_STICK_DEADZONE")) {   // unset: the open gamepad's own default (an Xbox pad's is not 8 %)
         const char *set = cfg_get(key);
         double d = input_stick_deadzone_default();
         if (!(set && *set) && d >= 0) v = def = d;
@@ -621,7 +621,7 @@ bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId de
     RowView rv = {shown, fabs(v - def) < step * 0.01, true, NULL};
     if (g_sink) {
         MkwSettingRow r;
-        bool off = sink_fill(r, MKW_SET_SLIDER, key, menu_text(label), desc, nullptr, nullptr, rv.is_default);
+        bool off = sink_fill(r, MTF_SET_SLIDER, key, menu_text(label), desc, nullptr, nullptr, rv.is_default);
         r.value = cfg_value(key);
         r.value_text = shown;
         r.num = v, r.lo = lo, r.hi = hi, r.step = step, r.auto_start = lo;
@@ -665,8 +665,8 @@ bool opt_slider_auto(const char *key, UiTextId label, int lo, int hi, UiTextId d
     RowView rv = {shown, is_auto != 0, true, NULL};
     if (g_sink) {
         MkwSettingRow r;
-        bool off = sink_fill(r, MKW_SET_SLIDER, key, menu_text(label), desc, nullptr, nullptr, is_auto != 0);
-        r.flags |= MKW_SETF_AUTO;
+        bool off = sink_fill(r, MTF_SET_SLIDER, key, menu_text(label), desc, nullptr, nullptr, is_auto != 0);
+        r.flags |= MTF_SETF_AUTO;
         char num[16], dfmt[48];
         snprintf(num, sizeof num, "%d", v);
         r.value = is_auto ? "" : num;
@@ -744,7 +744,7 @@ static void bind_columns(float x, float w, float cx[3], float *cw) {
 void opt_bind_header(UiTextId c0, UiTextId c1, UiTextId c2) {
     if (g_sink) {   // the column titles, as an INFO row of their own
         MkwSettingRow r;
-        sink_blank(r, MKW_SET_INFO);
+        sink_blank(r, MTF_SET_INFO);
         r.id = "##bind_header";
         r.cells[0] = menu_text(c0), r.cells[1] = menu_text(c1), r.cells[2] = menu_text(c2);
         sink_emit(r);
@@ -772,16 +772,16 @@ void opt_bind_icon(int cell, int pad, int kind) {
 static int sink_bind_row(const char *key, const char *label, UiTextId desc, const char *const cells[3],
                          const bool enabled[3], const char *note) {
     char k[64];
-    snprintf(k, sizeof k, "MKW_%s", key);
+    snprintf(k, sizeof k, "MTF_%s", key);
     MkwSettingRow r;
-    sink_fill(r, MKW_SET_BIND, k, label, desc, nullptr, note, false);
-    r.flags &= ~(uint32_t)MKW_SETF_DISABLED;   // as the menu: a binding row takes changes either way
+    sink_fill(r, MTF_SET_BIND, k, label, desc, nullptr, note, false);
+    r.flags &= ~(uint32_t)MTF_SETF_DISABLED;   // as the menu: a binding row takes changes either way
     r.id = key;
     for (int c = 0; c < 3; c++) {
         r.cells[c] = cells[c] ? cells[c] : "";
         r.cell_enabled[c] = enabled[c];
     }
-    if (g_bind_cap >= 0) r.flags |= MKW_SETF_CAPTURE, r.capture_cell = g_bind_cap;
+    if (g_bind_cap >= 0) r.flags |= MTF_SETF_CAPTURE, r.capture_cell = g_bind_cap;
     g_bind_cap = -1;
     sink_emit(r);
     const char *in = sink_take(key, false);
@@ -846,7 +846,7 @@ int opt_bind_row(const char *key, const char *label, UiTextId desc, const char *
         ImGui::PopID();
     }
     char k[64];
-    snprintf(k, sizeof k, "MKW_%s", key);
+    snprintf(k, sizeof k, "MTF_%s", key);
     if (row_foc) desc_set(g_focus, desc, k, NULL, NULL);
     if (row_hov) desc_set(g_hover, desc, k, NULL, NULL);
     if (!g_first.text[0]) desc_set(g_first, desc, k, NULL, NULL);

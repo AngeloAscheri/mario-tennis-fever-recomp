@@ -1,14 +1,14 @@
-// --probe-fsr4: AMD FSR 4 upscaling (MKW_TEMPORAL=fsr4) on synthetic frames, without the game. The device is made as
-// the game makes it (run it with MKW_TEMPORAL=fsr4: on Linux the start rule then enables what FSR 4's library needs),
+// --probe-fsr4: AMD FSR 4 upscaling (MTF_TEMPORAL=fsr4) on synthetic frames, without the game. The device is made as
+// the game makes it (run it with MTF_TEMPORAL=fsr4: on Linux the start rule then enables what FSR 4's library needs),
 // FSR 4 is asked for through vk_tmp_fsr4_load, which logs the library's version list and the pick, and 12 frames go
 // through vk_tmp_fsr4_upscale, the code the game runs: 1280x720 to 2560x1440, a textured pattern moving by a known
 // vector with its motion vectors (render pixels, from this frame to the last), a depth ramp (0 near, 1 far) and the
 // runtime's jitter (Halton 2, 3; the picture moved by it, as vk_tmp_viewport moves the viewport). The last output is
 // read back. It fails, exit 1 with one line naming the check, on: FSR 4 not available here (the reason), a context or
 // dispatch error, a NaN, an output of one single value, an output whose mean is far from the input's. It prints the
-// mean error against the pattern as it should be, a measure, not a check. MKW_FSR4_PROBE_OUT=<file.ppm> writes the
+// mean error against the pattern as it should be, a measure, not a check. MTF_FSR4_PROBE_OUT=<file.ppm> writes the
 // picture. Explicit CPU waits: this checks the library's contract, not frame pacing.
-// With MKW_TEMPORAL=fsr3 the same frames go through vk_tmp_ffx_upscale instead, FSR 3.1 as fsr3 runs it (on Windows
+// With MTF_TEMPORAL=fsr3 the same frames go through vk_tmp_ffx_upscale instead, FSR 3.1 as fsr3 runs it (on Windows
 // pinned to the library's newest 3.x), so the pin is checked where no Radeon driver offers a 4.x (Wine, another GPU).
 #include <math.h>
 #include <stdint.h>
@@ -94,7 +94,7 @@ static int submit_wait(VkCtx *c, VkCommandBuffer cb, VkFence fence) {
 }
 
 int probe_fsr4(void) {
-    printf("probe-fsr4: MKW_TEMPORAL=%s at the device's creation\n", cfg_value("MKW_TEMPORAL"));
+    printf("probe-fsr4: MTF_TEMPORAL=%s at the device's creation\n", cfg_value("MTF_TEMPORAL"));
     CHECK(vk_init());
     VkCtx *c = vk_ctx();
     printf("probe-fsr4: %s, Vulkan validation %d\n", c->props.deviceName, c->validation);
@@ -248,18 +248,18 @@ int probe_fsr4(void) {
     printf("probe-fsr4: %dx%d -> %dx%d, %d frames: output mean %.4f (input %.4f), range %.4f..%.4f, "
            "mean error against the pattern %.4f, non-finite values %ld, validation errors %ld\n",
            RW, RH, OW, OH, FRAMES, mean, in_mean, lo, hi, err, bad, vk_validation_errors_total());
-    // MKW_FSR4_PROBE_OUT=<file.ppm>: --probe-fsr4 writes its last output there, to look at
-    const char *path = cfg_get("MKW_FSR4_PROBE_OUT");
+    // MTF_FSR4_PROBE_OUT=<file.ppm>: --probe-fsr4 writes its last output there, to look at
+    const char *path = cfg_get("MTF_FSR4_PROBE_OUT");
     if (path && *path) {
         FILE *f = fopen(path, "wb");
-        if (!f) FAIL("MKW_FSR4_PROBE_OUT=%s cannot be written", path);
+        if (!f) FAIL("MTF_FSR4_PROBE_OUT=%s cannot be written", path);
         fprintf(f, "P6\n%d %d\n255\n", OW, OH);
         for (size_t p = 0; p < (size_t)OW * OH; p++)
             for (int k = 0; k < 3; k++) {
                 float v = unhalf(out[p * 4 + k]);
                 fputc(isfinite(v) ? (int)lrintf(fminf(fmaxf(v, 0.f), 1.f) * 255.f) : 255, f);
             }
-        if (fclose(f)) FAIL("MKW_FSR4_PROBE_OUT=%s: the write failed", path);
+        if (fclose(f)) FAIL("MTF_FSR4_PROBE_OUT=%s: the write failed", path);
         printf("probe-fsr4: the output is in %s\n", path);
     }
     vk_tmp_ffx_shutdown();
@@ -272,6 +272,6 @@ int probe_fsr4(void) {
     if (!(hi > lo)) FAIL("the output is one single value (%.4f)", lo);
     if (fabs(mean - in_mean) > .1) FAIL("the output's mean %.4f is far from the input's %.4f", mean, in_mean);
     if (vk_validation_errors_total()) FAIL("%ld Vulkan validation errors", vk_validation_errors_total());
-    printf("probe-fsr4: passed%s\n", fsr3 ? " (FSR 3.1, MKW_TEMPORAL=fsr3)" : "");
+    printf("probe-fsr4: passed%s\n", fsr3 ? " (FSR 3.1, MTF_TEMPORAL=fsr3)" : "");
     return 0;
 }

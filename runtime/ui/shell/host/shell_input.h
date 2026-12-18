@@ -1,5 +1,5 @@
 // The start screen's input for the kit (shell_input.cpp): SDL's events and gamepads turned into one kit::Input a
-// frame. The controller's buttons go by the game's own layout (MKW_PAD_LAYOUT, input/input_map.h: with "auto" a pad
+// frame. The controller's buttons go by the game's own layout (MTF_PAD_LAYOUT, input/input_map.h: with "auto" a pad
 // that labels its east button A confirms with it, as on the console), the keyboard by fixed keys, the mouse and one
 // finger are the pointer (a tap acts on release, a drag scrolls: the kit's rule).
 #pragma once
@@ -29,7 +29,7 @@ class InputMap {
     kit::Input Take(bool typing);
     SDL_Gamepad *Pad(int i) const { return i >= 0 && i < kPads ? pads_[i] : nullptr; }
     // The controller pressed last (else the first one open): its family for the glyphs and the pictures, and which
-    // face button confirms on it (MKW_PAD_LAYOUT as Take reads it). Generic with no pad.
+    // face button confirms on it (MTF_PAD_LAYOUT as Take reads it). Generic with no pad.
     kit::PadFamily Family() const;
     kit::FaceLayout Layout() const;
 

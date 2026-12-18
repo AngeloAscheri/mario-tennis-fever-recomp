@@ -41,7 +41,7 @@
 
 static PlatMutex lock = PLAT_MUTEX_INIT;
 
-// The first calls of each kind and then every 256th go to the log; every call with MKW_TRACE=movie.
+// The first calls of each kind and then every 256th go to the log; every call with MTF_TRACE=movie.
 enum { T_SUBMIT, T_FRAME, T_ACQUIRE, T_RELEASE, T_PROPS, T_READ, T_REQUEST, T_SIGNAL, T_BUSY, T_N };
 static const char *const tnames[T_N] = {"submit", "frame", "acquire", "release", "props", "read", "request", "signal",
                                         "busy"};
@@ -173,7 +173,7 @@ static void wake(void) {
 }
 
 // A decoded picture as NV12 (w * h luma, then interleaved CbCr), made outside the lock: 5.5 MB a 2560x1440 frame, which
-// ReadDecoderOutputImageNv12 on the player's thread would otherwise wait for (MKW_HOST_TIME, live34).
+// ReadDecoderOutputImageNv12 on the player's thread would otherwise wait for (MTF_HOST_TIME, live34).
 static uint8_t *nv12_of(const vpx_image_t *img) {
     uint32_t w = img->d_w, h = img->d_h, cw = (w + 1) / 2, ch = (h + 1) / 2;
     uint8_t *out = malloc((size_t)w * h + (size_t)cw * 2 * ch);
@@ -233,7 +233,7 @@ static void queue_drop(Dec *d) {   // lock held
 
 // The decoder thread: one packet at a time, libvpx outside the lock (only this thread touches d->vpx while busy).
 static void dec_main(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     Dec *d = arg;
     plat_mutex_lock(&lock);
     for (;;) {
@@ -423,7 +423,7 @@ static void ov_vp9_fini(Cpu *c) {
     rt_log("codec: VP9 decoder %u finalized (at most %llu frames ahead of the player)", d->id,
            (unsigned long long)d->peak);
     free(d);
-    skip_movie_closed();   // core/hacks/skip.c: MKW_SKIP_MOVIES stops pressing
+    skip_movie_closed();   // core/hacks/skip.c: MTF_SKIP_MOVIES stops pressing
     ret_x(c, 0);
 }
 
@@ -495,7 +495,7 @@ static void ov_vp9_submit(Cpu *c) {
     // event it saw (an input credit, ov_vp9_start) and takes busy as a failure: main+0x8ad50 hands it up as 0x79 and the
     // packet is dropped, never sent again. The next frames then refer to a picture libvpx never had ("Corrupt frame",
     // until the next keyframe): the intro movie froze for seconds and showed blocks of an older picture (18/12/2026,
-    // 8 drops in 40 s; MKW_TRACE=movie). The event is only signaled with room below AHEAD, so a player that waits for
+    // 8 drops in 40 s; MTF_TRACE=movie). The event is only signaled with room below AHEAD, so a player that waits for
     // it stays a few frames past it at most; INPUT_MAX bounds one that does not.
     uint64_t ahead = pending_frames(d);
     if (ahead > d->peak) d->peak = ahead;

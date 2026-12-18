@@ -1,4 +1,4 @@
-// MKW_SEG (vk_exec_seg.c): stretches of up to SEG_DRAWS draws of a chunk recorded once into a secondary command buffer
+// MTF_SEG (vk_exec_seg.c): stretches of up to SEG_DRAWS draws of a chunk recorded once into a secondary command buffer
 // and executed again in later submissions while their ops, minus the data the bindless rows carry, repeat. The hooks the
 // rest of the replay calls: the chunk walk (vk_exec_par.c), what a segment being captured records, and a hit's draws.
 #pragma once
@@ -13,7 +13,7 @@
 #define SEG_OPS 384        // ops a segment holds at most
 #define SEG_ROW_BYTES 16384   // a segment's bindless rows: 16 draws x 2 stages x 32 rows of 16 bytes
 
-int vk_exec_seg_mode(void);   // MKW_SEG: 0 off, 1 on, 2 check (each hit compared with the draws recorded as usual)
+int vk_exec_seg_mode(void);   // MTF_SEG: 0 off, 1 on, 2 check (each hit compared with the draws recorded as usual)
 int vk_exec_seg_op(uint32_t op);   // an op a segment may hold (state and bind ops, DRAW, DRAW_IDX)
 
 // chunk_record, before a draw op: ops[0..nops) is the segment found there (ndraws draws, the last op a draw).

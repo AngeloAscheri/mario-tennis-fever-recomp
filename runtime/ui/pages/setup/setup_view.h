@@ -1,8 +1,8 @@
 // The "setup" page's drawing (setup_view.cpp): the game files, first run and "set up again". It reads a snapshot of
 // the setup's state the glue (setup.cpp) refreshes every frame and answers with what the player asked for; it calls
 // nothing of the runtime, so a test can fill the snapshot and rasterise it.
-#ifndef MKW_UI_SETUP_VIEW_H
-#define MKW_UI_SETUP_VIEW_H
+#ifndef MTF_UI_SETUP_VIEW_H
+#define MTF_UI_SETUP_VIEW_H
 
 #include <stddef.h>
 

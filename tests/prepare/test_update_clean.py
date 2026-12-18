@@ -21,7 +21,7 @@ import update  # noqa: E402
 def game(tmp_path: Path) -> Path:
     folder = tmp_path / "mkw-recomp"
     folder.mkdir()
-    (folder / "mkw.exe.old").write_bytes(b"MZ new-replaced")
+    (folder / "mtf.exe.old").write_bytes(b"MZ new-replaced")
     return folder
 
 
@@ -33,6 +33,6 @@ def test_previous_folder_left_behind_by_a_locked_file_does_not_stop_the_clean_up
 
     update.clean(argparse.Namespace(game=game, previous="v0.1.17"))
 
-    assert (leftover / "mkw.exe").read_bytes() == b"MZ new-replaced"
+    assert (leftover / "mtf.exe").read_bytes() == b"MZ new-replaced"
     assert (leftover / "version").read_text(encoding="utf-8") == "v0.1.17\n"
-    assert not (game / "mkw.exe.old").exists()
+    assert not (game / "mtf.exe.old").exists()

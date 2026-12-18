@@ -1,12 +1,12 @@
 // --probe-pads: players and their gamepads (input/input.c) with four virtual SDL gamepads, without the game: each one's
 // button reaches its player only, input_pad_swap makes it reach the other (players 1 and 2, then 2 and 4), twice puts it
-// back, a gamepad goes to a player without one, player 1 keeps the keyboard with MKW_PAD_P2 (no swap; turned on live, the
+// back, a gamepad goes to a player without one, player 1 keeps the keyboard with MTF_PAD_P2 (no swap; turned on live, the
 // gamepad moves), and bad indices do
 // nothing. Why: which controller is which player is decided by the order they connect, and the menu's Controls tab
 // changes it. Gamepads connected to the machine come first and only shift the players checked.
 // Steam Input (#882): a fifth virtual gamepad with a DualSense's ids and a gyro, listed in SDL_GAMECONTROLLER_IGNORE_DEVICES
 // as Steam does, is no player's, and its motion feeds player 1, whose gamepad has none.
-// The touchpad's menu toggle follows MKW_MENU_TOUCHPAD (discussion #1039).
+// The touchpad's menu toggle follows MTF_MENU_TOUCHPAD (discussion #1039).
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
@@ -108,9 +108,9 @@ static void steam_hidden_check(int base) {
 }
 
 int probe_pads(void) {
-    plat_setenv("MKW_VIRTUAL_PADS", "4");
-    plat_setenv("MKW_PAD_P2", "0");
-    plat_setenv("MKW_KEYBOARD_MOUSE", "0");
+    plat_setenv("MTF_VIRTUAL_PADS", "4");
+    plat_setenv("MTF_PAD_P2", "0");
+    plat_setenv("MTF_KEYBOARD_MOUSE", "0");
     plat_setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES", "0x28de/0x1205,0x054c/0x0ce6");   // as Steam sets it (Deck, DualSense)
     (void)input_player_mask();   // starts the gamepads
     int n = 0, k = 0, base = 0;
@@ -170,36 +170,36 @@ int probe_pads(void) {
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_SOUTH, false);
         settle();
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
-        // The touchpad (DualShock 4, DualSense) opens and closes the menu unless MKW_MENU_TOUCHPAD=0 (discussion #1039)
+        // The touchpad (DualShock 4, DualSense) opens and closes the menu unless MTF_MENU_TOUCHPAD=0 (discussion #1039)
         const char *mode[] = {"0", "1", "1"};
         int want[] = {0, 1, 0};
         for (int t = 0; t < 3; t++) {
-            plat_setenv("MKW_MENU_TOUCHPAD", mode[t]);
+            plat_setenv("MTF_MENU_TOUCHPAD", mode[t]);
             SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_TOUCHPAD, true);
             settle();
             input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
             SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_TOUCHPAD, false);
             settle();
             input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
-            CHECK(menu_is_open() == want[t], "MKW_MENU_TOUCHPAD=%s: a touchpad press leaves the menu %s", mode[t],
+            CHECK(menu_is_open() == want[t], "MTF_MENU_TOUCHPAD=%s: a touchpad press leaves the menu %s", mode[t],
                   want[t] ? "open" : "closed");
         }
-        plat_setenv("MKW_MENU_TOUCHPAD", "1");
+        plat_setenv("MTF_MENU_TOUCHPAD", "1");
     }
     steam_hidden_check(base);
     if (!base && PADS < INPUT_MAX_PLAYERS) {
-        // The Controls row turns MKW_PAD_P2 on and off while the game runs: the open gamepad follows at the next scan
-        plat_setenv("MKW_PAD_P2", "1");
+        // The Controls row turns MTF_PAD_P2 on and off while the game runs: the open gamepad follows at the next scan
+        plat_setenv("MTF_PAD_P2", "1");
         input_hotplug();
-        CHECK(who(0, 0) == PADS && who(1, 0) == 1, "MKW_PAD_P2 on: player 1's gamepad goes to player %d, the free one",
+        CHECK(who(0, 0) == PADS && who(1, 0) == 1, "MTF_PAD_P2 on: player 1's gamepad goes to player %d, the free one",
               PADS + 1);
-        plat_setenv("MKW_PAD_P2", "0");
+        plat_setenv("MTF_PAD_P2", "0");
         input_hotplug();
-        CHECK(who(1, 0) == 0, "MKW_PAD_P2 off: player 2's gamepad comes back to player 1");
+        CHECK(who(1, 0) == 0, "MTF_PAD_P2 off: player 2's gamepad comes back to player 1");
     }
-    plat_setenv("MKW_PAD_P2", "1");
-    CHECK(!input_pad_swap(0, 1) && !input_pad_can_move_up(1), "MKW_PAD_P2: player 1 keeps the keyboard");
-    CHECK(input_pad_swap(1, 2) && input_pad_swap(1, 2), "MKW_PAD_P2: players 2 and 3 can trade");
+    plat_setenv("MTF_PAD_P2", "1");
+    CHECK(!input_pad_swap(0, 1) && !input_pad_can_move_up(1), "MTF_PAD_P2: player 1 keeps the keyboard");
+    CHECK(input_pad_swap(1, 2) && input_pad_swap(1, 2), "MTF_PAD_P2: players 2 and 3 can trade");
     printf("probe-pads: %s\n", failures ? "FAILED" : "passed");
     return failures != 0;
 }

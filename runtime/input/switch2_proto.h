@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-// Ported from seedds/mkw-neo (MIT, Copyright (c) seedds), dm/host/switch2_proto.h at cfa62ddc: unchanged but for this block,
+// Ported from seedds/mtf-neo (MIT, Copyright (c) seedds), dm/host/switch2_proto.h at cfa62ddc: unchanged but for this block,
 // which gives its DM_* names our values (libnx HidNpadButton bits, as input_map.h's B_* and dm_input.h both use).
 #include "input_map.h"
 enum {

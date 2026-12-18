@@ -1,4 +1,4 @@
-// MKW_REC_CENSUS=1 (diagnosis, default off): how long before its submit the game finished recording the draws it
+// MTF_REC_CENSUS=1 (diagnosis, default off): how long before its submit the game finished recording the draws it
 // submits, and how many deferred binds read new handles at the submit. The replay translates a submission only once
 // it is submitted; translating each recording when the game ends it instead (on its own thread, while the game goes on
 // with the frame) can only gain the time between those two moments, and only for what does not depend on the submit
@@ -33,9 +33,9 @@ static struct { uint64_t submits, dsubs, draws, lead, first, last, def_reads, de
 
 int nvn_rc_on(void) {
     if (on < 0) {
-        const char *v = cfg_get("MKW_REC_CENSUS");   // a diagnosis: cfg_get, no cfg.c row
+        const char *v = cfg_get("MTF_REC_CENSUS");   // a diagnosis: cfg_get, no cfg.c row
         on = v && *v && strcmp(v, "0");
-        if (on) rt_log("nvn: recording census on (MKW_REC_CENSUS): lead of each submit's draws over their recording's end");
+        if (on) rt_log("nvn: recording census on (MTF_REC_CENSUS): lead of each submit's draws over their recording's end");
     }
     return on;
 }

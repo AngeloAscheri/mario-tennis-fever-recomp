@@ -1,4 +1,4 @@
-// Binding tables (keyboard/mouse and gamepad), their mkw.ini overrides, the pure mapping functions and the Buttons
+// Binding tables (keyboard/mouse and gamepad), their mtf.ini overrides, the pure mapping functions and the Buttons
 // tab's edits (input_map.h). No Win32 or SDL here.
 #include <ctype.h>
 #include <math.h>
@@ -170,7 +170,7 @@ void input_map_configure(void) {
     input_map_reset();
     for (int a = 0; a < ACTION_COUNT; a++) {
         char var[32];
-        snprintf(var, sizeof var, "MKW_BIND_%s", action_names[a]);
+        snprintf(var, sizeof var, "MTF_BIND_%s", action_names[a]);
         const char *v = cfg_get(var);
         if (v && *v && input_map_bind(action_names[a], v)) rt_log("input: %s = %s", var + 5, v);
     }
@@ -338,7 +338,7 @@ void input_mouse_stick(int32_t dx, int32_t dy, double dt_s, float sens, int32_t 
     out[1] = (int32_t)lrint(y);
 }
 
-// Minus and Plus held together open or close the menu, or a press of the Guide button when MKW_MENU_SHORTCUT=guide.
+// Minus and Plus held together open or close the menu, or a press of the Guide button when MTF_MENU_SHORTCUT=guide.
 // *held: latched from the poll where both go down (or the Guide goes down) until neither is down (the caller keeps
 // it). Every poll of the latch reports neither to the game, so releasing one button first does not leak the other;
 // Minus alone before Plus reaches the game unchanged. With the menu open the game sees a neutral pad.
@@ -358,7 +358,7 @@ static int chord(int *held, uint64_t *buttons, uint64_t combo) {
 
 int input_menu_gate(int *held, int menu_open, uint64_t *buttons, int32_t sticks[4], int guide) {
     static int last_guide = -1;   // the shortcut mode at the last poll: a switch drops a half-held chord
-    int guide_mode = !strcmp(cfg_value("MKW_MENU_SHORTCUT"), "guide");
+    int guide_mode = !strcmp(cfg_value("MTF_MENU_SHORTCUT"), "guide");
     if (guide_mode != last_guide) {
         *held = 0;
         last_guide = guide_mode;
@@ -379,7 +379,7 @@ int input_menu_gate(int *held, int menu_open, uint64_t *buttons, int32_t sticks[
     return edge;
 }
 
-// The hacks' controller shortcuts (MKW_HACK_PAD), for a player without a keyboard (Steam's Gaming Mode): the modifier
+// The hacks' controller shortcuts (MTF_HACK_PAD), for a player without a keyboard (Steam's Gaming Mode): the modifier
 // (Minus, or the left stick click) held with ZR is F2 (turbo), with ZL F3 (freeze), with R F4 (one more frame), each
 // only while its hack listens (on[i]): with the hacks off the game gets every pair as before. A pair latches when both
 // buttons are down and stays latched until both are up; while it is latched the game sees neither button, so letting go
@@ -388,7 +388,7 @@ int input_menu_gate(int *held, int menu_open, uint64_t *buttons, int32_t sticks[
 // of R lets one more frame through. latch[] is the caller's memory; returns the HACK_KEY_* bits down.
 uint32_t input_hack_gate(int latch[3], uint64_t *buttons, const int on[3]) {
     static const int second[3] = {[HACK_KEY_TURBO] = B_ZR, [HACK_KEY_FREEZE] = B_ZL, [HACK_KEY_STEP] = B_R};
-    const char *m = cfg_value("MKW_HACK_PAD");
+    const char *m = cfg_value("MTF_HACK_PAD");
     uint64_t mod = !strcmp(m, "minus") ? 1ull << B_MINUS : !strcmp(m, "lstick") ? 1ull << B_STICK_L : 0;
     uint64_t raw = *buttons;   // every pair is judged on what the pad holds, not on what an earlier pair took
     uint32_t keys = 0;

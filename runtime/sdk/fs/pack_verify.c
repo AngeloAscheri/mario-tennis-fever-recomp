@@ -1,4 +1,4 @@
-// mkw --verify PACKAGE: every file of a packed dump (.nup or .nx, pack.h) read back whole, and each of the game's own
+// mtf --verify PACKAGE: every file of a packed dump (.nup or .nx, pack.h) read back whole, and each of the game's own
 // zstd files in it (`*.zs`) decompressed and checked against its frame (size, and checksum when it has one). Prints
 // "verify: N files, B bytes, K damaged in S s", a "damaged: NAME (why)" line for each bad one (the first 50), and
 // "progress DONE TOTAL" (bytes) about every 1 % for the setup's bar; exits 1 when any is damaged.
@@ -81,7 +81,7 @@ static void worker(void *arg) {
 
 int pack_verify_main(int argc, char **argv) {
     if (argc < 1) {
-        fprintf(stderr, "usage: mkw --verify PACKAGE\n");
+        fprintf(stderr, "usage: mtf --verify PACKAGE\n");
         return 2;
     }
     static Job j;

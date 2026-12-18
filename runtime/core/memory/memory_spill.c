@@ -1,4 +1,4 @@
-// Spilled pages (MKW_MEM_SPILL): game memory that only the runtime reads, and seldom, leaves RAM for a file of our
+// Spilled pages (MTF_MEM_SPILL): game memory that only the runtime reads, and seldom, leaves RAM for a file of our
 // own and comes back when something touches it. The case is the NVN pools without CPU access the GPU never uses
 // directly (vk_mem_spill.c picks them): their bytes are the game's textures, which the runtime reads only to upload a
 // texture cut from them, and they held ~0.8 GB of a race's peak (ram4b). The GPU cannot hand those bytes back (an
@@ -8,7 +8,7 @@
 // (plat_mem_poke writes through the protection, so no other thread sees it before it holds them) and the spilled pages
 // right after it, then they are read-write again. Every path that thaws fills the pages it covers first, as with the
 // read traps (memory.c). Under frz_lock. Linux only: it needs the trap map (mem_trap_init) and a scratch file. Off while
-// capturing (MKW_CAPTURE): the capture reads guest pages holding frz_lock (cap_mem.c mem_hold_layout), and a spilled
+// capturing (MTF_CAPTURE): the capture reads guest pages holding frz_lock (cap_mem.c mem_hold_layout), and a spilled
 // page's fault would wait on that same lock.
 // The write watch (plat_mem_written) must not see a spill or a fill: dropping a written page loses its written mark,
 // so a run with a write not yet collected is not spilled (vk_mem_spill.c collects them just before); the fill's own
@@ -67,9 +67,9 @@ int mem_spill_on(void) {
     if (on >= 0) return on;
     on = 0;
     if (!rt_knob("MEM_SPILL", "1")) return 0;
-    const char *cap = cfg_get("MKW_CAPTURE");
+    const char *cap = cfg_get("MTF_CAPTURE");
     if (cap && *cap && strcmp(cap, "0")) {
-        rt_log("mem: MKW_MEM_SPILL is off while capturing (MKW_CAPTURE)");
+        rt_log("mem: MTF_MEM_SPILL is off while capturing (MTF_CAPTURE)");
         return 0;
     }
     char dir[4096];
@@ -77,15 +77,15 @@ int mem_spill_on(void) {
     if (sep) *sep = 0;
     uint64_t probe;
     if (plat_mem_written(mem_layout()->heap.base, PAGE, &probe, 1, 0) == UINT64_MAX) {
-        rt_log("mem: MKW_MEM_SPILL is off without a write watch (texture checks would read it all back)");
+        rt_log("mem: MTF_MEM_SPILL is off without a write watch (texture checks would read it all back)");
         return 0;
     }
     if (!mem_trap_init() || !sep || !(slot = plat_mem_alloc(RT_ADDRESS_LIMIT / PAGE * sizeof *slot)) ||
         !(file = plat_file_scratch(dir))) {
-        rt_log("mem: MKW_MEM_SPILL unavailable here (needs the trap map and a scratch file beside the executable)");
+        rt_log("mem: MTF_MEM_SPILL unavailable here (needs the trap map and a scratch file beside the executable)");
         return 0;
     }
-    rt_log("mem: spilling pools only the runtime reads to a file in %s (MKW_MEM_SPILL)", dir);
+    rt_log("mem: spilling pools only the runtime reads to a file in %s (MTF_MEM_SPILL)", dir);
     return on = 1;
 }
 

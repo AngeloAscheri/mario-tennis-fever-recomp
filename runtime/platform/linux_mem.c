@@ -124,13 +124,13 @@ static void ww_open(void) {
         return;
     }
     ww_fd = fd;
-    // MKW_WW_FAST (default 1): a resetting scan asks the kernel for written pages alone, without the present, swapped
+    // MTF_WW_FAST (default 1): a resetting scan asks the kernel for written pages alone, without the present, swapped
     // and zero-page tests, so it reads each entry's protection bit and classifies nothing else (idea from DKB Recomp,
     // GPL, 45e706b3; no code taken): 1 GiB populated, 1 % written, 1.0 against 0.4 us a MiB on 7.3 (ww1, 12/12/2026).
     // Before 6.10 that path reads the bit of a swapped-out page wrongly, so it waits for 6.10.
     struct utsname u;
     unsigned maj = 0, min = 0;
-    const char *e = getenv("MKW_WW_FAST");
+    const char *e = getenv("MTF_WW_FAST");
     ww_fast = !(e && !strcmp(e, "0")) && !uname(&u) && sscanf(u.release, "%u.%u", &maj, &min) == 2 &&
               (maj > 6 || (maj == 6 && min >= 10));
 }
@@ -180,7 +180,7 @@ void plat_mem_name(const void *p, size_t n, const char *name) {
 
 int64_t plat_mem_resident(const void *p, size_t n) {
     unsigned char v[4096];   // one byte per host page: 16 MiB per call with 4 KiB pages
-    const size_t hp = (size_t)kernel_page_size();   // the kernel's, which mincore counts in (not MKW_HOST_PAGE_KIB)
+    const size_t hp = (size_t)kernel_page_size();   // the kernel's, which mincore counts in (not MTF_HOST_PAGE_KIB)
     // mincore wants a start on one of them: a 4 KiB-aligned range on a 16 KiB kernel counts its whole first page
     size_t head = (uintptr_t)p & (hp - 1);
     p = (const char *)p - head, n += head;
@@ -199,20 +199,20 @@ static uint64_t kernel_page_size(void) {
     return s >= (long)PG && !((uint64_t)s & ((uint64_t)s - 1)) ? (uint64_t)s : PG;
 }
 
-// MKW_HOST_PAGE_KIB=16 (tests): host pages taken as 16 KiB (or 8..64, a power of two, not below the kernel's) on a
+// MTF_HOST_PAGE_KIB=16 (tests): host pages taken as 16 KiB (or 8..64, a power of two, not below the kernel's) on a
 // 4 KiB kernel, so the large-page paths run on any PC (--selftest; a game run, as on Apple silicon). Anything else
 // warns and keeps the kernel's size.
 uint64_t plat_page_size(void) {
     uint64_t v = __atomic_load_n(&host_pg, __ATOMIC_RELAXED);
     if (!v) {
         v = kernel_page_size();
-        const char *e = getenv("MKW_HOST_PAGE_KIB");
+        const char *e = getenv("MTF_HOST_PAGE_KIB");
         if (e && *e) {
             char *end;
             unsigned long k = strtoul(e, &end, 10);
             uint64_t want = (uint64_t)k << 10;
             if (*end || k < 4 || k > 64 || (k & (k - 1)) || want < v)
-                fprintf(stderr, "[host] platform: MKW_HOST_PAGE_KIB=%s is not 4..64 KiB, a power of two, at least the "
+                fprintf(stderr, "[host] platform: MTF_HOST_PAGE_KIB=%s is not 4..64 KiB, a power of two, at least the "
                                 "kernel's %llu KiB: ignored\n", e, (unsigned long long)(v >> 10));
             else v = want;
         }
@@ -362,7 +362,7 @@ int plat_mem_poke(uint64_t addr, const void *src, size_t n) {
     return fd >= 0 && pwrite(fd, src, n, (off_t)addr) == (ssize_t)n;
 }
 
-// Reads through the page protection, as plat_mem_poke writes: the runtime copying a page MKW_EARLY_READ watches.
+// Reads through the page protection, as plat_mem_poke writes: the runtime copying a page MTF_EARLY_READ watches.
 int plat_mem_peek(void *dst, uint64_t addr, size_t n) {
     int fd = self_mem();
     return fd >= 0 && pread(fd, dst, n, (off_t)addr) == (ssize_t)n;
@@ -401,7 +401,7 @@ static int64_t scan_written(uint64_t at, uint64_t end, uint64_t lo, uint64_t hi,
                             uint64_t got, int reset) {
     struct page_region r[256];
     const uint64_t per = plat_page_size() / PG, kp = kernel_page_size();
-    // the kernel's own pages bound the scan: with MKW_HOST_PAGE_KIB on a 4 KiB kernel the first written page of a host
+    // the kernel's own pages bound the scan: with MTF_HOST_PAGE_KIB on a 4 KiB kernel the first written page of a host
     // page may be a neighbour outside [lo, hi), and a peek of one page stopped there
     if (at < (lo & ~(kp - 1))) at = lo & ~(kp - 1);
     if (hi < UINT64_MAX - kp && end > ((hi + kp - 1) & ~(kp - 1))) end = (hi + kp - 1) & ~(kp - 1);
@@ -542,29 +542,29 @@ static void fault_handler(int sig, siginfo_t *si, void *uc) {
         sigjmp_buf *jb = guard_jb;
         Dl_info in = {0}, exe = {0};
         int known = dladdr((void *)rip, &in) != 0;
-        int mkw = known && dladdr((void *)plat_crash_hook, &exe) && in.dli_fbase == exe.dli_fbase;
+        int mtf = known && dladdr((void *)plat_crash_hook, &exe) && in.dli_fbase == exe.dli_fbase;
         guard_why = (PlatCrash){sig == SIGSEGV ? "access violation" : sig == SIGBUS ? "bus error"
                                 : sig == SIGILL ? "illegal instruction" : "arithmetic exception",
                                 (uint32_t)sig, rip, known ? rip - (uintptr_t)in.dli_fbase : rip, -1, 0,
-                                !known ? "no module" : mkw ? "mkw" : "plugin", 0};
+                                !known ? "no module" : mtf ? "mtf" : "plugin", 0};
         if (sig == SIGSEGV || sig == SIGBUS)
             guard_why.access = (err & 16) ? 8 : (err & 2) ? 1 : 0, guard_why.addr = (uint64_t)(uintptr_t)si->si_addr;
         guard_jb = NULL;
         siglongjmp(*jb, 1);   // off the signal stack, with the signal mask of the guard
     }
     Dl_info at = {0}, self = {0};
-    // Ours: this executable, the game code library (mkwgame.so), or no module at all (a jump to a wild address)
+    // Ours: this executable, the game code library (mtfgame.so), or no module at all (a jump to a wild address)
     int in_module = dladdr((void *)rip, &at) != 0, ours_exe = 0, ours_game = 0;
     if (in_module && dladdr((void *)plat_crash_hook, &self)) {
         ours_exe = at.dli_fbase == self.dli_fbase;
         const char *base = at.dli_fname ? strrchr(at.dli_fname, '/') : NULL;
-        ours_game = base && !strcmp(base + 1, "mkwgame.so");
+        ours_game = base && !strcmp(base + 1, "mtfgame.so");
     }
     if (crash_fn && (!in_module || ours_exe || ours_game)) {
         PlatCrash c = {sig == SIGSEGV ? "access violation" : sig == SIGBUS ? "bus error"
                        : sig == SIGILL ? "illegal instruction" : "arithmetic exception",
                        (uint32_t)sig, rip, in_module ? rip - (uintptr_t)at.dli_fbase : rip, -1, 0,
-                       !in_module ? "no module" : ours_exe ? "mkw" : "mkwgame", 0};
+                       !in_module ? "no module" : ours_exe ? "mtf" : "mtfgame", 0};
 #if defined(__aarch64__)
         if (!in_module) c.ret = (uintptr_t)UC_RET(u);   // a wild call left its return address in x30
 #else

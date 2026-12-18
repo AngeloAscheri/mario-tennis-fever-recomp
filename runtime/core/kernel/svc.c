@@ -124,7 +124,7 @@ static void get_info(Cpu *c, uint64_t pc) {
     case 8: v = 0; break;                       // debugger attached
     case 10: v = 0; break;                      // idle tick count
     case 11:                                    // random entropy
-        if (seed_random(c->x[3], &v)) break;   // core/hacks/seed.c: MKW_SEED
+        if (seed_random(c->x[3], &v)) break;   // core/hacks/seed.c: MTF_SEED
         if (!plat_random(&v, sizeof v)) rt_fatal("GetInfo 11: no random bytes from the system");
         break;
     case 18: v = PROGRAM_ID; break;
@@ -145,7 +145,7 @@ static void svc_body(Cpu *c, uint32_t imm, uint64_t pc);
 
 void rt_svc(Cpu *c, uint32_t imm, uint64_t pc) {
     if (__builtin_expect(c->thread && kern_preempt_pending(c->thread), 0)) kern_checkpoint();
-    // kern_host_track is 1 by default (MKW_ASYNC_PREEMPT): predict the tracked path.
+    // kern_host_track is 1 by default (MTF_ASYNC_PREEMPT): predict the tracked path.
     if (__builtin_expect(!kern_host_track || !c->thread, 0)) {
         svc_body(c, imm, pc);
         return;

@@ -34,7 +34,7 @@ int plat_mem_reserve(uint64_t addr, uint64_t n, int watch) {
 void *plat_mem_alloc(size_t n) { return VirtualAlloc(NULL, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); }
 
 // plat_mem_alloc_lazy: reserved only, each 64 KiB committed (zero) by fault_veh at its first touch, as Linux backs an
-// anonymous mapping. MKW_EARLY_READ's per-guest-page tables span the guest's 512 GiB of address space (about 6 GiB in
+// anonymous mapping. MTF_EARLY_READ's per-guest-page tables span the guest's 512 GiB of address space (about 6 GiB in
 // all) and a few MiB of them are ever touched: committed whole, they would take that much of RAM plus the page file
 // (a 16 GB machine with the game at ~13 GB private bytes has no room for it).
 #define LZ_MAX 32
@@ -149,7 +149,7 @@ static int (*watch_fn)(uint64_t addr, uint64_t rip);   // plat_mem_watch_hook: w
 
 // A lazy table's first touch commits it; a guest page's goes to the lazy hook. Then a write access violation
 // (ExceptionInformation[0] == 1) goes to the watch hook, and a read or a write to the fault hook, with plat_fault_write,
-// plat_fault_pc and plat_fault_ret set as Linux's SIGSEGV handler sets them: MKW_EARLY_READ's watches (memory.c,
+// plat_fault_pc and plat_fault_ret set as Linux's SIGSEGV handler sets them: MTF_EARLY_READ's watches (memory.c,
 // trapped 2) are no-access pages whose first read waits for the GPU work that writes them. Read traps that fill a page
 // (trapped 1) stay off here: plat_mem_poke cannot write through a protection. Registered first, before the crash handler.
 static LONG CALLBACK fault_veh(EXCEPTION_POINTERS *ep) {
@@ -291,9 +291,9 @@ static LONG CALLBACK crash_veh(EXCEPTION_POINTERS *ep) {
     const char *what = crash_reason(code);
     if (!what) return EXCEPTION_CONTINUE_SEARCH;
     uintptr_t rip = (uintptr_t)ep->ContextRecord->Rip;
-    // Ours: mkw.exe, the game code library (mkwgame.dll), or no module at all (a jump to a wild address). Faults in
+    // Ours: mtf.exe, the game code library (mtfgame.dll), or no module at all (a jump to a wild address). Faults in
     // other modules (drivers) are left to the handler that expects them.
-    HMODULE at = NULL, exe = GetModuleHandleW(NULL), game = GetModuleHandleW(L"mkwgame.dll");
+    HMODULE at = NULL, exe = GetModuleHandleW(NULL), game = GetModuleHandleW(L"mtfgame.dll");
     int in_module = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                        (LPCWSTR)rip, &at);
     int ours = !in_module || at == exe || (game && at == game);
@@ -302,7 +302,7 @@ static LONG CALLBACK crash_veh(EXCEPTION_POINTERS *ep) {
     MODULEINFO mi = {0};
     if (in_module) GetModuleInformation(GetCurrentProcess(), at, &mi, sizeof mi);
     PlatCrash c;
-    fill_crash(&c, what, ep, !in_module ? "no module" : at == exe ? "mkw" : ours ? "mkwgame" : "plugin",
+    fill_crash(&c, what, ep, !in_module ? "no module" : at == exe ? "mtf" : ours ? "mtfgame" : "plugin",
                (uintptr_t)mi.lpBaseOfDll, in_module);
     if (guard) {   // inside plat_guard_run: the guarded call ends here, the process goes on
         guard_why = c;
@@ -315,7 +315,7 @@ static LONG CALLBACK crash_veh(EXCEPTION_POINTERS *ep) {
 
 // What the handler above leaves to others and nobody handles (a fault in the Vulkan driver, a layer or an overlay; a
 // C++ exception out of one) ends the process here, after every frame-based handler said no: the module's file name
-// and the offset go to mkw.log instead of the log ending without a line. From MKW-THWOMP (c4abd89c, win32_mem.c
+// and the offset go to mtf.log instead of the log ending without a line. From MKW-THWOMP (c4abd89c, win32_mem.c
 // unhandled_crash_filter; MIT, a fork of this repository).
 static LONG WINAPI unhandled_crash_filter(EXCEPTION_POINTERS *ep) {
     if (!crash_fn || !ep || !ep->ExceptionRecord || !ep->ContextRecord) return EXCEPTION_CONTINUE_SEARCH;
@@ -353,8 +353,8 @@ static void crt_invalid_parameter(const wchar_t *expr, const wchar_t *fn, const 
     (void)expr, (void)fn, (void)file, (void)line, (void)reserved;
     void *frames[32];
     USHORT n = RtlCaptureStackBackTrace(1, 32, frames, NULL);
-    HMODULE exe = GetModuleHandleW(NULL), game = GetModuleHandleW(L"mkwgame.dll"), at = NULL;
-    PlatCrash c = {"C runtime invalid parameter", 0xC0000409u, 0, 0, -1, 0, "mkw", 0};
+    HMODULE exe = GetModuleHandleW(NULL), game = GetModuleHandleW(L"mtfgame.dll"), at = NULL;
+    PlatCrash c = {"C runtime invalid parameter", 0xC0000409u, 0, 0, -1, 0, "mtf", 0};
     for (USHORT i = 0; i < n && !c.rip; i++) {
         uintptr_t pc = (uintptr_t)frames[i];
         if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -362,7 +362,7 @@ static void crt_invalid_parameter(const wchar_t *expr, const wchar_t *fn, const 
             continue;
         MODULEINFO mi = {0};
         GetModuleInformation(GetCurrentProcess(), at, &mi, sizeof mi);
-        c.rip = pc, c.offset = pc - (uintptr_t)mi.lpBaseOfDll, c.module = at == exe ? "mkw" : "mkwgame";
+        c.rip = pc, c.offset = pc - (uintptr_t)mi.lpBaseOfDll, c.module = at == exe ? "mtf" : "mtfgame";
     }
     crash_fn(&c);
 }

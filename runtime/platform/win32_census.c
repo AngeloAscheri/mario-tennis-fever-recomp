@@ -1,4 +1,4 @@
-// Windows: the C heaps' totals and a census of the process's committed private memory by allocation (MKW_PRIV_LOG).
+// Windows: the C heaps' totals and a census of the process's committed private memory by allocation (MTF_PRIV_LOG).
 // 0.1.19 at 1440 lines on 1.8.0 grew private bytes ~1.6 MB a frame (wcap0, #961 #967 #467) with Vulkan's heaps, pools,
 // textures and uploads flat in the log: the growth was outside everything the runtime counts. The census walks the
 // address space (VirtualQuery), sums MEM_PRIVATE committed bytes per allocation base and compares with the previous

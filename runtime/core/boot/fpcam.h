@@ -1,4 +1,4 @@
-// First-person race camera (fpcam.c, MKW_FPCAM, #1133)
+// First-person race camera (fpcam.c, MTF_FPCAM, #1133)
 #pragma once
 #include <stdint.h>
 
@@ -10,5 +10,5 @@ typedef struct { float up, ahead, pitch; } FpcamSeat;
 // rotation (column-major: right, up, forward), pos its position. The game's look-back view (eye ahead of the kart)
 // looks backwards from the seat.
 void fpcam_packet(const float rot[9], const float pos[3], const FpcamSeat *seat, float pk[9]);
-int fpcam_on(void);                      // MKW_FPCAM is on (live)
+int fpcam_on(void);                      // MTF_FPCAM is on (live)
 void fpcam_host(uint64_t patch_page);    // register the set fpcam host function (patches.c)

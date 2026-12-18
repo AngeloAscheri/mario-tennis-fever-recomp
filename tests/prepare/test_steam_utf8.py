@@ -22,7 +22,7 @@ sys.path.insert(0, tools)
 import steam as tool
 tool.steam_dir = lambda: Path(steam)
 tool.steam_running = lambda _: False  # mtf-recomp: a Steam open on the test machine answered "error running"
-sys.argv = ["steam.py", "add", "--name", "MKW", "--exe", "mkw.exe", "--dir", "."]
+sys.argv = ["steam.py", "add", "--name", "MKW", "--exe", "mtf.exe", "--dir", "."]
 tool.main()
 """
 

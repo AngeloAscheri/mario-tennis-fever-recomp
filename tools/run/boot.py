@@ -1,4 +1,4 @@
-"""Build build/mkw, run Mario Tennis Fever until it stops, and say in plain words where and why it stopped.
+"""Build build/mtf, run Mario Tennis Fever until it stops, and say in plain words where and why it stopped.
 
 Why: the port moves forward one stop at a time: the game calls something the runtime does not answer yet, the run ends
 with a FATAL and a stack. Reading that stack is the part newcomers (and their AI assistants) find hardest, so this
@@ -122,8 +122,8 @@ def main() -> int:
     mode.add_argument("--boot", action="store_true", help="stop at the first NVN call (the boot checkpoint)")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--box", default=os.environ.get("MTF_BOX"), help="distrobox/toolbox with the toolchain")
-    ap.add_argument("--trace", help="MKW_TRACE: svc, host, fs, gfx, sched... comma separated")
-    ap.add_argument("--spirv-dump", type=Path, help="MKW_SPIRV_DUMP: save the programs without SPIR-V here "
+    ap.add_argument("--trace", help="MTF_TRACE: svc, host, fs, gfx, sched... comma separated")
+    ap.add_argument("--spirv-dump", type=Path, help="MTF_SPIRV_DUMP: save the programs without SPIR-V here "
                     "(tools/shaders/collect.py)")
     ap.add_argument("--timeout", type=int, help="kill the run after this many seconds (default: --seconds + 120, at least 180)")
     ap.add_argument("--explain", type=Path, help="only explain this log")
@@ -147,10 +147,10 @@ def main() -> int:
         steps.append(f"uv run tools/build/build.py --exefs {q(game['modules'])} > build/run/build.log 2>&1 "
                      "|| { tail -30 build/run/build.log; exit 99; }")
     mode = "--boot" if args.boot else f"--seconds {args.seconds:g}"
-    env = f"MKW_TRACE={q(args.trace)} " if args.trace else ""
+    env = f"MTF_TRACE={q(args.trace)} " if args.trace else ""
     if args.spirv_dump:
-        env += f"MKW_SPIRV_DUMP={q(str(args.spirv_dump.resolve()))} "
-    steps.append(f"{env}timeout {args.timeout} build/mkw --exefs {q(game['modules'])} --romfs {q(game['romfs'])} "
+        env += f"MTF_SPIRV_DUMP={q(str(args.spirv_dump.resolve()))} "
+    steps.append(f"{env}timeout {args.timeout} build/mtf --exefs {q(game['modules'])} --romfs {q(game['romfs'])} "
                  f"--profile build/run/profile {mode} > {q(str(log))} 2>&1")
     print(f"building and running {game['version']}{' in ' + args.box if args.box else ''} -> {log}")
     r = subprocess.run(in_box(args.box, " && ".join(steps[:-1]) + " && " + steps[-1] if len(steps) > 2

@@ -96,7 +96,7 @@ void wake_in(RtThread **list, RtThread *t, uint32_t res) {
     t->waker = tcur ? tcur->handle : 0;
     if (rt_trace & RT_TRACE_SCHED) t->wake_at = kern_now_ns();
     if (g_crit_on) crit_add(CRIT_WAKE, t->handle, t->waker, 0, 0, t->wake_at);
-    simtrace("gwk", t->handle, t->waker, 0);   // MKW_SIMTRACE: the waker's thread wakes guest thread a
+    simtrace("gwk", t->handle, t->waker, 0);   // MTF_SIMTRACE: the waker's thread wakes guest thread a
     plat_cond_signal(&t->cv);
 }
 
@@ -121,7 +121,7 @@ static void wait_enqueue(RtThread **list, RtThread *t, int kind, uint64_t seq) {
 
 // The wait re-checks the deadline against the clock, because it may also end early. The time left is rounded up to
 // whole ms (Windows' SleepConditionVariableSRW counts ms; totk-pc-recomp did the same on Linux), so a 100 us timeout
-// ends after 1 ms. MKW_WAIT_NS=1 waits the exact time (Linux futex): three in-race A/B runs gave +3.8, -0.9 and
+// ends after 1 ms. MTF_WAIT_NS=1 waits the exact time (Linux futex): three in-race A/B runs gave +3.8, -0.9 and
 // +1.0 ms per frame (waitns-ab1..3, 06/11/2026), and with the address queues +0.7 mean, -1.0 median (waitns-ab4): no
 // gain over the noise, so it stays off.
 static int g_wait_ns = -1;
@@ -136,7 +136,7 @@ static uint32_t wait_woken(RtThread *t, int64_t ns, PlatMutex *m, RtThread **lis
         if ((uint64_t)ns > UINT64_MAX - now) forever = 1;
         else deadline = now + (uint64_t)ns;
     }
-    if (!t->woke) simtrace("gwb", t->handle, 0, 0);   // MKW_SIMTRACE: guest thread a blocks on a guest object
+    if (!t->woke) simtrace("gwb", t->handle, 0, 0);   // MTF_SIMTRACE: guest thread a blocks on a guest object
     while (!t->woke) {
         if (forever) {
             plat_cond_wait(&t->cv, m);
@@ -147,7 +147,7 @@ static uint32_t wait_woken(RtThread *t, int64_t ns, PlatMutex *m, RtThread **lis
             wait_unlink(list, t);
             if (t->wkind == W_LOCK) g_wait_locks--;
             t->wkind = W_NONE;
-            simtrace("gwe", t->handle, 0, 1);   // MKW_SIMTRACE: c=1, the wait timed out
+            simtrace("gwe", t->handle, 0, 1);   // MTF_SIMTRACE: c=1, the wait timed out
             return R_TIMEOUT;
         }
         if (g_wait_ns < 0) g_wait_ns = rt_knob("WAIT_NS", "0");
@@ -155,7 +155,7 @@ static uint32_t wait_woken(RtThread *t, int64_t ns, PlatMutex *m, RtThread **lis
         if (!RT_KNOB_ON(g_wait_ns)) left = (left + 999999) / 1000000 * 1000000;
         plat_cond_wait_ns(&t->cv, m, left);
     }
-    simtrace("gwe", t->handle, t->waker, 0);   // MKW_SIMTRACE: woken by guest thread b (after a gwk for a)
+    simtrace("gwe", t->handle, t->waker, 0);   // MTF_SIMTRACE: woken by guest thread b (after a gwk for a)
     if (t->wake_at) {
         uint64_t d = kern_now_ns() - t->wake_at;
         t->lw_ns += d;
@@ -179,10 +179,10 @@ uint32_t block_inner(RtThread *t, int kind, int64_t ns) {   // holding G
 
 // ---- address queues: WaitForAddress / SignalToAddress wait and wake under the lock of one of ADDR_QUEUES lists,
 // by address, instead of G and the single list g_wait that every other wait shares. They were the largest part of
-// the waits for G in a race (~470 ms per 1.6 s, MKW_LOCK_PROF, waitns-ab2, 06/11/2026), and
+// the waits for G in a race (~470 ms per 1.6 s, MTF_LOCK_PROF, waitns-ab2, 06/11/2026), and
 // every priority lookup (eff_prio) walked them on g_wait. The address's value is still read and
 // changed only under its queue's lock, as before under G. G is taken only to give the virtual core up and back.
-// MKW_ADDR_QUEUES=0 keeps them on G and g_wait as before; read once, since a run cannot switch with threads waiting.
+// MTF_ADDR_QUEUES=0 keeps them on G and g_wait as before; read once, since a run cannot switch with threads waiting.
 #define ADDR_QUEUES 256
 static struct { PlatMutex m; RtThread *head; } g_aq[ADDR_QUEUES];
 static int g_aq_on = -1;
@@ -335,7 +335,7 @@ __attribute__((noreturn)) void exit_now(RtThread *t) {
     plat_longjmp(t->exit_jmp, 1);
 }
 
-// The calling host thread, for ap_try (MKW_ASYNC_PREEMPT) and dg_sample (MKW_CORE_DIAG).
+// The calling host thread, for ap_try (MTF_ASYNC_PREEMPT) and dg_sample (MTF_CORE_DIAG).
 static PlatIntr *ap_open_self(void) {
     if (!cores_enabled() || (!g_ap_int && g_diag <= 0)) return NULL;
     PlatIntr *h = plat_intr_self();

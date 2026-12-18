@@ -1304,10 +1304,10 @@ msgstr ""
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
-"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
+"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mtf.ini)."
 msgstr ""
 "उस कंट्रोलर का गायरो जो गेम को कोई नहीं देता, जैसे XInput मोड वाला, Cemuhook / DSU सर्वर "
-"(DS4Windows, BetterJoy...) से 127.0.0.1:26760 पर पढ़ा जाता है (mkw.ini में dsu_server)।"
+"(DS4Windows, BetterJoy...) से 127.0.0.1:26760 पर पढ़ा जाता है (mtf.ini में dsu_server)।"
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -3785,9 +3785,9 @@ msgstr "पिछला गेम ऐसी समस्या से रुक�
 
 msgctxt "UI_LAUNCH_LASTRUN_CRASH"
 msgid ""
-"The last game stopped with an error. Reporting it with logs/mkw.log attached helps to fix it."
+"The last game stopped with an error. Reporting it with logs/mtf.log attached helps to fix it."
 msgstr ""
-"पिछला गेम एक त्रुटि से रुका। logs/mkw.log संलग्न करके रिपोर्ट करने से इसे ठीक करने में मदद मिलती "
+"पिछला गेम एक त्रुटि से रुका। logs/mtf.log संलग्न करके रिपोर्ट करने से इसे ठीक करने में मदद मिलती "
 "है।"
 
 #. printf format: keep every %... conversion, in the same order.

@@ -1,4 +1,4 @@
-# MKW_INPUT_SCRIPT: match.txt's way to a free match (Mario against Donkey Kong, 7 points), then serves until frame
+# MTF_INPUT_SCRIPT: match.txt's way to a free match (Mario against Donkey Kong, 7 points), then serves until frame
 # 60000: the match plays to its end, the post-match menu's first entry ("Jugar otra vez") starts the next one, and so
 # on, about 16 minutes of matches. Needs a profile with no save, as match.txt. Timings measured on 327680 (27/11/2026).
 include match.txt

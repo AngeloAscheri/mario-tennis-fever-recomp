@@ -1,4 +1,4 @@
-// The ASTC direct store checked on the player's own driver (vk_astc.c, MKW_ASTC_STORE, #1128).
+// The ASTC direct store checked on the player's own driver (vk_astc.c, MTF_ASTC_STORE, #1128).
 //
 // The direct store writes the decoder's or the BC encoder's output straight into the image, through an uncompressed view
 // of each level over all its layers (maintenance6's blockTexelViewCompatibleMultipleLayers), instead of a copy from a

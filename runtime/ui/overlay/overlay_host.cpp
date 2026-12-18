@@ -167,7 +167,7 @@ void FreshUi() {
 }
 
 // The controller the glyphs are drawn for: the game's own (input.c), by what its face buttons say and the layout in
-// effect (MKW_PAD_LAYOUT: with "nintendo" the east button is A and accepts).
+// effect (MTF_PAD_LAYOUT: with "nintendo" the east button is A and accepts).
 void Glyphs(kit::Ui &ui) {
     const int layout = input_pad_layout();
     kit::PadFamily family = kit::PadFamily::Generic;
@@ -349,7 +349,7 @@ int overlay_frame(const MenuTarget *t, int open_now) {
         in.now_ms = now, in.pad_present = entry_in.pad_present;
     }
     // The toasts are a kit::Ui of their own, over the overlay: while it is open a press on a card that can be pressed
-    // (mkw_ui.h MkwUiToast) and the button the card names are the toasts', not the page's under them. Closed, the
+    // (mtf_ui.h MkwUiToast) and the button the card names are the toasts', not the page's under them. Closed, the
     // input is the game's and a toast is only shown.
     kit::Input toast_in;
     toast_in.now_ms = now;

@@ -1160,7 +1160,7 @@ msgstr ""
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
-"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
+"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mtf.ini)."
 msgstr ""
 
 msgctxt "UI_MENU_STICK_DEADZONE"
@@ -3521,7 +3521,7 @@ msgstr ""
 
 msgctxt "UI_LAUNCH_LASTRUN_CRASH"
 msgid ""
-"The last game stopped with an error. Reporting it with logs/mkw.log attached helps to fix it."
+"The last game stopped with an error. Reporting it with logs/mtf.log attached helps to fix it."
 msgstr ""
 
 #. printf format: keep every %... conversion, in the same order.

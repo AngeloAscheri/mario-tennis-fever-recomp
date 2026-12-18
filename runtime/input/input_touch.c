@@ -1,4 +1,4 @@
-// Adapted from mkw-neo dm/host/hle_touch.c @ 0ace41d42 (MIT, Copyright (c) 2026 seedds): the finger table and its
+// Adapted from mtf-neo dm/host/hle_touch.c @ 0ace41d42 (MIT, Copyright (c) 2026 seedds): the finger table and its
 // short-press latch.
 // The touch screen as nn::hid's TouchScreenState (input_touch.h). MKW reads it once a frame (main+0x25e473c, a sead
 // touch device) and looks only at state 0: whether any finger is down and the x, y of the last one, in panel pixels of

@@ -344,9 +344,9 @@ static void owner_faulted(uint32_t owner, const char *what, const PlatCrash *why
 
 // ---- registrations
 static int kind_cap(uint32_t kind) {
-    return kind == MKW_UI_PAGE ? UI_OWNER_PAGES : kind == MKW_UI_NAV_ITEM ? UI_OWNER_NAVS
-         : kind == MKW_UI_TAB ? UI_OWNER_TABS : kind == MKW_UI_HOME_ITEM ? UI_OWNER_HOME
-         : kind == MKW_UI_WELCOME ? UI_OWNER_WELCOMES : UI_OWNER_TOASTS;
+    return kind == MTF_UI_PAGE ? UI_OWNER_PAGES : kind == MTF_UI_NAV_ITEM ? UI_OWNER_NAVS
+         : kind == MTF_UI_TAB ? UI_OWNER_TABS : kind == MTF_UI_HOME_ITEM ? UI_OWNER_HOME
+         : kind == MTF_UI_WELCOME ? UI_OWNER_WELCOMES : UI_OWNER_TOASTS;
 }
 
 static Slot *find_locked(uint32_t owner, uint32_t kind, const char *id, const char *parent) {
@@ -368,40 +368,40 @@ static Slot *serial_locked(uint32_t serial) {
 // What cannot be registered, whatever is there already; r is the caller's own copy.
 static const char *reg_invalid(const UiReg *r) {
     if (r->owner >= UI_OWNERS) return "no such owner";
-    if (r->kind < MKW_UI_PAGE || r->kind > MKW_UI_WELCOME) return "no such kind";
+    if (r->kind < MTF_UI_PAGE || r->kind > MTF_UI_WELCOME) return "no such kind";
     if (!ui_id_ok(r->id)) return "the id must be 1 to 63 of letters, digits and . _ - : /";
     if (r->page[0] && !ui_id_ok(r->page)) return "the page's id is not an id";
-    if (r->icon_kind > MKW_UI_ICON_AVATAR) return "no such icon kind";
-    if (r->tone > MKW_UI_TONE_ERROR) return "no such tone";
-    if (r->flags & ~(uint32_t)(MKW_UI_DISABLED | MKW_UI_BUSY | MKW_UI_HIDDEN)) return "unknown flags";
+    if (r->icon_kind > MTF_UI_ICON_AVATAR) return "no such icon kind";
+    if (r->tone > MTF_UI_TONE_ERROR) return "no such tone";
+    if (r->flags & ~(uint32_t)(MTF_UI_DISABLED | MTF_UI_BUSY | MTF_UI_HIDDEN)) return "unknown flags";
     if ((r->title_key[0] && !ui_id_ok(r->title_key)) || (r->text_key[0] && !ui_id_ok(r->text_key)))
         return "a text key must be 1 to 63 of letters, digits and . _ - : /";
     switch (r->kind) {
-    case MKW_UI_PAGE:
-        if (r->variant != MKW_UI_LAYOUT_CONTENT && r->variant != MKW_UI_LAYOUT_SIDEBAR_CONTENT) return "no such layout";
-        if (r->variant == MKW_UI_LAYOUT_CONTENT && !r->build) return "a content page needs build";
+    case MTF_UI_PAGE:
+        if (r->variant != MTF_UI_LAYOUT_CONTENT && r->variant != MTF_UI_LAYOUT_SIDEBAR_CONTENT) return "no such layout";
+        if (r->variant == MTF_UI_LAYOUT_CONTENT && !r->build) return "a content page needs build";
         if (!strncmp(r->id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) return "a page's id must not start with core:";
-        if (r->present > MKW_UI_PRESENT_POPUP) return "no such way to present a page";
+        if (r->present > MTF_UI_PRESENT_POPUP) return "no such way to present a page";
         if (r->page[0] && strchr(r->page, '/')) return "a page's start entry is a sidebar entry's id, which has no '/'";
         break;
-    case MKW_UI_NAV_ITEM:
+    case MTF_UI_NAV_ITEM:
         if (!ui_id_ok(r->parent)) return "a sidebar entry needs its page's id";
         if (strchr(r->id, '/')) return "a sidebar entry's id has no '/'";
         if (!r->build) return "a sidebar entry needs build";
         break;
-    case MKW_UI_TAB:
-        if (r->variant != MKW_UI_TAB_OVERLAY) return "no such place for a tab";
+    case MTF_UI_TAB:
+        if (r->variant != MTF_UI_TAB_OVERLAY) return "no such place for a tab";
         if (!r->page[0] && !r->build) return "a tab needs a page or build";
         if (!r->title[0] && !r->title_key[0]) return "a tab needs a title";
         break;
-    case MKW_UI_HOME_ITEM:
-        if (r->variant < MKW_UI_HOME_DOCK || r->variant > MKW_UI_HOME_SHORTCUT) return "no such home item kind";
-        if (!r->title[0] && !r->title_key[0] && r->icon_kind == MKW_UI_ICON_NONE) return "a home item needs a title or an icon";
-        if (r->variant == MKW_UI_HOME_SHORTCUT && r->button > MKW_UI_BUTTON_X) return "no such button for a shortcut";
-        if (r->variant == MKW_UI_HOME_SHORTCUT && !r->title[0] && !r->title_key[0]) return "a shortcut needs a title";
+    case MTF_UI_HOME_ITEM:
+        if (r->variant < MTF_UI_HOME_DOCK || r->variant > MTF_UI_HOME_SHORTCUT) return "no such home item kind";
+        if (!r->title[0] && !r->title_key[0] && r->icon_kind == MTF_UI_ICON_NONE) return "a home item needs a title or an icon";
+        if (r->variant == MTF_UI_HOME_SHORTCUT && r->button > MTF_UI_BUTTON_X) return "no such button for a shortcut";
+        if (r->variant == MTF_UI_HOME_SHORTCUT && !r->title[0] && !r->title_key[0]) return "a shortcut needs a title";
         break;
-    case MKW_UI_WELCOME:
-        if (r->variant & ~(uint32_t)(MKW_UI_WELCOME_REQUIRED | MKW_UI_WELCOME_DONE)) return "unknown welcome flags";
+    case MTF_UI_WELCOME:
+        if (r->variant & ~(uint32_t)(MTF_UI_WELCOME_REQUIRED | MTF_UI_WELCOME_DONE)) return "unknown welcome flags";
         if (!r->page[0] || !strncmp(r->page, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1))
             return "a welcome step needs a page of the plugin's";
         break;
@@ -417,9 +417,9 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
     uint32_t serial = 0;
     if (!no) {
         plat_mutex_lock(&G.lock);
-        Slot *s = find_locked(in->owner, in->kind, in->id, in->kind == MKW_UI_NAV_ITEM ? in->parent : NULL);
+        Slot *s = find_locked(in->owner, in->kind, in->id, in->kind == MTF_UI_NAV_ITEM ? in->parent : NULL);
         if (!owner_open_locked(in->owner)) no = "its plugin's UI is closed (it faulted, declined or was disabled)";
-        else if (in->kind == MKW_UI_NAV_ITEM && !find_locked(in->owner, MKW_UI_PAGE, in->parent, NULL))
+        else if (in->kind == MTF_UI_NAV_ITEM && !find_locked(in->owner, MTF_UI_PAGE, in->parent, NULL))
             no = "a sidebar entry's page must be registered first";
         else if (!s) {
             // the runtime's own pages are few and known: only the table bounds them
@@ -434,7 +434,7 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
                     if (!oldest || t->seq < oldest->seq) oldest = t;
                 }
             }
-            if (have >= cap && in->kind == MKW_UI_TOAST) {   // the newest toast is the one to show
+            if (have >= cap && in->kind == MTF_UI_TOAST) {   // the newest toast is the one to show
                 slot_free_locked(oldest);
                 s = oldest;
             } else if (have >= cap) {
@@ -458,11 +458,11 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
                            .flags = in->flags, .tone = in->tone, .order = in->order, .badge = in->badge,
                            .seconds = in->seconds, .icon_kind = in->icon_kind,
                            .icon_texture = ui_tex_own(in->owner, in->icon_texture),
-                           .present = in->kind == MKW_UI_PAGE ? in->present : 0,
-                           .button = in->kind == MKW_UI_HOME_ITEM && in->variant == MKW_UI_HOME_SHORTCUT ? in->button : 0,
+                           .present = in->kind == MTF_UI_PAGE ? in->present : 0,
+                           .button = in->kind == MTF_UI_HOME_ITEM && in->variant == MTF_UI_HOME_SHORTCUT ? in->button : 0,
                            .build = in->build, .activate = in->activate, .user = in->user};
             memcpy(s->r.id, in->id, sizeof s->r.id);       // ui_id_ok: terminated
-            if (in->kind == MKW_UI_NAV_ITEM) memcpy(s->r.parent, in->parent, sizeof s->r.parent);   // ui_id_ok too
+            if (in->kind == MTF_UI_NAV_ITEM) memcpy(s->r.parent, in->parent, sizeof s->r.parent);   // ui_id_ok too
             memcpy(s->r.page, in->page, sizeof s->r.page); // "" or ui_id_ok
             memcpy(s->r.title_key, in->title_key, sizeof s->r.title_key);   // "" or ui_id_ok
             memcpy(s->r.text_key, in->text_key, sizeof s->r.text_key);
@@ -482,34 +482,34 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
 }
 
 int ui_reg_remove(uint32_t owner, uint32_t kind, const char *id) {
-    if (!id || !*id || kind > MKW_UI_DOCUMENT) return 0;
+    if (!id || !*id || kind > MTF_UI_DOCUMENT) return 0;
     size_t len = strlen(id);
     if (len >= 2 * UI_ID_MAX) return 0;
     int n = 0;
     plat_mutex_lock(&G.lock);
-    if (kind == MKW_UI_ANY || kind == MKW_UI_ASK) {
+    if (kind == MTF_UI_ANY || kind == MTF_UI_ASK) {
         int k = 0;
         for (int i = 0; i < G.nasks; i++)
             if (G.asks[i].owner == owner && !strcmp(G.asks[i].id, id)) n++;
             else G.asks[k++] = G.asks[i];
         G.nasks = k;
     }
-    if (kind == MKW_UI_ANY || kind == MKW_UI_DOCUMENT)
+    if (kind == MTF_UI_ANY || kind == MTF_UI_DOCUMENT)
         for (int i = 0; i < UI_DOCS; i++)
             if (G.docs[i].rev && G.docs[i].owner == owner && !strcmp(G.docs[i].id, id)) {
                 free(G.docs[i].text);
                 G.docs[i].text = NULL, G.docs[i].rev = 0;
                 n++;
             }
-    for (int i = 0; i < UI_REGS && kind <= MKW_UI_WELCOME; i++) {
+    for (int i = 0; i < UI_REGS && kind <= MTF_UI_WELCOME; i++) {
         Slot *s = &G.regs[i];
         if (!s->used || s->r.owner != owner) continue;
-        int hit = 0, any = kind == MKW_UI_ANY;
-        if (s->r.kind == MKW_UI_NAV_ITEM) {   // "page/entry"; and with its page when that goes (an entry has one)
+        int hit = 0, any = kind == MTF_UI_ANY;
+        if (s->r.kind == MTF_UI_NAV_ITEM) {   // "page/entry"; and with its page when that goes (an entry has one)
             size_t pl = strlen(s->r.parent);
-            if (any || kind == MKW_UI_NAV_ITEM)
+            if (any || kind == MTF_UI_NAV_ITEM)
                 hit = len > pl && !memcmp(id, s->r.parent, pl) && id[pl] == '/' && !strcmp(id + pl + 1, s->r.id);
-            if (any || kind == MKW_UI_PAGE) hit |= !strcmp(s->r.parent, id);
+            if (any || kind == MTF_UI_PAGE) hit |= !strcmp(s->r.parent, id);
         } else if (any || kind == s->r.kind) {
             hit = !strcmp(s->r.id, id);
         }
@@ -524,10 +524,10 @@ int ui_reg_remove_serial(uint32_t serial) {
     plat_mutex_lock(&G.lock);
     Slot *s = serial_locked(serial);
     if (s) {
-        if (s->r.kind == MKW_UI_PAGE)   // its sidebar entries have no page left
+        if (s->r.kind == MTF_UI_PAGE)   // its sidebar entries have no page left
             for (int i = 0; i < UI_REGS; i++) {
                 Slot *t = &G.regs[i];
-                if (t->used && t->r.owner == s->r.owner && t->r.kind == MKW_UI_NAV_ITEM && !strcmp(t->r.parent, s->r.id))
+                if (t->used && t->r.owner == s->r.owner && t->r.kind == MTF_UI_NAV_ITEM && !strcmp(t->r.parent, s->r.id))
                     slot_free_locked(t);
             }
         slot_free_locked(s);
@@ -599,7 +599,7 @@ int ui_reg_nav_request(uint32_t owner, const char *page_id) {
     }
     plat_mutex_lock(&G.lock);
     int core = !strncmp(id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1) && id[sizeof UI_CORE_PREFIX - 1];
-    int ok = owner_open_locked(owner) && G.nnavs < UI_NAVS && (!id[0] || core || find_locked(owner, MKW_UI_PAGE, id, NULL));
+    int ok = owner_open_locked(owner) && G.nnavs < UI_NAVS && (!id[0] || core || find_locked(owner, MTF_UI_PAGE, id, NULL));
     if (ok) {
         G.navs[G.nnavs].owner = owner;
         memcpy(G.navs[G.nnavs++].id, id, sizeof id);
@@ -637,7 +637,7 @@ int ui_reg_popup_request(uint32_t owner, const char *page_id, const char **why) 
     if (!owner_open_locked(owner)) no = "its plugin's UI is closed (it faulted, declined or was disabled)";
     else if (!page_id) {
         if (G.popup.owner == owner) G.popup.owner = 0;   // (none shown: nothing to do, and that is not a refusal)
-    } else if (!find_locked(owner, MKW_UI_PAGE, page_id, NULL)) no = "no such page of the plugin's";
+    } else if (!find_locked(owner, MTF_UI_PAGE, page_id, NULL)) no = "no such page of the plugin's";
     else if (!__atomic_load_n(&G.popup_host, __ATOMIC_ACQUIRE)) no = "this host shows no mod's page (the classic menu)";
     else {
         if (!++G.next_popup) ++G.next_popup;
@@ -782,9 +782,9 @@ static int item_done(UiPass *p, size_t mark) {
 static void item_icon(UiPass *p, UiItem *it, const MkwUiIcon *icon) {
     if (!icon) return;
     MkwUiIcon ic = *icon;
-    if (ic.kind == MKW_UI_ICON_NAMED) it->icon_kind = ic.kind, it->icon = pstr(p, ic.name, UI_ID_MAX);
-    else if (ic.kind == MKW_UI_ICON_TEXTURE) it->icon_kind = ic.kind, it->texture = ui_tex_own(p->owner, ic.texture);
-    else if (ic.kind == MKW_UI_ICON_AVATAR)
+    if (ic.kind == MTF_UI_ICON_NAMED) it->icon_kind = ic.kind, it->icon = pstr(p, ic.name, UI_ID_MAX);
+    else if (ic.kind == MTF_UI_ICON_TEXTURE) it->icon_kind = ic.kind, it->texture = ui_tex_own(p->owner, ic.texture);
+    else if (ic.kind == MTF_UI_ICON_AVATAR)
         it->icon_kind = ic.kind, it->texture = ui_tex_own(p->owner, ic.texture), it->icon = pstr(p, ic.name, UI_ID_MAX);
 }
 
@@ -807,7 +807,7 @@ static void b_plain(const MkwUiBuilder *b, uint16_t kind, uint32_t style, const 
 
 static void b_section(const MkwUiBuilder *b, const char *title) { b_plain(b, UI_ITEM_SECTION, 0, title); }
 static void b_text(const MkwUiBuilder *b, uint32_t tone, const char *text) {
-    b_plain(b, UI_ITEM_TEXT, tone <= MKW_UI_TONE_ERROR ? tone : MKW_UI_TONE_NORMAL, text);
+    b_plain(b, UI_ITEM_TEXT, tone <= MTF_UI_TONE_ERROR ? tone : MTF_UI_TONE_NORMAL, text);
 }
 static void b_busy(const MkwUiBuilder *b, const char *text) { b_plain(b, UI_ITEM_BUSY, 0, text); }
 
@@ -916,9 +916,9 @@ static int b_row_range(const MkwUiBuilder *b, const char *id, const char *label,
 // 1 when a field with flags takes the byte c (a character set is ASCII; without one every character is taken).
 static int input_ok(uint32_t flags, unsigned char c) {
     int digit = c >= '0' && c <= '9', letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-    if (flags & MKW_INPUT_DIGITS) return digit;
-    if (flags & MKW_INPUT_CODE) return digit || letter;
-    if (flags & MKW_INPUT_NAME) return digit || letter || c == '_' || c == '-';
+    if (flags & MTF_INPUT_DIGITS) return digit;
+    if (flags & MTF_INPUT_CODE) return digit || letter;
+    if (flags & MTF_INPUT_NAME) return digit || letter || c == '_' || c == '-';
     return 1;
 }
 
@@ -933,7 +933,7 @@ static int text_row(const MkwUiBuilder *b, const char *id, const char *label, co
         return 0;
     }
     if (cap > UI_TEXT_MAX) cap = UI_TEXT_MAX;
-    flags &= MKW_INPUT_PASSWORD | MKW_INPUT_DIGITS | MKW_INPUT_NAME | MKW_INPUT_CODE;
+    flags &= MTF_INPUT_PASSWORD | MTF_INPUT_DIGITS | MTF_INPUT_NAME | MTF_INPUT_CODE;
     if (max_chars <= 0 || max_chars > cap - 1) max_chars = cap - 1;
     if (min_chars < 0) min_chars = 0;
     if (min_chars > max_chars) min_chars = max_chars;
@@ -952,12 +952,12 @@ static int text_row(const MkwUiBuilder *b, const char *id, const char *label, co
                 s++;
                 continue;
             }
-            if (len > 1 && (flags & (MKW_INPUT_DIGITS | MKW_INPUT_NAME | MKW_INPUT_CODE))) {
+            if (len > 1 && (flags & (MTF_INPUT_DIGITS | MTF_INPUT_NAME | MTF_INPUT_CODE))) {
                 s += len;
                 continue;
             }
             memcpy(out + n, s, len);
-            if ((flags & MKW_INPUT_CODE) && !(flags & MKW_INPUT_DIGITS) && out[n] >= 'a' && out[n] <= 'z') out[n] -= 'a' - 'A';
+            if ((flags & MTF_INPUT_CODE) && !(flags & MTF_INPUT_DIGITS) && out[n] >= 'a' && out[n] <= 'z') out[n] -= 'a' - 'A';
             n += len, s += len, chars++;
         }
         out[n] = 0;
@@ -1005,7 +1005,7 @@ static int b_button(const MkwUiBuilder *b, const char *id, const char *label, ui
     size_t mark = p->used;
     UiItem *it = row_new(p, UI_ITEM_BUTTON, id, label, NULL);
     if (!it) return 0;
-    it->style = style <= MKW_UI_BUTTON_DANGER ? style : MKW_UI_BUTTON_NORMAL;
+    it->style = style <= MTF_UI_BUTTON_DANGER ? style : MTF_UI_BUTTON_NORMAL;
     return item_done(p, mark) && event_of(p, id, UI_EV_ACTIVATE);
 }
 
@@ -1017,7 +1017,7 @@ static int b_card(const MkwUiBuilder *b, const char *id, const char *title, cons
     UiItem *it = row_new(p, UI_ITEM_CARD, id, title, NULL);
     if (!it) return 0;
     it->value = pstr(p, text, UI_STRING_MAX);
-    it->style = tone <= MKW_UI_TONE_ERROR ? tone : MKW_UI_TONE_NORMAL;
+    it->style = tone <= MTF_UI_TONE_ERROR ? tone : MTF_UI_TONE_NORMAL;
     item_icon(p, it, icon);
     return item_done(p, mark) && event_of(p, id, UI_EV_ACTIVATE);
 }
@@ -1061,9 +1061,9 @@ static int list_item(UiPass *p, const MkwUiListItem *li) {
     if (!it) return 0;
     it->value = pstr(p, li->detail, UI_TEXT_MAX);
     it->ivalue = li->badge;
-    it->style = li->tone <= MKW_UI_TONE_ERROR ? li->tone : MKW_UI_TONE_NORMAL;
-    if (li->flags & MKW_UI_DISABLED) it->flags |= UI_ITEMF_DISABLED;
-    if (li->flags & MKW_UI_BUSY) it->flags |= UI_ITEMF_BUSY;
+    it->style = li->tone <= MTF_UI_TONE_ERROR ? li->tone : MTF_UI_TONE_NORMAL;
+    if (li->flags & MTF_UI_DISABLED) it->flags |= UI_ITEMF_DISABLED;
+    if (li->flags & MTF_UI_BUSY) it->flags |= UI_ITEMF_BUSY;
     item_icon(p, it, &li->icon);
     if (n_actions) it->names = pnames(p, li->actions, n_actions), it->n_names = n_actions;
     if (!item_done(p, mark)) return 0;
@@ -1105,7 +1105,7 @@ static void b_progress(const MkwUiBuilder *b, const char *label, float fraction,
     it->label = pstr(p, label, UI_TITLE_MAX);
     it->value = pstr(p, text, UI_TEXT_MAX);
     it->num = fraction >= 0 ? (fraction <= 1 ? fraction : 1) : -1;   // a NaN too: no end known
-    it->style = tone <= MKW_UI_TONE_ERROR ? tone : MKW_UI_TONE_NORMAL;
+    it->style = tone <= MTF_UI_TONE_ERROR ? tone : MTF_UI_TONE_NORMAL;
     item_done(p, mark);
 }
 
@@ -1125,7 +1125,7 @@ static int b_ask(const MkwUiBuilder *b, const char *id, const char *title, const
     it->flags = 0;   // a question is never greyed out, nor part of a list
     it->value = pstr(p, text, UI_STRING_MAX);
     it->names = pnames(p, answers, n), it->n_names = n;
-    it->style = style <= MKW_UI_BUTTON_DANGER ? style : MKW_UI_BUTTON_NORMAL;
+    it->style = style <= MTF_UI_BUTTON_DANGER ? style : MTF_UI_BUTTON_NORMAL;
     item_done(p, mark);
     return 0;
 }
@@ -1182,8 +1182,8 @@ static void b_column(const MkwUiBuilder *b, const MkwUiColumn *c) {
     if (!it) return;
     it->w = col.weight > 0 && col.weight <= 100 ? col.weight : 1;   // NaN too: 1
     it->h = col.inset >= 0 && col.inset <= 120 ? col.inset : col.inset > 120 ? 120 : 0;
-    it->style = col.align == MKW_UI_ALIGN_CENTER ? MKW_UI_ALIGN_CENTER : MKW_UI_ALIGN_START;
-    it->ivalue = (int32_t)(col.flags & MKW_UI_COLUMN_DARK);
+    it->style = col.align == MTF_UI_ALIGN_CENTER ? MTF_UI_ALIGN_CENTER : MTF_UI_ALIGN_START;
+    it->ivalue = (int32_t)(col.flags & MTF_UI_COLUMN_DARK);
     it->num = col.background ? 1 : 0;
     p->n++;
     if (col.background) p->canvases[p->ncanvases++] = (Canvas){p->n - 1, col.background, col.user};
@@ -1378,7 +1378,7 @@ int ui_reg_activate(uint32_t serial) {
     uint32_t owner = 0;
     plat_mutex_lock(&G.lock);
     const Slot *s = serial_locked(serial);
-    if (s && !(s->r.flags & MKW_UI_DISABLED)) c.cb = s->r.activate, c.user = s->r.user, owner = s->r.owner;
+    if (s && !(s->r.flags & MTF_UI_DISABLED)) c.cb = s->r.activate, c.user = s->r.user, owner = s->r.owner;
     plat_mutex_unlock(&G.lock);
     if (!c.cb) return 0;
     PlatCrash why = {0};
@@ -1401,7 +1401,7 @@ uint32_t ui_reg_ask(const UiAsk *in, const char **why) {
     else if (in->kind == UI_ASK_QUESTION && (in->n_answers < 1 || in->n_answers > UI_ANSWERS)) no = "a question has 1 to 4 answers";
     if (!no) {
         UiAsk a = {.owner = in->owner, .kind = in->kind, .n_answers = in->kind == UI_ASK_QUESTION ? in->n_answers : 0,
-                   .style = in->style <= MKW_UI_BUTTON_DANGER ? in->style : MKW_UI_BUTTON_NORMAL, .answer = in->answer,
+                   .style = in->style <= MTF_UI_BUTTON_DANGER ? in->style : MTF_UI_BUTTON_NORMAL, .answer = in->answer,
                    .user = in->user};
         char tmp[UI_STRING_MAX];   // each string cut again here, so no caller can leave one unterminated
         memcpy(a.id, in->id, sizeof a.id);

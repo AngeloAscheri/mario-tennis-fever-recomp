@@ -1,11 +1,11 @@
-// MKW_GPU_SIM=<ms per 1000 draws> (measurement, off by default): a GPU of a chosen speed in place of this machine's.
+// MTF_GPU_SIM=<ms per 1000 draws> (measurement, off by default): a GPU of a chosen speed in place of this machine's.
 // The game and the replay run as always (every command is recorded, uploads and sparse binds are real), but the
 // recorded command buffers are not handed to the queue, and a submission counts as finished when a simulated GPU
 // would have finished it: one job at a time, in submit order, each costing its draws x the given time. Every fence
 // wait, the completion callbacks and the frees behind them follow that clock.
 //
 // Why: in split screen our GPUs are the limit and hide how the game, the replay and the GPU wait for each other (the
-// 660M's frame did not move with or without MKW_ACQUIRE_GPU, ss2-acq). With the GPU's time set to a player's (RTX
+// 660M's frame did not move with or without MTF_ACQUIRE_GPU, ss2-acq). With the GPU's time set to a player's (RTX
 // 4080, 4 players: 8.6 ms for ~6,400 draws, 1.35 ms per 1000) the same switches can be compared on this CPU.
 //
 // The model: a submission's GPU work starts when its first part reaches the queue (the chunked recording sends parts
@@ -34,12 +34,12 @@ static uint64_t st_since, st_busy_ns, st_behind_ns, st_draws, st_n;
 
 int vk_sim_on(void) {
     if (on < 0) {
-        const char *e = cfg_get("MKW_GPU_SIM");
+        const char *e = cfg_get("MTF_GPU_SIM");
         double ms = e && *e ? strtod(e, NULL) : 0;
         ns_per_draw = ms * 1000.0;   // ms per 1000 draws = us per draw
         if (ms > 0)
             rt_log("vk: simulated GPU: %.2f ms per 1000 draws, recorded command buffers are not executed, the picture "
-                   "is not valid (MKW_GPU_SIM)", ms);
+                   "is not valid (MTF_GPU_SIM)", ms);
         on = ms > 0;
     }
     return on;
@@ -61,7 +61,7 @@ void vk_sim_issue(uint64_t value) {
     uint64_t end = start + cost;
     if (end < now) end = now;
     due[value % RING] = last_due = end;
-    // MKW_SIMTRACE: the simulated GPU's run of this submission (kern_now_ns is plat_now_ns) and its draws and cost
+    // MTF_SIMTRACE: the simulated GPU's run of this submission (kern_now_ns is plat_now_ns) and its draws and cost
     simtrace("gpu", value, start, end);
     simtrace("gpd", value, pend_draws, cost);
     if (pend_draws) {
@@ -69,7 +69,7 @@ void vk_sim_issue(uint64_t value) {
         st_busy_ns += cost, st_draws += pend_draws;
         if (++st_n >= LOG_EVERY) {
             rt_log("perf: simulated GPU: busy %.0f ms per s, %.2f ms and %.0f draws a submission with draws, %.2f ms "
-                   "each behind the one before (MKW_GPU_SIM)", (double)st_busy_ns / (double)(now - st_since) * 1e3,
+                   "each behind the one before (MTF_GPU_SIM)", (double)st_busy_ns / (double)(now - st_since) * 1e3,
                    (double)st_busy_ns / 1e6 / (double)st_n, (double)st_draws / (double)st_n,
                    (double)st_behind_ns / 1e6 / (double)st_n);
             st_since = now, st_busy_ns = st_behind_ns = st_draws = st_n = 0;

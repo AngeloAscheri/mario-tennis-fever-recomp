@@ -1,6 +1,6 @@
 // HDR output, as the console does it: Mario Kart World draws its own HDR picture when nn::vi says the display is in
 // HDR10 (ov_gfx.c answers its queries from here), and the present hands that picture to an HDR10 swapchain.
-// Why: players with HDR screens (#168) and Adrià's decisions of 12/11/2026: MKW_HDR auto (the default: HDR when the
+// Why: players with HDR screens (#168) and Adrià's decisions of 12/11/2026: MTF_HDR auto (the default: HDR when the
 // display is in HDR, as the console turns it on by itself) or off; peak and paper white from the system; followed live
 // (the window's HDR event and the setting rebuild the swapchain, and the game asks again every frame).
 // Only for a game that draws HDR, known by its asking nn::vi for the display's HDR status (gfx_hdr_asked): until it
@@ -10,7 +10,7 @@
 // on its first frames, so its swapchain is made again in HDR10 at the next present and it draws PQ from its next ask.
 // The display is in HDR when SDL says so (Windows, Wayland with colour management); where SDL cannot tell (X11, inside
 // gamescope) when the surface offers HDR10, as gamescope does only with its HDR on.
-// MKW_HDR_FAKE=1 answers HDR10 to the game on an SDR swapchain, to see what the game draws then on a machine without
+// MTF_HDR_FAKE=1 answers HDR10 to the game on an SDR swapchain, to see what the game draws then on a machine without
 // an HDR screen; the picture is then wrong.
 // References: Hookshot and nx2navi (Switch 2 recompilations) answer nn::vi the same way for their games (format 1,
 // HDR10) and pick the swapchain by its colour space; no code of them is taken.
@@ -30,16 +30,16 @@ enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000 };   // scR
 
 static volatile int32_t g_on;              // the swapchain is HDR10
 static volatile uint32_t g_peak, g_white;  // nits, as told to the game
-static char g_cfg[8];                      // the MKW_HDR the swapchain was made with
+static char g_cfg[8];                      // the MTF_HDR the swapchain was made with
 static volatile int32_t g_asked;           // the game asked for the HDR status: it draws HDR when told to
 static int32_t g_made_asked;               // g_asked when the swapchain was made
 
-// Everything below that differs from the console's HDR (the player's peak and paper white, MKW_HDR_SYSTEM) is the
-// RenoDX tone mapper's (MKW_HDR_TONEMAP=psychov, gfx_shader.c): a player who keeps the game's curve gets the system's
-// values in the game and the metadata, and nothing written to mkw.ini.
-static int tonemap_on(void) { return !strcmp(cfg_value("MKW_HDR_TONEMAP"), "psychov"); }
+// Everything below that differs from the console's HDR (the player's peak and paper white, MTF_HDR_SYSTEM) is the
+// RenoDX tone mapper's (MTF_HDR_TONEMAP=psychov, gfx_shader.c): a player who keeps the game's curve gets the system's
+// values in the game and the metadata, and nothing written to mtf.ini.
+static int tonemap_on(void) { return !strcmp(cfg_value("MTF_HDR_TONEMAP"), "psychov"); }
 
-// MKW_HDR_PEAK, MKW_HDR_WHITE: the player's nits in place of the system's ("auto"). Windows gives the SDR content
+// MTF_HDR_PEAK, MTF_HDR_WHITE: the player's nits in place of the system's ("auto"). Windows gives the SDR content
 // brightness slider as paper white, often 400-500 nits on a bright screen: with a 1000-1200 nit peak that leaves the
 // game's highlights little more than a stop above white (log 18/11/2026: peak 1200, paper white 480).
 static uint32_t nits_setting(const char *key, uint32_t system) {
@@ -54,20 +54,20 @@ static void effective_of(uint32_t sys_peak, uint32_t sys_white, uint32_t *peak, 
         *peak = sys_peak, *white = sys_white;
         return;
     }
-    uint32_t w = nits_setting("MKW_HDR_WHITE", sys_white), p = nits_setting("MKW_HDR_PEAK", sys_peak);
+    uint32_t w = nits_setting("MTF_HDR_WHITE", sys_white), p = nits_setting("MTF_HDR_PEAK", sys_peak);
     *white = w, *peak = p < w ? w : p;
 }
 
 static void effective(uint32_t *peak, uint32_t *white) { effective_of(g_peak, g_white, peak, white); }
 
-// MKW_HDR_SYSTEM: the system's values, for gfx_hdr_headroom at the next start (the tone mapper's programs load before
+// MTF_HDR_SYSTEM: the system's values, for gfx_hdr_headroom at the next start (the tone mapper's programs load before
 // the window). Only with the tone mapper on: from the swapchain, and from the menu's reads once the player picks it,
 // so the first restart after picking it already has them.
 static void remember_system(void) {
     if (!__atomic_load_n(&g_on, __ATOMIC_ACQUIRE) || !tonemap_on()) return;
     char seen[24];
     snprintf(seen, sizeof seen, "%u/%u", g_peak, g_white);
-    if (strcmp(cfg_value("MKW_HDR_SYSTEM"), seen)) cfg_set("MKW_HDR_SYSTEM", seen), cfg_save();
+    if (strcmp(cfg_value("MTF_HDR_SYSTEM"), seen)) cfg_set("MTF_HDR_SYSTEM", seen), cfg_save();
 }
 
 int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
@@ -96,13 +96,13 @@ int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
 // display answers as the game's will at Play, through the same query gfx_hdr_pick makes. mtf-recomp: and only for a
 // game that asks nn::vi for HDR, as gfx_hdr_pick (Tennis never does: 0 before it has asked).
 int gfx_hdr_expected(void *sdl_window) {
-    if (!strcmp(cfg_value("MKW_HDR"), "off") || !__atomic_load_n(&g_asked, __ATOMIC_ACQUIRE)) return 0;
+    if (!strcmp(cfg_value("MTF_HDR"), "off") || !__atomic_load_n(&g_asked, __ATOMIC_ACQUIRE)) return 0;
     float white, headroom;
     return wsys_hdr_of(sdl_window, &white, &headroom) != 0;
 }
 
 int gfx_hdr_cfg_changed(void) {
-    return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0 || __atomic_load_n(&g_asked, __ATOMIC_ACQUIRE) != g_made_asked;
+    return strcmp(cfg_value("MTF_HDR"), g_cfg) != 0 || __atomic_load_n(&g_asked, __ATOMIC_ACQUIRE) != g_made_asked;
 }
 
 void gfx_hdr_asked(void) {
@@ -110,7 +110,7 @@ void gfx_hdr_asked(void) {
 }
 
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out) {
-    snprintf(g_cfg, sizeof g_cfg, "%s", cfg_value("MKW_HDR"));
+    snprintf(g_cfg, sizeof g_cfg, "%s", cfg_value("MTF_HDR"));
     g_made_asked = __atomic_load_n(&g_asked, __ATOMIC_ACQUIRE);
     float white = 0, headroom = 0;
     int sys = wsys_hdr(&white, &headroom), found = 0;
@@ -129,8 +129,8 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
     int why = found ? 1 : !strcmp(g_cfg, "off") ? 2 : !g_made_asked ? 3 : sys == 0 ? 4 : 5;
     if (logged != why) {
         logged = why;
-        if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MKW_HDR %s)", p, w, g_cfg);
-        else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
+        if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MTF_HDR %s)", p, w, g_cfg);
+        else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MTF_HDR off)");
         else if (!g_made_asked) rt_log("gfx: SDR output: the game has not asked for the display's HDR status (it draws SDR)");
         else if (sys == 0) rt_log("gfx: SDR output: the display is not in HDR");
         else rt_log("gfx: SDR output: the display offers no HDR10 format (%u surface formats)%s", n,
@@ -147,7 +147,7 @@ float gfx_hdr_headroom(void) {
         effective(&p, &w);
     } else {   // before the swapchain: the system's of the last run, with the player's choices over them
         unsigned sp = 0, sw = 0;
-        if (sscanf(cfg_value("MKW_HDR_SYSTEM"), "%u/%u", &sp, &sw) != 2 || !sp || !sw) return 0.0f;
+        if (sscanf(cfg_value("MTF_HDR_SYSTEM"), "%u/%u", &sp, &sw) != 2 || !sp || !sw) return 0.0f;
         effective_of(sp, sw, &p, &w);
     }
     return w ? (float)p / (float)w : 0.0f;

@@ -1,4 +1,4 @@
-// The device and driver key of the game's pipeline caches (vk_gpu_check.h vk_gpu_cache_key), for `mkw --gpu-key` (the
+// The device and driver key of the game's pipeline caches (vk_gpu_check.h vk_gpu_cache_key), for `mtf --gpu-key` (the
 // setup's warm step keys on it, tools/prepare/prepare.py) and the start screen (ui/launcher/launcher_setup.cpp
 // setup_gpu_changed). Until 0.1.21 the warm step ran once per version: a driver update after it made the next start
 // compile every pipeline before its window opened, with nothing on screen (133 s on an RTX 5060, #1034, #1051).
@@ -35,7 +35,7 @@ int vk_gpu_cache_key(char *out, size_t cap) {
     return 1;
 }
 
-// mkw --gpu-key: the key on stdout, for prepare.py; exit 1 without one (the warm step then keys on the version only)
+// mtf --gpu-key: the key on stdout, for prepare.py; exit 1 without one (the warm step then keys on the version only)
 int vk_gpu_key_main(void) {
     char key[VK_GPU_CACHE_KEY_MAX];
     if (!vk_gpu_cache_key(key, sizeof key)) return 1;

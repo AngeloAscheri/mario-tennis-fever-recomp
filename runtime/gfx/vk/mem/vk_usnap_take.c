@@ -1,11 +1,11 @@
-// MKW_USNAP_AT_SUBMIT (default 0; "ab"): the uniform snapshot's bytes taken at the submit, on the game's thread, instead
+// MTF_USNAP_AT_SUBMIT (default 0; "ab"): the uniform snapshot's bytes taken at the submit, on the game's thread, instead
 // of where the replay starts recording the submission (vk_usnap.c). With the replay ~3 submits behind the game, the
 // game is already writing the next frame's per-object blocks when the snapshot reads them: an object drawn with
 // another's matrix for one frame, the flickering cacti and bushes (16 in 2 400 race frames
-// without MKW_SUBMIT_CATCHUP, pop0p). The take collects the submission's uniform ranges as vk_usnap_begin does, merges
+// without MTF_SUBMIT_CATCHUP, pop0p). The take collects the submission's uniform ranges as vk_usnap_begin does, merges
 // them and copies their bytes; vk_usnap_begin pops it in submit order and copies regions from it. Costs the game's
 // thread the walk and the copy (~0.3-1 ms a submission, the snapshot's own cost when it ran there, vk_usnap.c).
-// MKW_USNAP_CMP=1 (a measurement, without MKW_USNAP_AT_SUBMIT): taken, but the snapshot still copies guest memory where
+// MTF_USNAP_CMP=1 (a measurement, without MTF_USNAP_AT_SUBMIT): taken, but the snapshot still copies guest memory where
 // the recording starts; vk_usnap.c counts
 // per frame the ranges whose bytes changed in between (the replay drawing with the next frame's uniforms or handles,
 // Hookshot's "MKW shadows in bands for a frame"; candados-lectura, the kart's shadow).
@@ -23,9 +23,9 @@
 #include "vk_usnap_int.h"
 #include "platform/platform.h"
 
-// MKW_USNAP_CMP_X=1 (a measurement, with MKW_USNAP_AT_SUBMIT): the take also copies the storage and vertex buffer
+// MTF_USNAP_CMP_X=1 (a measurement, with MTF_USNAP_AT_SUBMIT): the take also copies the storage and vertex buffer
 // ranges the submission binds (xr), and the recording counts per frame those the game rewrote since the submit: what
-// else the GPU reads late with MKW_UDMABUF=1, where it reads guest memory itself.
+// else the GPU reads late with MTF_UDMABUF=1, where it reads guest memory itself.
 typedef struct { uint64_t lo, hi, off; int kind; } XRng;   // kind 0 SSBO, 1 vertex buffer
 
 struct UsnapTake {
@@ -42,8 +42,8 @@ struct UsnapTake {
 };
 
 static _Thread_local UsnapTake *pending;   // vk_usnap_take_use: the replay thread's next submission's take
-static int x_vbuf;   // MKW_USNAP_CMP_X=2: vertex buffers too (none changed in a 2-player race)
-static void take_extra(UsnapTake *t, const uint64_t *handles, int n);   // MKW_USNAP_CMP_X
+static int x_vbuf;   // MTF_USNAP_CMP_X=2: vertex buffers too (none changed in a 2-player race)
+static void take_extra(UsnapTake *t, const uint64_t *handles, int n);   // MTF_USNAP_CMP_X
 
 static int cmp_on = -1;
 
@@ -51,9 +51,9 @@ static int mode(void) {
     static int m = -1;
     if (m < 0) {
         m = rt_knob("USNAP_AT_SUBMIT", "0");
-        cmp_on = !m && cfg_get("MKW_USNAP_CMP") && atoi(cfg_get("MKW_USNAP_CMP")) > 0;
+        cmp_on = !m && cfg_get("MTF_USNAP_CMP") && atoi(cfg_get("MTF_USNAP_CMP")) > 0;
         if (cmp_on) m = 1, rt_log("vk_usnap: uniform ranges the game rewrites between its submit and the recording "
-                                  "counted per frame (MKW_USNAP_CMP)");
+                                  "counted per frame (MTF_USNAP_CMP)");
     }
     return m;
 }
@@ -81,7 +81,7 @@ void *vk_usnap_take(const uint64_t *handles, int n) {
     if (total && !(t->bytes = malloc(total))) rt_fatal("vk_usnap: out of memory (take of %llu bytes)", (unsigned long long)total);
     for (int i = 0; i < t->nrng; i++) mem_copy_out(t->bytes + t->off[i], t->rng[i].lo, t->rng[i].hi - t->rng[i].lo);
     static int xon = -1;
-    if (xon < 0) xon = cfg_get("MKW_USNAP_CMP_X") ? atoi(cfg_get("MKW_USNAP_CMP_X")) > 0 : 0, x_vbuf = xon && atoi(cfg_get("MKW_USNAP_CMP_X")) > 1;
+    if (xon < 0) xon = cfg_get("MTF_USNAP_CMP_X") ? atoi(cfg_get("MTF_USNAP_CMP_X")) > 0 : 0, x_vbuf = xon && atoi(cfg_get("MTF_USNAP_CMP_X")) > 1;
     if (xon) take_extra(t, handles, n);
     return t;
 }
@@ -105,13 +105,13 @@ static void x_collect(XRng **v, int *n, int *cap, const op_hdr *h, int depth) {
         if (h->op == OP_END) return;
         if (h->op == OP_JUMP) { h = (const op_hdr *)(uintptr_t)((const p_jump *)a)->target; continue; }
         if (h->op == OP_CALL && depth < 8) x_collect(v, n, cap, nvn_op_first(((const p_jump *)a)->target), depth + 1);
-        if (h->op == OP_BIND_SSBO) {   // those the snapshot copies itself (MKW_USNAP_SSBO) are not late reads
+        if (h->op == OP_BIND_SSBO) {   // those the snapshot copies itself (MTF_USNAP_SSBO) are not late reads
             const p_bind_buf *b = a;
             if (!usnap_ssbo_wanted(b)) xr_add(v, n, cap, b->addr, b->size, 0);
         }
         if (h->op == OP_BIND_VBUF && x_vbuf) {
             const p_bind_vbuf *b = a;
-            for (int i = 0; i < b->n && i < 16; i++)   // those the snapshot copies (MKW_USNAP_VBUF) left out
+            for (int i = 0; i < b->n && i < 16; i++)   // those the snapshot copies (MTF_USNAP_VBUF) left out
                 if (!(vk_usnap_vbuf_max() && b->r[i].size <= vk_usnap_vbuf_max() && usnap_dynamic(b->r[i].address, b->r[i].size)))
                     xr_add(v, n, cap, b->r[i].address, b->r[i].size, 1);
         }
@@ -136,7 +136,7 @@ static void take_extra(UsnapTake *t, const uint64_t *handles, int n) {
     for (int i = 0; i < t->nxr; i++) mem_copy_out(t->xbytes + t->xr[i].off, t->xr[i].lo, t->xr[i].hi - t->xr[i].lo);
 }
 
-// The recording begins: the extra ranges compared with guest memory now (MKW_USNAP_CMP_X), logged once per frame.
+// The recording begins: the extra ranges compared with guest memory now (MTF_USNAP_CMP_X), logged once per frame.
 void usnap_take_cmp_extra(const UsnapTake *t) {
     static uint64_t frame, nr[2], ch[2], bytes[2];
     static char first[400];

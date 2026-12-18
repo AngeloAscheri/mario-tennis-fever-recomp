@@ -16,7 +16,7 @@
 #include "vk_tex_internal.h"
 #include "platform/platform.h"
 
-// ---------------------------------------------------------------- aliases (MKW_TEX_ALIAS)
+// ---------------------------------------------------------------- aliases (MTF_TEX_ALIAS)
 // Bytes per block and block size of the image's VkFormat (ASTC decodes to RGBA8, RGB expands to RGBA); 0 when the
 // VkFormat substitutes another one of unknown size.
 static int img_block(const Tex *e, int *bw, int *bh) {
@@ -134,7 +134,7 @@ Tex *entry_of(const tex_t *t) {
     Tex *e = nvn_hm_get(&by_key, &k);
     if (!e) {
         if (tex_alias < 0) {
-            tex_alias = cfg_bool("MKW_TEX_ALIAS");
+            tex_alias = cfg_bool("MTF_TEX_ALIAS");
             rt_log("vk: texture aliases: %s", tex_alias ? "a new image takes the live image's content" : "a new image starts empty");
         }
         if (!(e = create_tex(t, &k, tex_alias))) return NULL;
@@ -164,11 +164,11 @@ Tex *entry_of(const tex_t *t) {
         int from_rel = !src && rel_src != NULL;
         if (from_rel) src = rel_src;
         if (alias) perf_count(PERF_CNT_TEX_ALIAS);
-        // MKW_TEX_NEW_LOG=<lines> (diagnosis, off): a line for each new texture entry, up to that many: is the game
+        // MTF_TEX_NEW_LOG=<lines> (diagnosis, off): a line for each new texture entry, up to that many: is the game
         // making new images each frame (Longshot 4c1a3ac0: a shadow map whose side drifted by a few texels a frame made
         // one new render target a frame), and over storage it used before? pready1 counted 7.4 a frame while driving.
         static int new_log = -1;
-        if (new_log < 0) new_log = cfg_get("MKW_TEX_NEW_LOG") ? atoi(cfg_get("MKW_TEX_NEW_LOG")) : 0;
+        if (new_log < 0) new_log = cfg_get("MTF_TEX_NEW_LOG") ? atoi(cfg_get("MTF_TEX_NEW_LOG")) : 0;
         if (new_log > 0) {
             new_log--;
             rt_log("vk: new texture %#llx %ux%ux%u fmt %#x target %d levels %u flags %#x frame %llu: replaces %d released, "
@@ -316,9 +316,9 @@ void vk_texture_host_rewrote(uint64_t addr) {
 void vk_texture_gpu_written(const tex_t *t) {
     if (!t || !t->mem) return;
     if (tracing((uintptr_t)t->mem)) {   // with the replay function that wrote it (copies, clears, render targets)
-        // the caller as an offset in the executable (addr2line -f -e build/mkw)
+        // the caller as an offset in the executable (addr2line -f -e build/mtf)
         uintptr_t off = (uintptr_t)__builtin_return_address(0) - plat_exe_base();
-        rt_log("vk: texture %#llx %ux%ux%u fmt %#x written on the GPU, caller build/mkw+%#llx", (unsigned long long)trace_addr,
+        rt_log("vk: texture %#llx %ux%ux%u fmt %#x written on the GPU, caller build/mtf+%#llx", (unsigned long long)trace_addr,
                t->d.width, t->d.height, t->d.depth, t->d.format, (unsigned long long)off);
     }
     vk_exec_frame_written(t);

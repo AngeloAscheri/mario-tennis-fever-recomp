@@ -37,7 +37,7 @@ struct Services {
     int (*copy)(const char *utf8) = nullptr; // onto the clipboard (platform.h plat_clipboard_set)
 };
 
-// The first welcome step (mkw_ui.h MkwUiWelcome) that is required, not done and whose page is there: Play waits for
+// The first welcome step (mtf_ui.h MkwUiWelcome) that is required, not done and whose page is there: Play waits for
 // it. False when there is none.
 bool RequiredWelcome(UiReg *out);
 
@@ -65,8 +65,8 @@ class View {
     void EndWith(End end) { end_ = end; } // the host: the setup Play waited for is done, the window was closed
     const Stack &Pages() const { return stack_; }
     // The mod's page open as a drawer over the page on top ("mod:<mod folder>/<page>"), "" none. A page whose
-    // registration says MKW_UI_PRESENT_DRAWER opens so: over the stack, not on it. Back closes it; a page opened
-    // while it is up closes it first; one drawer at a time. A popup (MKW_UI_PRESENT_POPUP, MkwUiApi.popup) takes the
+    // registration says MTF_UI_PRESENT_DRAWER opens so: over the stack, not on it. Back closes it; a page opened
+    // while it is up closes it first; one drawer at a time. A popup (MTF_UI_PRESENT_POPUP, MkwUiApi.popup) takes the
     // same place, in a card centred over the stage instead: Popup() says which.
     const std::string &Drawer() const { return drawer_; }
     bool Popup() const { return popup_; }
@@ -92,7 +92,7 @@ class View {
     void BackNow(kit::Ui &ui);
     void LeaveTop();
     bool DrawMod(kit::Ui &ui, const Entry &top, PageRect r);
-    // popup: in a card (MKW_UI_PRESENT_POPUP); popup_serial: the registry's request it shows (ui_reg_popup_get), 0 one
+    // popup: in a card (MTF_UI_PRESENT_POPUP); popup_serial: the registry's request it shows (ui_reg_popup_get), 0 one
     // that MkwUiApi.open or a home item opened
     void OpenDrawer(const std::string &id, bool popup = false, uint32_t popup_serial = 0);
     void CloseDrawer();

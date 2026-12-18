@@ -21,7 +21,7 @@ sys.path.insert(0, tools)
 import update
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w") as z:
-    z.writestr("mkw-recomp/mkw.exe", b"MZ")
+    z.writestr("mkw-recomp/mtf.exe", b"MZ")
 data = buf.getvalue()
 asset = {"name": "mkw-recomp-windows-x64.zip", "size": len(data), "browser_download_url": "u",
          "digest": "sha256:" + hashlib.sha256(data).hexdigest()}

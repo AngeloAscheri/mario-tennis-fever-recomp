@@ -7,8 +7,8 @@
 // DSP-ADPCM) along the sample path the voice clock consumes, resamples it linearly, runs the voice biquads, scales it
 // into its destination mix, folds the submixes, runs the mix effects and writes the device sink's stereo mix into a
 // single-producer single-consumer ring. The SDL audio thread drains that ring without taking any lock: an empty ring
-// plays silence and never blocks the render thread or the guest. MKW_AUDIO=none (or MKW_AUDIO_OFF) mixes without a
-// device; MKW_AUDIO_PREFILL_MS (0..500, default 20) is the queued audio the output waits for after start or underrun,
+// plays silence and never blocks the render thread or the guest. MTF_AUDIO=none (or MTF_AUDIO_OFF) mixes without a
+// device; MTF_AUDIO_PREFILL_MS (0..500, default 20) is the queued audio the output waits for after start or underrun,
 // never less than the device's own period plus one render block (SDL asks a whole period at once). The stream
 // resamples by the ratio between the game's rate and the one the device really drains (rate_match).
 #include <math.h>
@@ -56,32 +56,32 @@ typedef struct Mixer {
     double level_sum, level_peak, level_ch[6]; uint64_t level_count, level_frames; int first_sound_logged;
     int prefill;                                   // render blocks
     int device_frames;                             // the device's period as SDL reports it (0: unknown)
-    uint64_t underruns_logged, blocks_since_log;   // underrun line without MKW_TRACE (render thread)
+    uint64_t underruns_logged, blocks_since_log;   // underrun line without MTF_TRACE (render thread)
     uint64_t dry_runs, dry_blocks; int dry_voice, dry_voice_n, dry_count[256];   // voices run dry (level line)
     uint64_t pauses; int pause_voice;              // playing voices the game paused (level line)
     uint64_t cat_blocks[AUDIO_CAT_COUNT];          // voice blocks mixed per sound category (audio_tags.h; level line)
     double cat_energy[AUDIO_CAT_COUNT], top_energy;   // their summed square, the loudest untagged voice's block
     uint64_t top_addr, top_size; int top_voice;
-    double ratio, skew;                            // rate_match: the stream's resampling ratio; MKW_AUDIO_SKEW
+    double ratio, skew;                            // rate_match: the stream's resampling ratio; MTF_AUDIO_SKEW
     double rm_frames, rm_secs, rm_fill;            // device frames and seconds measured (decaying), queued sum
     uint64_t rm_ns, rm_pulled; int rm_blocks, rm_logged;
 } Mixer;
 
 static _Atomic float device_volume = 1.0f;
 
-// MKW_VOLUME: the player's volume in percent (0..100) on top of the game's own; a live setting (the
-// menu), parsed again when cfg_version changes; MKW_MUTE=1 (the Sound tab, the Mute Toggle key) makes it 0. Render thread only.
+// MTF_VOLUME: the player's volume in percent (0..100) on top of the game's own; a live setting (the
+// menu), parsed again when cfg_version changes; MTF_MUTE=1 (the Sound tab, the Mute Toggle key) makes it 0. Render thread only.
 static float host_volume(void) {
     static float v = 1.0f;
     static unsigned seen = ~0u;
     unsigned ver = cfg_version();
     if (ver == seen) return v;
     seen = ver;
-    double pct = cfg_double("MKW_VOLUME");
-    v = cfg_int("MKW_MUTE") ? 0.0f : (float)((pct < 0 ? 0 : pct > 100 ? 100 : pct) / 100);
+    double pct = cfg_double("MTF_VOLUME");
+    v = cfg_int("MTF_MUTE") ? 0.0f : (float)((pct < 0 ? 0 : pct > 100 ? 100 : pct) / 100);
     return v;
 }
-// MKW_BACKGROUND_MUTE=1: silent while the window is not in front (gfx_present.c's focus, what the game hears as
+// MTF_BACKGROUND_MUTE=1: silent while the window is not in front (gfx_present.c's focus, what the game hears as
 // nn::oe's focus state); the voices keep running, only the output is zeroed. Off by default.
 static float background_gain(void) {
     static int on;
@@ -89,7 +89,7 @@ static float background_gain(void) {
     unsigned ver = cfg_version();
     if (ver != seen) {
         seen = ver;
-        on = cfg_int("MKW_BACKGROUND_MUTE") != 0;
+        on = cfg_int("MTF_BACKGROUND_MUTE") != 0;
     }
     if (gfx_window_focus_held()) return 0.0f;   // a plugin's overlay covers the game (MkwPluginApi.focus_set)
     return on && !gfx_window_focused() ? 0.0f : 1.0f;
@@ -102,7 +102,7 @@ static void report_once(Mixer *m, unsigned bit, const char *msg, int value) {
 }
 
 // ---- output: SDL3 audio stream fed from the ring
-// How much audio the output waits for before it starts, and again after an underrun: MKW_AUDIO_PREFILL_MS rounded up
+// How much audio the output waits for before it starts, and again after an underrun: MTF_AUDIO_PREFILL_MS rounded up
 // to whole 5 ms render blocks. Returns -1 for a value outside 0..500 ms.
 static int prefill_blocks_for(const char *e) {
     if (!e || !*e) return 4;
@@ -181,7 +181,7 @@ static void SDLCALL sdl_pull(void *user, SDL_AudioStream *stream, int additional
     }
 }
 
-// MKW_AUDIO_CHANNELS: auto (default: 5.1 when the default output device has 6 channels or more), 2 or 6. The game
+// MTF_AUDIO_CHANNELS: auto (default: 5.1 when the default output device has 6 channels or more), 2 or 6. The game
 // asks it (IAudioDevice GetActiveChannelCount, audren_sf.c) and mixes its device sink to that many, as the console
 // does with a 5.1 TV or receiver; the output opens with the same count (SDL's 5.1 order FL FR FC LFE BL BR is the
 // sink's). Decided once: the game asks before and after the renderer opens its output.
@@ -189,7 +189,7 @@ int audio_output_channels(void) {
     static _Atomic int ch;
     int n = atomic_load(&ch);
     if (n) return n;
-    const char *e = cfg_value("MKW_AUDIO_CHANNELS"), *mode = cfg_get("MKW_AUDIO");
+    const char *e = cfg_value("MTF_AUDIO_CHANNELS"), *mode = cfg_get("MTF_AUDIO");
     SDL_AudioSpec dev = {0};
     int have = 0;
     if (!strcmp(e, "auto") && !(mode && !strcmp(mode, "none")) && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
@@ -199,15 +199,15 @@ int audio_output_channels(void) {
     n = !strcmp(e, "6") || have >= 6 ? 6 : 2;
     int was = 0;
     if (atomic_compare_exchange_strong(&ch, &was, n))
-        rt_log("audio: %s output (MKW_AUDIO_CHANNELS=%s, default device %d channels)", n == 6 ? "5.1" : "stereo", e, have);
+        rt_log("audio: %s output (MTF_AUDIO_CHANNELS=%s, default device %d channels)", n == 6 ? "5.1" : "stereo", e, have);
     return atomic_load(&ch);
 }
 
 static void output_open(Mixer *m, int rate) {
     m->ch = audio_output_channels();
-    const char *mode = cfg_get("MKW_AUDIO");
-    if ((mode && !strcmp(mode, "none")) || cfg_get("MKW_AUDIO_OFF")) {
-        rt_log("audio: MKW_AUDIO=none: mixing without a device");
+    const char *mode = cfg_get("MTF_AUDIO");
+    if ((mode && !strcmp(mode, "none")) || cfg_get("MTF_AUDIO_OFF")) {
+        rt_log("audio: MTF_AUDIO=none: mixing without a device");
         return;
     }
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
@@ -228,11 +228,11 @@ static void output_open(Mixer *m, int rate) {
     }
     m->device_ok = 1;
     m->ratio = 1;
-    const char *skew = cfg_get("MKW_AUDIO_SKEW");
+    const char *skew = cfg_get("MTF_AUDIO_SKEW");
     m->skew = skew && atof(skew) >= 0.5 && atof(skew) <= 2 ? atof(skew) : 1;
     if (m->skew != 1) {
         SDL_SetAudioStreamFrequencyRatio(m->stream, (float)m->skew);
-        rt_log("audio: the device made %.5fx as fast as it says (MKW_AUDIO_SKEW, a test of rate matching)", m->skew);
+        rt_log("audio: the device made %.5fx as fast as it says (MTF_AUDIO_SKEW, a test of rate matching)", m->skew);
     }
     SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(m->stream);
     SDL_AudioSpec got = {0};
@@ -247,7 +247,7 @@ static void output_open(Mixer *m, int rate) {
            prefill_ms > floor_ms ? prefill_ms : floor_ms, SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?");
 }
 
-// One line per 5 s of output while the device runs out of audio, with or without MKW_TRACE: each underrun is a gap
+// One line per 5 s of output while the device runs out of audio, with or without MTF_TRACE: each underrun is a gap
 // the player hears (#544). Render thread only.
 static void underrun_note(Mixer *m) {
     if (!m->device_ok || ++m->blocks_since_log < 1000) return;
@@ -267,8 +267,8 @@ static void underrun_note(Mixer *m) {
 // the blocks were dropped: choppy sound. Each second the device's own rate is estimated (frames SDL pulled over the
 // ratio in force, decaying over ~50 s so drift is followed and SDL's period-sized requests average out), and the
 // stream resamples by game rate / device rate, corrected by up to 1 % to bring the queue back to the start threshold
-// plus a period. A device at the right rate keeps a ratio of 1.000x. The level line (MKW_TRACE=audio) gives the ratio.
-// MKW_AUDIO_SKEW (a test, default 1): multiplies the ratio SDL gets without the matching knowing, as a device at
+// plus a period. A device at the right rate keeps a ratio of 1.000x. The level line (MTF_TRACE=audio) gives the ratio.
+// MTF_AUDIO_SKEW (a test, default 1): multiplies the ratio SDL gets without the matching knowing, as a device at
 // another rate would (0.91875 is the player's 44 100 against 48 000). Render thread only.
 static void rate_match(Mixer *m) {
     if (!m->device_ok) return;
@@ -324,21 +324,21 @@ static void output_push(Mixer *m, const float *lr, int frames) {
     if (!m->device_ok) atomic_store(&m->rd, wr + (uint64_t)frames);   // no device: the ring only keeps the latest frames
 }
 
-// MKW_AUDIO_RAW=<path>: every rendered block (n samples) appended as float32 at the output rate and channels (stereo or
+// MTF_AUDIO_RAW=<path>: every rendered block (n samples) appended as float32 at the output rate and channels (stereo or
 // 5.1, the log says which), to look for gaps and jumps
 // inside the game's own mix (Adrià: cup movie audio cuts with no underrun and no voice run dry, live26 01/11/2026).
 static void raw_note(const float *lr, int n) {
     static FILE *f;
     static int state;   // 0 not opened yet, 1 writing, -1 off
     if (!state) {
-        const char *e = cfg_get("MKW_AUDIO_RAW");
+        const char *e = cfg_get("MTF_AUDIO_RAW");
         state = e && *e && (f = fopen(e, "wb")) ? 1 : -1;
         if (state > 0) rt_log("audio: raw output to %s (float32, the output's channels)", e);
     }
     if (state > 0) fwrite(lr, sizeof *lr, (size_t)n, f), fflush(f);
 }
 
-// Level meter (MKW_TRACE=audio): one line per 5 s of output, and the first nonzero frame.
+// Level meter (MTF_TRACE=audio): one line per 5 s of output, and the first nonzero frame.
 static void level_note(AudioRenderer *r, Mixer *m, const float *lr, int n) {   // n samples, m->ch per frame
     if (!(rt_trace & RT_TRACE_AUDIO)) return;
     int sound = 0, frames = n / m->ch;
@@ -433,10 +433,10 @@ void audio_mixer_open(AudioRenderer *r) {
     m->sink_written = calloc(sinks, sizeof(uint32_t));
     if (!m->sink_address || !m->sink_size || !m->sink_offset || !m->sink_old || !m->sink_written)
         rt_fatal("audio sink state allocation");
-    const char *pe = cfg_get("MKW_AUDIO_PREFILL_MS");
+    const char *pe = cfg_get("MTF_AUDIO_PREFILL_MS");
     m->prefill = prefill_blocks_for(pe);
     if (m->prefill < 0) {
-        rt_log("audio: MKW_AUDIO_PREFILL_MS=%s is not 0..500 ms: using 20", pe);
+        rt_log("audio: MTF_AUDIO_PREFILL_MS=%s is not 0..500 ms: using 20", pe);
         m->prefill = 4;
     }
     r->mixer = m;

@@ -1,4 +1,4 @@
-// --probe-share (MKW's own; zero-copy pools, MKW_UDMABUF, gfx/vk/mem/vk_mem_zc.c): guest pages swapped for a PlatShared's on
+// --probe-share (MKW's own; zero-copy pools, MTF_UDMABUF, gfx/vk/mem/vk_mem_zc.c): guest pages swapped for a PlatShared's on
 // 8 MiB of the runtime's own guest memory, without a GPU. Checked: every byte kept; no page marked as written by the swap
 // nor by reading it, exactly one by a write; the bytes written on one side seen on the other; a poke and a peek through a
 // no-access page; a read trap over shared pages; a file read in flight refuses the swap; a spill takes them and gives

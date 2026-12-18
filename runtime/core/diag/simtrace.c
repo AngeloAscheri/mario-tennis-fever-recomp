@@ -1,12 +1,12 @@
-// MKW_SIMTRACE=<file> (measurement, off by default): one line per event of the frame's pipeline, for the frame simulator
+// MTF_SIMTRACE=<file> (measurement, off by default): one line per event of the frame's pipeline, for the frame simulator
 // tools/run/framesim.py: the game's submits and its waits for them, the replay's recording of each submit, the simulated
-// GPU's run of it (MKW_GPU_SIM) and each present, each with CLOCK_MONOTONIC in ns and the thread.
+// GPU's run of it (MTF_GPU_SIM) and each present, each with CLOCK_MONOTONIC in ns and the thread.
 // Why: from 25 to 28/11/2026 the split-screen work took 157 game runs, 7 of them ceilings (one stage made free) and a
 // dozen «what if the game ran ahead» runs. With every stage's start and end of one run, the simulator replays the
 // same frames under another dependency or cost («the replay overlaps the GPU», «the replay costs nothing») in seconds,
 // after it reproduces the run it was taken from.
 // Lines: `ns event tid a b c`, events: sub (fence, handles, held: the game's submit), wb/we (a wait, begin/end, b its
-// kind: 0 for the GPU to reach fence a, any thread; 2 for the replay to issue fence a, MKW_FENCE_EARLY; 3 the frame
+// kind: 0 for the GPU to reach fence a, any thread; 2 for the replay to issue fence a, MTF_FENCE_EARLY; 3 the frame
 // bound, for the replay to handle present a; 4 a drain of everything queued, a the presents queued, c why), rb/re
 // (the replay records fence a: begin with its handles, end with whether it recorded), rp (the replay handled present
 // a), gpu (fence, start ns, end ns) and gpd (fence, draws, cost ns) of the simulated GPU, pr (the game presents frame
@@ -26,12 +26,12 @@ int simtrace_on(void) {
     if (!state) {
         plat_mutex_lock(&lock);
         if (!state) {
-            const char *p = cfg_get("MKW_SIMTRACE");
+            const char *p = cfg_get("MTF_SIMTRACE");
             out = p && *p ? fopen(p, "w") : NULL;
             if (out) {
                 setvbuf(out, NULL, _IOFBF, 1 << 20);
                 fputs("ns\tevent\ttid\ta\tb\tc\n", out);
-                rt_log("simtrace: pipeline events to %s (MKW_SIMTRACE, for tools/run/framesim.py)", p);
+                rt_log("simtrace: pipeline events to %s (MTF_SIMTRACE, for tools/run/framesim.py)", p);
             } else if (p && *p) {
                 rt_log("simtrace: cannot open %s: off", p);
             }

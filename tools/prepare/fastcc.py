@@ -6,7 +6,7 @@ for the same machine code (objdump identical; only section order and the version
 that line (zig's libc headers, the target, the flags); LLVM's clang runs it with each chunk's paths put in. Same
 version, same line: the objects keep zig's key, so either compiler's objects are reused by the other.
 zig compiles as before when the package has no clang, it does not start (a Linux older than glibc 2.34 or libstdc++
-of GCC 12), its version is not zig's, or MKW_SETUP_CC=zig. zig still links. Not run on its own.
+of GCC 12), its version is not zig's, or MTF_SETUP_CC=zig. zig still links. Not run on its own.
 
 Under Wine (Proton, the Windows package on Linux) this is the only compiler: zig.exe cannot lock its cache's manifest
 there and every `zig cc -c` ends in "checking cache failed: manifest_create Unexpected" (SteamOS, Proton 11.0,
@@ -100,8 +100,8 @@ def setup(
     before each set (the game code's; compile_c gives none, as its caller's own zig cc line has none)."""
     clang = clang_path(package)
     why = ""
-    if os.environ.get("MKW_SETUP_CC") == "zig":
-        why = "MKW_SETUP_CC=zig"
+    if os.environ.get("MTF_SETUP_CC") == "zig":
+        why = "MTF_SETUP_CC=zig"
     elif Path(zig_cc[0]).stem != "zig":
         why = f"the compiler is {zig_cc[0]}, not zig"
     elif not clang.is_file():

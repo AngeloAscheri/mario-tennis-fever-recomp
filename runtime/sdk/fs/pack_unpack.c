@@ -1,4 +1,4 @@
-// mkw --unpack PACKAGE DEST [PREFIX...]: files of a packed dump (.nup or .nx, pack.h) written out as loose files under
+// mtf --unpack PACKAGE DEST [PREFIX...]: files of a packed dump (.nup or .nx, pack.h) written out as loose files under
 // DEST (DEST/exefs/..., DEST/romfs/...), only those whose path starts with one of the PREFIXes ("exefs",
 // "romfs/Shader") when any is given. Why: the setup (tools/prepare/prepare.py) needs exefs/ as files and the RomFS's
 // shader archives, and for a .nx it has no reader of its own (NXFormat's is C++, here in nx.cpp); a .nup it reads
@@ -23,7 +23,7 @@ static int wanted(const char *path, int nprefix, char **prefix) {
 
 int pack_unpack_main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: mkw --unpack PACKAGE DEST [PREFIX...]\n");
+        fprintf(stderr, "usage: mtf --unpack PACKAGE DEST [PREFIX...]\n");
         return 2;
     }
     Pack *p = pack_open(argv[0]);

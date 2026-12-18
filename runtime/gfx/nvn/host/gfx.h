@@ -7,7 +7,7 @@
 // ---- moved from ov.h
 enum { OE_MSG_FOCUS_STATE_CHANGED = 15, OE_MSG_OPERATION_MODE_CHANGED = 30, OE_MSG_PERFORMANCE_MODE_CHANGED = 31 };
 void oe_push_message(uint32_t message);                   // ov_system.c
-void oe_set_focus(int in_focus);                          // ov_system.c: GetCurrentFocusState; MKW_ASSUME_FOCUS pins 1
+void oe_set_focus(int in_focus);                          // ov_system.c: GetCurrentFocusState; MTF_ASSUME_FOCUS pins 1
 int oe_hold_focus(int out, int suspend);                  // ov_system.c: a plugin or the pause holds the game out of focus; 1 suspended
 int oe_suspended(void);                                   // ov_system.c: 1 while a hold suspends the game (audren.c stops)
 typedef struct { uint64_t alloc, free, realloc, user; } OvNvAllocator;
@@ -27,7 +27,7 @@ float gfx_hdr_headroom(void);   // peak over paper white for the RenoDX programs
 int gfx_rdx_patch(uint32_t *w, uint64_t n, uint32_t id, float v);   // a RenoDX program's constant (gfx_rdx.c)
 int gfx_hdr_output(uint16_t *peak, uint16_t *white);       // 1: the window shows HDR10 (peak, paper white nits)
 void gfx_hdr_asked(void);   // the game asked nn::vi for the HDR status: it draws HDR, an HDR10 swapchain may be made
-// 1: a game window on the display of that SDL window (the start screen's) would get HDR10: MKW_HDR is not off and the
+// 1: a game window on the display of that SDL window (the start screen's) would get HDR10: MTF_HDR is not off and the
 // display is in HDR, or the window system cannot tell (the surface then decides at the start)
 int gfx_hdr_expected(void *sdl_window);
 void gfx_hdr_to_srgb8(const uint8_t *in, uint8_t *out, size_t px, int a2r);   // 10-bit PQ to sRGB bytes at paper white
@@ -41,7 +41,7 @@ int gfx_window_paused(void);
 int gfx_window_lines(void);   // lines of the picture the window will show (monitor in fullscreen); 0 unknown
 int gfx_window_shape(int *w, int *h);   // its width and lines; 0 unknown (w and h then untouched)
 // The rectangle {x, y, w, h} of the game's 16:9 canvas in the last present (the picture, or its middle 16:9 with
-// MKW_ASPECT: gfx_canvas_rect), as fractions of the window: the touch screen's panel (input/input_touch.c); the whole
+// MTF_ASPECT: gfx_canvas_rect), as fractions of the window: the touch screen's panel (input/input_touch.c); the whole
 // window before the first present. Any thread.
 void gfx_picture_rect(float out[4]);
 void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]);
@@ -74,7 +74,7 @@ uint32_t *spirv_int_io(const uint32_t *w, uint64_t n, uint32_t umask, uint32_t s
 // out_n is zero on failure. Neither diagnostic changes the input module.
 uint32_t *spirv_int_images(const uint32_t *w, uint64_t n, uint64_t umask, uint64_t smask, uint64_t *out_n,
                            const char **why);
-uint64_t gfx_shader_count(void);                           // shaders in memory (MKW_TRACE=perf, flight recorder)
+uint64_t gfx_shader_count(void);                           // shaders in memory (MTF_TRACE=perf, flight recorder)
 const uint8_t *gfx_shader_key(const GfxShader *s);          // the 32-byte cache key (program key; variants their own)
 const uint8_t *gfx_shader_input_id(const GfxShader *s);     // the 32-byte id in pipeline key records: the program key
 // By program key from memory or the prepared directory. NULL if absent.
@@ -143,7 +143,7 @@ GfxMeshOutput gfx_shader_mesh_output(const GfxShader *s); // mesh-as-compute scr
 const GfxShader *gfx_shader_cs_variant(const GfxShader *s);
 int gfx_shader_cs_of_mesh(const GfxShader *s);
 // A program translated with SM86_BINDLESS (sm86/translate/glsl/bindless.py): its constant banks and storage buffers
-// are read through the per-draw row the replay writes (vk_exec_bl.c, MKW_BINDLESS), the row's address in the push
+// are read through the per-draw row the replay writes (vk_exec_bl.c, MTF_BINDLESS), the row's address in the push
 // constants.
 int gfx_shader_bindless(const GfxShader *s);
 // The ids of the module's variables in the global set (DescriptorSet 2: SM86_BINDLESS=2's arrays of views and samplers),
@@ -173,7 +173,7 @@ typedef struct {
     int  (*fence_wait)(uint64_t value, uint64_t timeout_ns);   // 1 reached; caller has given its core up
     uint64_t (*fence_done)(void);                          // highest value whose side effects are written
     uint64_t (*fence_queued)(void);                        // newest value the GPU may be running (a part queued)
-    // 1 once every part of value is recorded and handed to the GPU queue (MKW_FENCE_EARLY); NULL: no such point
+    // 1 once every part of value is recorded and handed to the GPU queue (MTF_FENCE_EARLY); NULL: no such point
     int  (*fence_wait_issued)(uint64_t value, uint64_t timeout_ns);
     // Queues the present and returns at once; the host present goes out at at_ns (kern_now_ns clock), at once when that
     // has passed or at_ns is 0.
@@ -192,10 +192,10 @@ typedef struct {
 } GfxBackend;
 extern const GfxBackend gfx_null_backend, gfx_vulkan_backend;
 // The front end fills every held submission now (nvn_qorder.c), as they stand: the back end's replay reached one still
-// empty and waited MKW_QUEUE_HOLD_MS, a present or a drain is queued behind them. Not under a back-end lock: it fills
+// empty and waited MTF_QUEUE_HOLD_MS, a present or a drain is queued behind them. Not under a back-end lock: it fills
 // through held_fill. Returns the waits it let go.
 int gfx_held_force(void);
-const GfxBackend *gfx_backend(void);                       // MKW_GPU=null|vulkan (default vulkan)
+const GfxBackend *gfx_backend(void);                       // MTF_GPU=null|vulkan (default vulkan)
 
 // ---- NVN front end (nvn_procs.c)
 void nvn_procs_register(void);                             // hostfn_register every proc; before hostfn_seal (ov_gfx.c)

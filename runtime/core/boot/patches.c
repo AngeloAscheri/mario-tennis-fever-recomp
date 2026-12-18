@@ -26,11 +26,11 @@
 #include "version.h"
 #include "vk.h"
 
-#define OUTPUT_SIZE 0xfd0   // patch page offset of the output size (recomp/patches-mkw.txt, set output)
+#define OUTPUT_SIZE 0xfd0   // patch page offset of the output size (recomp/patches-mtf.txt, set output)
 #define OUTPUT_SCENE_SCALE 0.65   // the docked scene renders at this share of For3D (sdk/fs/romfs_res.c SCENE_SCALE)
 #define SHADOW_HOST 0xfc0   // patch page offset of host_shadow_rb (set shadow)
 #define SEED_HOST 0xfb0     // patch page offset of host_seed_tick (set seed)
-                            // 0xfa0: game.c host_frame_update (MKW_FPS)
+                            // 0xfa0: game.c host_frame_update (MTF_FPS)
 #define SHADOW_POOL_HOST 0xf90   // patch page offset of host_shadow_pool (set shadow)
 #define CAMERA_FOV_HOST 0xf30    // race camera FOV before its caches and projection/frustum updates
 #define ASPECT_HOST 0xf80        // patch page offset of host_aspect (set aspect)
@@ -75,12 +75,12 @@ static void host_motion_budget(Cpu *c) {
     memcpy(&c->v[1], &budget, sizeof budget);
 }
 
-// The shadow set: MKW_SHADOW_SIZE (Graphics tab) in place of the cascaded shadow map size the game picks (3072 docked,
+// The shadow set: MTF_SHADOW_SIZE (Graphics tab) in place of the cascaded shadow map size the game picks (3072 docked,
 // 2048 handheld). Only a square buffer of 512 or more is resized: what the site's caller (main+0x22d45c) creates.
 static uint32_t shadow_size;
 // The second pool of the render-buffer allocator (shadow_second_pool): the bytes a map over 3072 grows, the bytes the
 // scene's targets grow over 1440 lines (1.8.0's 2160 layer makes them 3840x2160 and the game's pool runs out with the
-// console's map too: #255, s255c), and MKW_RB_EXTRA_MIB more.
+// console's map too: #255, s255c), and MTF_RB_EXTRA_MIB more.
 static uint32_t rb_extra_mib, scene_lines;
 static uint64_t rb_obj;   // the render-buffer allocator (host_shadow_pool)
 static int rb_pool_done, rb_pool_ok;
@@ -119,7 +119,7 @@ static void host_shadow_rb(Cpu *c) {
         if (shadow_size <= 3072 || rb_pool_ok) {
             static int logs;   // the game creates it again on every course change (#51: 43 000 lines in one log)
             if (*w != shadow_size && logs++ < 4)
-                rt_log("patches: shadow map %ux%u instead of %ux%u (MKW_SHADOW_SIZE)", shadow_size, shadow_size, *w, *h);
+                rt_log("patches: shadow map %ux%u instead of %ux%u (MTF_SHADOW_SIZE)", shadow_size, shadow_size, *w, *h);
             *w = *h = shadow_size;
         }
     }
@@ -133,7 +133,7 @@ static void host_shadow_rb(Cpu *c) {
 // fixed-size heaps count on and it fails at boot (l9-d, l9-f, l9-k); the allocator adds a pool when full only with a
 // heap in its config (+0x30; MKW's is 0) and a free slot in its pool table (it has one), from a heap that by then is
 // full (l9-j); and the game's heaps keep ~146 MiB after boot, less than 2160 needs (s255d). So the table gets two
-// slots (recomp/patches-mkw.txt) and, when the first map is made after boot, the second pool comes from memory of the
+// slots (recomp/patches-mtf.txt) and, when the first map is made after boot, the second pool comes from memory of the
 // runtime's own (mem_runtime_alloc) under a pead::ExpHeap of ours, taking nothing from the game.
 static void host_shadow_pool(Cpu *c) {
     rb_obj = c->x[0];
@@ -174,13 +174,13 @@ static int shadow_second_pool(Cpu *c) {
         (*table)[1] = pool;
     }
     rt_log("patches: render-buffer allocator: %s second pool of %#llx bytes on the runtime's own heap %#llx (shadow map "
-           "%u, scene %u lines, MKW_RB_EXTRA_MIB %u)", pool ? "a" : "no", (unsigned long long)size,
+           "%u, scene %u lines, MTF_RB_EXTRA_MIB %u)", pool ? "a" : "no", (unsigned long long)size,
            (unsigned long long)heap, shadow_size, scene_lines, rb_extra_mib);
     for (int i = 0; i < 4; i++) c->x[i] = a[i];
     return pool != 0;
 }
 
-// The seed set: MKW_SEED (Hacks tab) in place of the clock the game seeds its random generator with (core/hacks/seed.c).
+// The seed set: MTF_SEED (Hacks tab) in place of the clock the game seeds its random generator with (core/hacks/seed.c).
 // Random::Random (main+0x922070 and 0x1558598) builds dozens of generators from several threads through one call site
 // (hk-s4a/c: the same sites, another course): those two are told apart by their creator, whose return address their
 // prologue saved at [sp+8] and [sp].
@@ -197,7 +197,7 @@ static void host_seed_tick(Cpu *c) {
 // when high - 1 == the substep, so a 0 never finishes (fps-libres: the 120 Hz hang of lhz120tt2-gc8, 13 runs of 13).
 // What counts the interval as 60 Hz frames (a timer compared with 61) loads LogicData.frames60 instead, and each
 // constant of a fixed 1/60 s step (t += 1/60, 60 steps a second) loads its N Hz value: the logichz sites of
-// recomp/patches-mkw*.txt.
+// recomp/patches-mtf*.txt.
 typedef struct {
     float step;          // 1/N s, for 1/60
     float rate;          // N, for 60.0
@@ -209,7 +209,7 @@ typedef struct {
     float rate_below;    // N * 59.999996 / 60, for phive's grid rate 59.999996 (0x426fffff) next to its 1/60 step
     float neg_step;      // -1/N, for -1/60
 } LogicData;
-_Static_assert(sizeof(LogicData) == 36, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+_Static_assert(sizeof(LogicData) == 36, "recomp/patches-mtf*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc, logic_acc_hz;  // 60 Hz frames owed times N, below N: the game thread alone runs it
 static const RtPatchSlot *logic_slots;    // the game code's slot lines (recomp/patches.py), from logic_hz_set
@@ -270,29 +270,29 @@ static void logic_hz_set(const RtGame *g) {
     for (int i = 0; i < g->npatch_sets; i++)
         if (!strcmp(g->patch_sets[i].name, "logichz")) {
             g->patch_on[i] = frame_logic_hz() != 60;
-            if (frame_logic_hz() != 60) rt_log("game: logic at %d Hz (MKW_LOGIC_HZ, set logichz on)", frame_logic_hz());
+            if (frame_logic_hz() != 60) rt_log("game: logic at %d Hz (MTF_LOGIC_HZ, set logichz on)", frame_logic_hz());
             return;
         }
-    if (frame_logic_hz() != 60) rt_log("game: MKW_LOGIC_HZ=%d needs the logichz set, not in this game code: 60 Hz",
+    if (frame_logic_hz() != 60) rt_log("game: MTF_LOGIC_HZ=%d needs the logichz set, not in this game code: 60 Hz",
                                        frame_logic_hz());
     frame_logic_hz_60();
 }
 
 static void seed_set(const RtGame *g) {
     for (int i = 0; i < g->npatch_sets; i++)
-        if (!strcmp(g->patch_sets[i].name, "seed")) g->patch_on[i] = *cfg_value("MKW_SEED") != 0;
+        if (!strcmp(g->patch_sets[i].name, "seed")) g->patch_on[i] = *cfg_value("MTF_SEED") != 0;
 }
 
 static void shadow_set(const RtGame *g) {
-    shadow_size = (uint32_t)cfg_int_in("MKW_SHADOW_SIZE", 0, 4096);   // "console": 0
-    const char *extra = cfg_get("MKW_RB_EXTRA_MIB"), *res = cfg_value("MKW_RESOLUTION");
+    shadow_size = (uint32_t)cfg_int_in("MTF_SHADOW_SIZE", 0, 4096);   // "console": 0
+    const char *extra = cfg_get("MTF_RB_EXTRA_MIB"), *res = cfg_value("MTF_RESOLUTION");
     rb_extra_mib = extra ? (uint32_t)atoi(extra) : 0;
-    scene_lines = strcmp(res, "original") ? (uint32_t)cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0;   // the targets' lines (romfs_res.c)
+    scene_lines = strcmp(res, "original") ? (uint32_t)cfg_int_in("MTF_RESOLUTION", 0, 4320) : 0;   // the targets' lines (romfs_res.c)
     for (int i = 0; i < g->npatch_sets; i++)
         if (!strcmp(g->patch_sets[i].name, "shadow")) g->patch_on[i] = shadow_size != 0 || second_pool_bytes() != 0;
 }
 
-// The aspect set: MKW_ASPECT (Screen tab) wider than 16:9 shows more at the sides (Hor+): 21:9, 32:9, 48:9 or the window's
+// The aspect set: MTF_ASPECT (Screen tab) wider than 16:9 shows more at the sides (Hor+): 21:9, 32:9, 48:9 or the window's
 // own. Window also extends vertically below 16:9 (Vert+, set vertplus: the race FOV, version.c). Each camera's aspect
 // follows the output (host_aspect/output_size); the 2D layouts fit without stretching (host_ui_proj).
 static float aspect_out;     // the output's width / height; 0: 16:9, the set off
@@ -300,7 +300,7 @@ static float aspect_scale;   // aspect_out / (16 / 9)
 static int ui_projection_early;   // regenerated 1.8.0 DrawInfo writers (set uiproj)
 
 static float aspect_of(void) {
-    const char *a = cfg_value("MKW_ASPECT");
+    const char *a = cfg_value("MTF_ASPECT");
     int w = 16, h = 9;
     if (!strcmp(a, "window")) gfx_window_shape(&w, &h);
     else sscanf(a, "%d:%d", &w, &h);
@@ -381,7 +381,7 @@ static uint64_t display_fit(uint64_t wh) {
 static void display_note(uint64_t wh, uint64_t fitted) {
     static int logged;
     if (fitted != wh && !logged++)
-        rt_log("patches: display %ux%u made %ux%u (MKW_ASPECT, output %ux%u)", (unsigned)wh, (unsigned)(wh >> 32),
+        rt_log("patches: display %ux%u made %ux%u (MTF_ASPECT, output %ux%u)", (unsigned)wh, (unsigned)(wh >> 32),
                (unsigned)fitted, (unsigned)(fitted >> 32), output_wh[0], output_wh[1]);
 }
 
@@ -405,7 +405,7 @@ static void host_display_set(Cpu *c) {
     display_note(wh, fitted);
 }
 
-// In place of fdiv s0, s0, s1 (recomp/patches-mkw.txt): the camera's aspect, fitted.
+// In place of fdiv s0, s0, s1 (recomp/patches-mtf.txt): the camera's aspect, fitted.
 static void host_aspect(Cpu *c) {
     float w, h;
     memcpy(&w, &c->v[0], sizeof w), memcpy(&h, &c->v[1], sizeof h);
@@ -436,13 +436,13 @@ static int is_16x9(const float *m) {
 // that page to the end of its committed run (a bench of ours: 5 us for 2 MiB, 195 us for 64 MiB, 7.2 ms for 1 GiB)
 // inside the reservation the replay thread's GetWriteWatch reads, and the two contend. A pane is a nn::ui2d object in
 // the game's memory, which memory.c's books answer with no system call (mem_guest_readable); the platform is asked
-// only where they cannot vouch for the range. Windows, 1.8.0 at 3440x1440, a session of two races with MKW_AB=10
+// only where they cannot vouch for the range. Windows, 1.8.0 at 3440x1440, a session of two races with MTF_AB=10
 // (25/11/2026): about 3 800 checks a second, whose VirtualQuery calls took 0.49 s of the game's threads a second;
 // with the books, GetWriteWatch took 11 us a query instead of 81 (the same ~175 queries a race frame) and the replay
 // 9.0 ms a race frame instead of 21.1. In check mode (the title, then a Grand Prix) the books answered all 2.9 million
 // checks, the same as the platform each time.
-// MKW_UI_PANE_MAP (default 1; "ab": the books in the MKW_AB B blocks only): 0 asks the platform every time, as before;
-// check asks both and keeps the platform's answer, counting where they differ. With MKW_TRACE=perf, or in check mode,
+// MTF_UI_PANE_MAP (default 1; "ab": the books in the MTF_AB B blocks only): 0 asks the platform every time, as before;
+// check asks both and keeps the platform's answer, counting where they differ. With MTF_TRACE=perf, or in check mode,
 // a line every 10 s counts the checks, those the books answered and the platform's calls with their time.
 enum { PANE_CHECKS, PANE_BOOKS, PANE_ASKED, PANE_ASK_NS, PANE_ASK_MAX_NS, PANE_BOOKS_ONLY, PANE_PLAT_ONLY, PANE_STATS };
 static volatile int64_t pane_stat[2][PANE_STATS];   // [rt_ab()]
@@ -452,14 +452,14 @@ static volatile int pane_mode_v = -1;                // 0, 1, 2 (ab), 3 (check)
 static int pane_mode(void) {
     int m = __atomic_load_n(&pane_mode_v, __ATOMIC_ACQUIRE);
     if (m >= 0) return m;
-    const char *e = cfg_get("MKW_UI_PANE_MAP");
+    const char *e = cfg_get("MTF_UI_PANE_MAP");
     m = e && !strcmp(e, "check") ? 3 : rt_knob("UI_PANE_MAP", "1");
     int unset = -1;
     if (!__atomic_compare_exchange_n(&pane_mode_v, &unset, m, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return unset;
     if (e && *e && strcmp(e, "0") && strcmp(e, "1") && strcmp(e, "ab") && strcmp(e, "check"))
-        rt_log("patches: MKW_UI_PANE_MAP=%s is not 0, 1, ab or check: 1", e);
+        rt_log("patches: MTF_UI_PANE_MAP=%s is not 0, 1, ab or check: 1", e);
     if (m != 1)
-        rt_log("patches: UI pane checks by %s (MKW_UI_PANE_MAP)", m == 0 ? "the platform"
+        rt_log("patches: UI pane checks by %s (MTF_UI_PANE_MAP)", m == 0 ? "the platform"
                                                                   : m == 2 ? "the game's books in the B blocks"
                                                                            : "both, the platform's answer kept");
     return m;
@@ -470,7 +470,7 @@ static void pane_report(void) {
     if (last && now - last < 10000000000ll) return;
     if (!__atomic_compare_exchange_n(&pane_report_ns, &last, now, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) || !last)
         return;
-    const char *ab = cfg_get("MKW_AB");
+    const char *ab = cfg_get("MTF_AB");
     int ab_on = ab && atof(ab) > 0;   // the lines name the blocks
     for (int b = 0; b < 2; b++) {
         int64_t v[PANE_STATS];
@@ -573,7 +573,7 @@ static void host_ui_set(Cpu *c) {
         scale = ui_viewport_scale(c->x[0]);
         if (scale > 0) aspect_ui_fit(m, scale);
     }
-    if (seqwatch_probe()) {   // MKW_PROBE: each fit in its window, with the viewport it took (#561's split menus)
+    if (seqwatch_probe()) {   // MTF_PROBE: each fit in its window, with the viewport it took (#561's split menus)
         float r[4];
         int renderer = ui_viewport_rect(c->x[0], r);
         rt_log("patches: probe uiset frame %llu di %#llx renderer %d rect %g,%g,%g,%g x %g,%g -> %g,%g scale %g "
@@ -691,7 +691,7 @@ static void ui_prompt_place(float *g, int ax, float scale) {
     }
 }
 
-// ---- The HUD and the menus' chrome at the screen edges (MKW_HUD_POSITION=edges, opt-in; 1.0.0 and 1.8.0)
+// ---- The HUD and the menus' chrome at the screen edges (MTF_HUD_POSITION=edges, opt-in; 1.0.0 and 1.8.0)
 // The 2D is fitted to the middle 16:9 of a wider or taller picture (host_ui_proj). Like CSS position: fixed, the HUD
 // and the menus' chrome (header and footer bands, title telops, button prompts) go to their own screen edge or corner,
 // and content (lists, grids, 3D previews, dialogs) stays in the middle. MKW places every pane by a translation from the
@@ -727,7 +727,7 @@ static void ui_prompt_place(float *g, int ax, float scale) {
 //     racers' and items' map icons (MapIcon_00/01, their own layouts, also placed by code) inside its rect move with it.
 //   HUD_SUBMAP: free roam's round minimap (SubMonitor): to its edge as HUD_EDGE, and the map icons inside its rect
 //     move with it (outside a race too; hud_map_icon).
-// Names, parents, positions and animations: the 1.8.0 layouts (names, numbers and flags only) and MKW_HUD_PROBE logs.
+// Names, parents, positions and animations: the 1.8.0 layouts (names, numbers and flags only) and MTF_HUD_PROBE logs.
 enum { HUD_EDGE, HUD_BAND, HUD_GROUP, HUD_WIDEN, HUD_MINIMAP, HUD_SUBMAP };
 #define HUD_ZONE 300.0f
 typedef struct { const char *layout, *pane, *parent; int depth, ax, ay, kind; } HudAnchor;
@@ -922,11 +922,11 @@ static struct { uint64_t root; int layout; } hud_roots[HUD_ROOTS];
 static unsigned hud_roots_next;
 static int hud_probe_mode(void) {
     static int mode = -1;
-    if (mode < 0) mode = cfg_get("MKW_HUD_PROBE") ? atoi(cfg_get("MKW_HUD_PROBE")) : 0;
+    if (mode < 0) mode = cfg_get("MTF_HUD_PROBE") ? atoi(cfg_get("MTF_HUD_PROBE")) : 0;
     return mode;
 }
 
-// MKW_HUD_PROBE=5: an unknown layout's whole signature input (depth and name of each pane at depths 1 to 3)
+// MTF_HUD_PROBE=5: an unknown layout's whole signature input (depth and name of each pane at depths 1 to 3)
 static void hud_probe_names(uint64_t pane, int depth, int *budget) {
     uint64_t head = pane + 0x20, node = *(const uint64_t *)(uintptr_t)head;
     while (node && node != head && --*budget > 0) {
@@ -1100,7 +1100,7 @@ static int hud_map_icon(uint64_t pane, const float *g, int layout) {
     return in && race_scene_course();
 }
 
-// MKW_HUD_PROBE=1: each distinct pane/parent/grandparent with its global position, once (finding anchors in a run)
+// MTF_HUD_PROBE=1: each distinct pane/parent/grandparent with its global position, once (finding anchors in a run)
 static void hud_probe(uint64_t pane, const float *g) {
     static int n;
     if (hud_probe_mode() != 1 || n >= 2000) return;
@@ -1117,7 +1117,7 @@ static void hud_probe(uint64_t pane, const float *g) {
            (unsigned long long)frame_step_ticks());
 }
 
-// MKW_HUD_PROBE=4: each anchor's first move (layout, pane, its rest position and offset)
+// MTF_HUD_PROBE=4: each anchor's first move (layout, pane, its rest position and offset)
 static void hud_probe_dock(const HudAnchor *a, const float *g, float dx, float dy) {
     static unsigned char seen[sizeof hud_anchors / sizeof *hud_anchors];
     size_t i = (size_t)(a - hud_anchors);
@@ -1129,7 +1129,7 @@ static void hud_probe_dock(const HudAnchor *a, const float *g, float dx, float d
 
 static int hud_edges(void) {
     static int on = -1;
-    if (on < 0) on = !strcmp(cfg_value("MKW_HUD_POSITION"), "edges");
+    if (on < 0) on = !strcmp(cfg_value("MTF_HUD_POSITION"), "edges");
     return on;
 }
 
@@ -1188,7 +1188,7 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
 }
 
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
-// the builder itself, then a list mask, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
+// the builder itself, then a list mask, a prompt or (MTF_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
 static void host_pane_matrix(Cpu *c) {
     static int resolved;   // a flag, not a counter: once++ on every pane overflowed a signed int (UB) in a long run
@@ -1266,7 +1266,7 @@ static void host_ui_proj(Cpu *c) {
         float d = (tx > 0 ? 0.5f : -0.5f) * (1 - 1 / aspect_scale);
         for (int i = 0; i < 4; i++) m[i] += d * m[12 + i];
     }
-    if (seqwatch_probe())   // MKW_PROBE: every 2D projection setup in its window (the split HUD's digits, uw18-uw20)
+    if (seqwatch_probe())   // MTF_PROBE: every 2D projection setup in its window (the split HUD's digits, uw18-uw20)
         rt_log("patches: probe ui2d frame %llu di %#llx x %g -> %g lr main+%#llx full %d tx %g moved %d",
                (unsigned long long)frame_step_ticks(), (unsigned long long)c->x[0], s[0], m[0],
                (unsigned long long)(c->x[30] - 0x7000000000ull), full, full == -1 ? 0 : tx, moved);
@@ -1303,8 +1303,8 @@ static void host_ui_rows2(Cpu *c) {
 // view-projection 20-23). The screen effects are draw group 7 of the group draw main+0x14df10 (its w3, kept in x27
 // and saved by main+0xd58f8's prologue at [x29 + 0x18]; the world's effects are groups 2 and 12): RtVersion
 // fx_group_lr is main+0xd58f8's return there, fx_group_frame/word where the group is saved and fx_screen_group the
-// group (wi425i-j). MKW_FX_WIDE_LR=all
-// (diagnosis) widens every copy there; with MKW_PROBE, each copy in the window logs its site, slot, group, return
+// group (wi425i-j). MTF_FX_WIDE_LR=all
+// (diagnosis) widens every copy there; with MTF_PROBE, each copy in the window logs its site, slot, group, return
 // addresses and GPU buffer.
 static int fx_wide_all = -1;
 
@@ -1314,9 +1314,9 @@ static void host_fx_view(Cpu *c) {
     if (aspect_scale <= 1) return;
     int all = __atomic_load_n(&fx_wide_all, __ATOMIC_ACQUIRE);
     if (all < 0) {
-        const char *e = cfg_get("MKW_FX_WIDE_LR");
+        const char *e = cfg_get("MTF_FX_WIDE_LR");
         all = e && !strcmp(e, "all");
-        if (all) rt_log("patches: every effect view at 16:9 (MKW_FX_WIDE_LR all)");
+        if (all) rt_log("patches: every effect view at 16:9 (MTF_FX_WIDE_LR all)");
         __atomic_store_n(&fx_wide_all, all, __ATOMIC_RELEASE);
     }
     // the copy's frame record (x29) holds its caller's (main+0xd58f8's) frame and return address; one up, the group
@@ -1355,8 +1355,8 @@ static void aspect_set(const RtGame *g) {
         rt_log("patches: tall Window needs regenerated game code with the vertplus FOV set; keeping 16:9");
         aspect_out = 0;
     }
-    if (!aspect_out && strcmp(cfg_value("MKW_ASPECT"), "16:9") && !has_set(g, "aspect"))
-        rt_log("patches: MKW_ASPECT %s has no effect on game version %s (no aspect set)", cfg_value("MKW_ASPECT"),
+    if (!aspect_out && strcmp(cfg_value("MTF_ASPECT"), "16:9") && !has_set(g, "aspect"))
+        rt_log("patches: MTF_ASPECT %s has no effect on game version %s (no aspect set)", cfg_value("MTF_ASPECT"),
                rt_version()->display);
     aspect_scale = aspect_out / (16.0f / 9);
     ui_projection_early = aspect_out != 0 && has_set(g, "uiproj");
@@ -1368,16 +1368,16 @@ static void aspect_set(const RtGame *g) {
         if (!strcmp(g->patch_sets[i].name, "uiproj")) g->patch_on[i] = ui_projection_early;
         if (!strcmp(g->patch_sets[i].name, "display")) g->patch_on[i] = aspect_out != 0;   // 1.8.0's table only
     }
-    if (aspect_out) rt_log("patches: camera aspect %.3f, x%.3f over 16:9 (MKW_ASPECT %s)", aspect_out, aspect_scale,
-                           cfg_value("MKW_ASPECT"));
+    if (aspect_out) rt_log("patches: camera aspect %.3f, x%.3f over 16:9 (MTF_ASPECT %s)", aspect_out, aspect_scale,
+                           cfg_value("MTF_ASPECT"));
 }
 
-// The output set: with MKW_RESOLUTION not original, that resolution's lines at 16:9 (720: 1280x720) in place of the
+// The output set: with MTF_RESOLUTION not original, that resolution's lines at 16:9 (720: 1280x720) in place of the
 // output the game fixes in code (1.0.0 2560x1440, 1.8.0 3840x2160: RtVersion.output_lines); with original, the lines
 // the picture gets in the window when fewer than that
 // (Adrià 08/11/2026: the present shrank 2560x1440 to a 1080-line window with its 2x2 bilinear blit, jagged edges,
-// nit-off; a smaller output goes through FSR instead). MKW_OUTPUT_PATCH=0 keeps the game's at any resolution. With
-// MKW_ASPECT set, the width is the lines times that aspect (1440 lines when nothing else sets them).
+// nit-off; a smaller output goes through FSR instead). MTF_OUTPUT_PATCH=0 keeps the game's at any resolution. With
+// MTF_ASPECT set, the width is the lines times that aspect (1440 lines when nothing else sets them).
 static void aspect_tall_target(uint32_t wh[2], int lines, float aspect, int native_w, int native_h) {
     // Keep horizontal resolution; add render rows rather than shrinking the image's width.
     wh[0] = (uint32_t)(lines * 16 / 9);
@@ -1386,24 +1386,24 @@ static void aspect_tall_target(uint32_t wh[2], int lines, float aspect, int nati
 }
 
 static void output_size(const RtGame *g) {
-    const char *res = cfg_value("MKW_RESOLUTION"), *off = cfg_get("MKW_OUTPUT_PATCH");
-    int lines = strcmp(res, "original") ? cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0, native = rt_version()->output_lines;
+    const char *res = cfg_value("MTF_RESOLUTION"), *off = cfg_get("MTF_OUTPUT_PATCH");
+    int lines = strcmp(res, "original") ? cfg_int_in("MTF_RESOLUTION", 0, 4320) : 0, native = rt_version()->output_lines;
     // 1.8.0 draws its last pass at the screen render's size (2560x1440 at original) whatever the output: an output
     // with fewer lines cuts the picture to its top-left corner (pr450-180b/d, vp 2560x1440 on a 1280x800 texture).
-    // Its output keeps at least those lines, 16:9; the present stretches the crop to MKW_ASPECT (gfx_present.c).
+    // Its output keeps at least those lines, 16:9; the present stretches the crop to MTF_ASPECT (gfx_present.c).
     int at_screen = rt_version()->final_at_screen;
     if (!lines && !at_screen) {
         // the lines the picture gets in the window: fewer than the window's when it is narrower than the picture and
-        // the present letterboxes it (gfx_fit_rect, MKW_PICTURE_FIT=keep). A 16:9 picture on the Steam Deck's
+        // the present letterboxes it (gfx_fit_rect, MTF_PICTURE_FIT=keep). A 16:9 picture on the Steam Deck's
         // 1280x800 gets 720, and an output of 800 lines (1422x800, 1.23 times the pixels) was shrunk to them.
         int w = 0, h = 0;
         if (gfx_window_shape(&w, &h)) {
             float a = aspect_out ? aspect_out : 16.0f / 9;
-            if (w > 0 && strcmp(cfg_value("MKW_PICTURE_FIT"), "stretch") && w < h * a) h = (int)(w / a + 0.5f);
+            if (w > 0 && strcmp(cfg_value("MTF_PICTURE_FIT"), "stretch") && w < h * a) h = (int)(w / a + 0.5f);
             if (h >= 360 && h < native) lines = h;
             // with a temporal upscaler (gfx/vk/exec/vk_temporal.c) a taller window gets its own lines: the upscaler and
             // the HUD then reach the window at its resolution instead of being scaled up from the game's own output
-            else if (h > native && strcmp(cfg_value("MKW_TEMPORAL"), "off")) lines = h;
+            else if (h > native && strcmp(cfg_value("MTF_TEMPORAL"), "off")) lines = h;
         }
     }
     if (!lines && aspect_out && !(at_screen && aspect_scale < 1)) lines = 1440;
@@ -1443,8 +1443,8 @@ static void output_size(const RtGame *g) {
         output_wh[0] = wh[0], output_wh[1] = wh[1];
         memcpy((void *)(uintptr_t)(g->patch_page + OUTPUT_SIZE), wh, sizeof wh);
         g->patch_on[i] = 1;
-        rt_log("patches: game output %ux%u instead of %dx%d (MKW_RESOLUTION %s, MKW_ASPECT %s, window lines %d)",
-               wh[0], wh[1], native * 16 / 9, native, res, cfg_value("MKW_ASPECT"), gfx_window_lines());
+        rt_log("patches: game output %ux%u instead of %dx%d (MTF_RESOLUTION %s, MTF_ASPECT %s, window lines %d)",
+               wh[0], wh[1], native * 16 / 9, native, res, cfg_value("MTF_ASPECT"), gfx_window_lines());
         return;
     }
 }
@@ -1452,7 +1452,7 @@ static void output_size(const RtGame *g) {
 void rt_patches_init(void) {
     const RtGame *g = rt_game();
     if (!g->npatch_sets) {
-        logic_hz_set(g);   // no sets: MKW_LOGIC_HZ back to 60
+        logic_hz_set(g);   // no sets: MTF_LOGIC_HZ back to 60
         return;
     }
     if (!plat_mem_commit(g->patch_page, 0x1000))
@@ -1479,7 +1479,7 @@ void rt_patches_init(void) {
     frame_rate_init(g->patch_page);
 }
 
-// The camera set (recomp/patches-mkw-180.txt): the console with no camera attached. main+0xcdebc0, which opens the
+// The camera set (recomp/patches-mtf-180.txt): the console with no camera attached. main+0xcdebc0, which opens the
 // camera service, does not run; in place of main+0xcdc560, which attaches that service's event to the
 // SystemEventType at x0, the event is a real one that never fires, and the global the service object lives in
 // (version.c camera_service) gets a stand-in whose every request fails as a camera that is not there: result
@@ -1499,7 +1499,7 @@ static void host_camera_event(Cpu *c) {
         for (int i = 0; i < CAMERA_SLOTS; i++) vt[i] = i == 0xd8 / 8 ? camera_absent_fn : camera_unavailable_fn;
         obj[0] = (uint64_t)(uintptr_t)vt;
         *(uint64_t *)(uintptr_t)at = (uint64_t)(uintptr_t)obj;
-        rt_log("patches: no camera: the camera service is a stand-in whose requests fail (MKW_CAMERA_SKIP)");
+        rt_log("patches: no camera: the camera service is a stand-in whose requests fail (MTF_CAMERA_SKIP)");
     }
     rt_call(c, create, 3, ev, 0, 0);
 }

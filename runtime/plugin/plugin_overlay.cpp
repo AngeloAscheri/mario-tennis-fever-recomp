@@ -1,4 +1,4 @@
-// The plugins' drawings over the picture (mkw_plugin.h overlay_set, overlay_show), laid out in the in-game menu's
+// The plugins' drawings over the picture (mtf_plugin.h overlay_set, overlay_show), laid out in the in-game menu's
 // overlay frame (ui/menu/menu.cpp) on the present thread. Each drawing has a draw list of its own, put under every
 // list of ImGui's when the frame is rendered: under the menu and its dimming, the number pad and the notices, which
 // the player must always reach.
@@ -127,7 +127,7 @@ extern "C" void plugin_overlay_show(MkwOverlayFn fn, int on) {
         if (g_cap.load() == i) capture_set(-1, 0);
         plat_mutex_unlock(&g_cap_lock);
     }
-    if (hid) opt_save_tick(1);   // API 6: a setting its page changed goes to mkw.ini now
+    if (hid) opt_save_tick(1);   // API 6: a setting its page changed goes to mtf.ini now
 }
 
 extern "C" int plugin_overlay_capture(MkwOverlayFn fn, int flags) {
@@ -135,15 +135,15 @@ extern "C" int plugin_overlay_capture(MkwOverlayFn fn, int flags) {
     if (i < 0) return 0;
     plat_mutex_lock(&g_cap_lock);
     int cur = g_cap.load();
-    if (!(flags & MKW_CAPTURE_INPUT)) {
+    if (!(flags & MTF_CAPTURE_INPUT)) {
         if (cur == i) capture_set(-1, 0), released = 1;
         ok = 1;
     } else if ((cur < 0 || cur == i) && g_draws[i].shown.load() && !g_draws[i].dead.load()) {
-        capture_set(i, flags & (MKW_CAPTURE_INPUT | MKW_CAPTURE_TEXT));
+        capture_set(i, flags & (MTF_CAPTURE_INPUT | MTF_CAPTURE_TEXT));
         ok = 1;
     }
     plat_mutex_unlock(&g_cap_lock);
-    if (released) opt_save_tick(1);   // API 6: a setting its page changed goes to mkw.ini now
+    if (released) opt_save_tick(1);   // API 6: a setting its page changed goes to mtf.ini now
     return ok;
 }
 
@@ -162,7 +162,7 @@ extern "C" int plugins_overlay_input(void) {
 }
 
 extern "C" int plugins_overlay_text(void) {
-    return plugins_overlay_input() && (g_cap_flags.load(std::memory_order_relaxed) & MKW_CAPTURE_TEXT);
+    return plugins_overlay_input() && (g_cap_flags.load(std::memory_order_relaxed) & MTF_CAPTURE_TEXT);
 }
 
 // Window thread. A full queue drops the oldest mouse position first, else the event: a key-up must not be lost for
@@ -170,11 +170,11 @@ extern "C" int plugins_overlay_text(void) {
 extern "C" void plugins_overlay_event(const MkwInputEvent *e) {
     if (!plugins_overlay_input()) return;
     plat_mutex_lock(&g_ev_lock);
-    if (e->type == MKW_EV_MOUSE_POS && g_ev_n && g_ev[g_ev_n - 1].type == MKW_EV_MOUSE_POS) g_ev[g_ev_n - 1] = *e;
+    if (e->type == MTF_EV_MOUSE_POS && g_ev_n && g_ev[g_ev_n - 1].type == MTF_EV_MOUSE_POS) g_ev[g_ev_n - 1] = *e;
     else if (g_ev_n < MAX_EVENTS) g_ev[g_ev_n++] = *e;
-    else if (e->type != MKW_EV_MOUSE_POS)
+    else if (e->type != MTF_EV_MOUSE_POS)
         for (int i = 0; i < g_ev_n; i++)
-            if (g_ev[i].type == MKW_EV_MOUSE_POS) {
+            if (g_ev[i].type == MTF_EV_MOUSE_POS) {
                 memmove(&g_ev[i], &g_ev[i + 1], (size_t)(g_ev_n - i - 1) * sizeof *g_ev);
                 g_ev[g_ev_n - 1] = *e;
                 break;
@@ -259,7 +259,7 @@ extern "C" uint32_t plugin_texture_create(int w, int h, const uint8_t *rgba, int
         uint32_t gen = (t->gen + 1) & 0xffffff;
         *t = Tex{};
         t->gen = gen ? gen : 1;
-        t->live = t->dirty = 1, t->w = w, t->h = h, t->flags = flags & MKW_TEXTURE_NEAREST, t->pixels = px;
+        t->live = t->dirty = 1, t->w = w, t->h = h, t->flags = flags & MTF_TEXTURE_NEAREST, t->pixels = px;
         handle = t->gen << 8 | (i + 1);
     }
     if (handle) {
@@ -411,7 +411,7 @@ static int stage(Tex *t) {
 // layout, so the drawings get its handle; gfx_present.c fills it in this present's command buffer.
 static void picture_frame(const MenuTarget *mt) {
     if (mt->menu_only) {
-        // Menu-only redraw (MKW_MENU_FPS): no new game frame to blit; keep the previously captured image as-is.
+        // Menu-only redraw (MTF_MENU_FPS): no new game frame to blit; keep the previously captured image as-is.
         P.copy = 0;
         return;
     }
@@ -478,7 +478,7 @@ extern "C" void plugins_overlay_vk(const MenuTarget *mt) {
             continue;
         }
         if (t.g.view && !t.g.ds)   // new, and every one after the back end was made again
-            t.g.ds = ds_add(t.flags & MKW_TEXTURE_NEAREST ? V.nearest : V.linear, t.g.view);
+            t.g.ds = ds_add(t.flags & MTF_TEXTURE_NEAREST ? V.nearest : V.linear, t.g.view);
         if (!t.dirty || !t.pixels || !t.g.img) continue;
         if (t.up.buf) {   // (the last frame's staging was not recorded: this one waits a frame)
             g_tex_work.store(1);
@@ -715,12 +715,12 @@ static void call_fault(void *p) {
     g_draws[i].on_fault(g_draws[i].fault_user);
 }
 
-// MKW_OVERLAY_GUARD=0: the drawings run unguarded, as before version 5 (a fault in one is the game's crash, with its
+// MTF_OVERLAY_GUARD=0: the drawings run unguarded, as before version 5 (a fault in one is the game's crash, with its
 // report): to see a plugin's fault where it happens.
 static int guarded(void (*fn)(void *), void *arg, PlatCrash *why) {
     static int on = -1;
     if (on < 0) {
-        const char *v = cfg_get("MKW_OVERLAY_GUARD");
+        const char *v = cfg_get("MTF_OVERLAY_GUARD");
         on = !(v && !strcmp(v, "0"));
     }
     if (on) return plat_guard_run(fn, arg, why);
@@ -823,7 +823,7 @@ extern "C" void plugins_overlay_draw(float width, float height, float scale, con
     if (!plugins_overlay_wanted()) return;
     sets_drain();             // settings_set from other threads (API 6)
     binds_capture_tick();     // a binding capture a page started goes on with the menu shut
-    opt_save_tick(0);         // and what a page changed reaches mkw.ini with the menu shut
+    opt_save_tick(0);         // and what a page changed reaches mtf.ini with the menu shut
     ImGuiIO &io = ImGui::GetIO();
     int cap = g_cap.load();
     bool over = menu_is_open() || text_entry_up(), input = cap >= 0 && !over;
@@ -846,7 +846,7 @@ extern "C" void plugins_overlay_draw(float width, float height, float scale, con
         int k = 0;
         for (int e = 0; e < nev; e++) {
             uint8_t t = ev[e].type;
-            if (t == MKW_EV_TEXT || ((t == MKW_EV_KEY || t == MKW_EV_MOUSE_BUTTON) && ev[e].down)) continue;
+            if (t == MTF_EV_TEXT || ((t == MTF_EV_KEY || t == MTF_EV_MOUSE_BUTTON) && ev[e].down)) continue;
             ev[k++] = ev[e];
         }
         nev = k;
@@ -870,7 +870,7 @@ extern "C" void plugins_overlay_draw(float width, float height, float scale, con
         o.size = sizeof o;
         o.width = width, o.height = height, o.scale = scale, o.line_height = ImGui::GetTextLineHeight();
         o.rect = ov_rect, o.text = ov_text, o.text_size = ov_text_size;
-        o.flags = (mine ? MKW_OV_INPUT : 0) | (over ? MKW_OV_MENU : 0);
+        o.flags = (mine ? MTF_OV_INPUT : 0) | (over ? MTF_OV_MENU : 0);
         o.dt = io.DeltaTime;
         o.triangles = ov_triangles;
         o.events = mine ? ev : nullptr, o.n_events = mine ? (uint32_t)nev : 0, o.event_size = sizeof(MkwInputEvent);

@@ -163,7 +163,7 @@ int image_texels(Tex *e, const Region *g, const NVNcopyRegion *r, uint8_t *mem, 
     size_t slice = ib ? texels * ib : g->wb * g->hb;   // agpu: the raw blocks, decoded by vk_astc_record
     // A write goes into the open upload batch, its staging freed with it, and leaves without waiting: the next
     // submission's part follows the batch in queue order. Waiting for each write (vk_upload_flush(1)) cost ~2.3 ms
-    // apiece: 19 of the 22 s mkw --replay took to load the title capture's 8 155 GPU-only textures.
+    // apiece: 19 of the 22 s mtf --replay took to load the title capture's 8 155 GPU-only textures.
     static volatile int32_t n_astc;
     VkBuffer sb;
     vk_upload_flush_over(64ull << 20);

@@ -1,4 +1,4 @@
-// Racing wheel force feedback (MKW_WHEEL_FFB and the rows below it): SDL's haptic effects on the wheel a player
+// Racing wheel force feedback (MTF_WHEEL_FFB and the rows below it): SDL's haptic effects on the wheel a player
 // steers with (wheel.c), from the road (wheel_feel: the kart's speed, yaw, jolts and air time, kart_feel.c), the
 // steering (the soft lock at the game's steering lock) and the game's own vibration (wheel_vibration, ov_input.c).
 //
@@ -8,7 +8,7 @@
 //   friction  a steady drag (a kart's tyres at rest);
 //   constant  the road's sum: the slide's and the drift's pull, bumps and landings, the soft lock's wall;
 //   sine x2   the game's heavy and light rumble bands, each at a period from its frequency (wheel_math.h).
-// A wheel without one of them plays the rest; one without force feedback (or MKW_WHEEL_FFB=0) plays none.
+// A wheel without one of them plays the rest; one without force feedback (or MTF_WHEEL_FFB=0) plays none.
 //
 // Its own thread at 125 Hz (8 ms: DirectInput wheels take updates at 100-1000 Hz; SDL_UpdateHapticEffect costs a USB
 // report each, so only a value that changed by more than 1 % of its range is sent, plus a refresh every 250 ms). Only
@@ -78,18 +78,18 @@ static struct {
 static void settings(void) {
     if (S.seen == cfg_version()) return;
     S.seen = cfg_version();
-    S.on = cfg_bool("MKW_WHEEL_FFB_ON");
-    S.invert = cfg_bool("MKW_WHEEL_FFB_INVERT");
-    S.master = (float)cfg_int_in("MKW_WHEEL_FFB", 0, 200) / 100;
-    S.spring = (float)cfg_int_in("MKW_WHEEL_FFB_SPRING", 0, 200) / 100;
-    S.damper = (float)cfg_int_in("MKW_WHEEL_FFB_DAMPER", 0, 200) / 100;
-    S.friction = (float)cfg_int_in("MKW_WHEEL_FFB_FRICTION", 0, 200) / 100;
-    S.road = (float)cfg_int_in("MKW_WHEEL_FFB_ROAD", 0, 200) / 100;
-    S.bumps = (float)cfg_int_in("MKW_WHEEL_FFB_BUMPS", 0, 200) / 100;
-    S.rumble = (float)cfg_int_in("MKW_WHEEL_FFB_RUMBLE", 0, 200) / 100;
-    S.softlock = (float)cfg_int_in("MKW_WHEEL_FFB_SOFTLOCK", 0, 200) / 100;
-    S.min = (float)cfg_int_in("MKW_WHEEL_FFB_MIN", 0, 30) / 100;
-    S.air = (float)cfg_int_in("MKW_WHEEL_FFB_AIR", 0, 100) / 100;
+    S.on = cfg_bool("MTF_WHEEL_FFB_ON");
+    S.invert = cfg_bool("MTF_WHEEL_FFB_INVERT");
+    S.master = (float)cfg_int_in("MTF_WHEEL_FFB", 0, 200) / 100;
+    S.spring = (float)cfg_int_in("MTF_WHEEL_FFB_SPRING", 0, 200) / 100;
+    S.damper = (float)cfg_int_in("MTF_WHEEL_FFB_DAMPER", 0, 200) / 100;
+    S.friction = (float)cfg_int_in("MTF_WHEEL_FFB_FRICTION", 0, 200) / 100;
+    S.road = (float)cfg_int_in("MTF_WHEEL_FFB_ROAD", 0, 200) / 100;
+    S.bumps = (float)cfg_int_in("MTF_WHEEL_FFB_BUMPS", 0, 200) / 100;
+    S.rumble = (float)cfg_int_in("MTF_WHEEL_FFB_RUMBLE", 0, 200) / 100;
+    S.softlock = (float)cfg_int_in("MTF_WHEEL_FFB_SOFTLOCK", 0, 200) / 100;
+    S.min = (float)cfg_int_in("MTF_WHEEL_FFB_MIN", 0, 30) / 100;
+    S.air = (float)cfg_int_in("MTF_WHEEL_FFB_AIR", 0, 100) / 100;
 }
 
 // The open device and its effects (the thread's own; touched under input.c's lock only)
@@ -355,8 +355,8 @@ static int dir_test(const WheelState *w, int racing, uint64_t now) {
                    moved > 0 ? "right" : "left", D.sign, was && was != D.sign ? " (not the measured one: a driver setting?)" : "");
         } else {
             rt_log("input: wheel force direction: the push turned it %.1f degrees (held, or the window not in front?), %s",
-                   moved, !D.known ? (D.test_tries < 3 ? "no steering forces yet (MKW_WHEEL_FFB_INVERT picks one), "
-                                      "trying again in 5 s" : "no steering forces yet (MKW_WHEEL_FFB_INVERT picks one), "
+                   moved, !D.known ? (D.test_tries < 3 ? "no steering forces yet (MTF_WHEEL_FFB_INVERT picks one), "
+                                      "trying again in 5 s" : "no steering forces yet (MTF_WHEEL_FFB_INVERT picks one), "
                                       "trying again in 30 s")
                    : D.test_tries < 3 ? "trying again in 5 s" : "keeping the measured sign");
             // an unknown wheel keeps trying, but after three misses only every 30 s: a push every 5 s in the menus
@@ -461,7 +461,7 @@ void wheel_ffb_shutdown(void) {
     if (locked) plat_mutex_unlock(&dlock);
 }
 
-// Without a wheel (every player with a gamepad, MKW_WHEEL=0) the thread looks for one twice a second and SDL's haptic
+// Without a wheel (every player with a gamepad, MTF_WHEEL=0) the thread looks for one twice a second and SDL's haptic
 // subsystem is not started here: at 125 Hz it took the input lock the game's polls take 125 times a second for
 // nothing (review of #966). input.c starts haptic before the joystick scan when the settings ask for a wheel.
 #define IDLE_NS 500000000ull
@@ -483,7 +483,7 @@ static void ffb_main(void *arg) {
         wheel = haptic && input_wheel_locked(find, &player);
         plat_mutex_lock(&dlock);
         if (player >= 0) drive(player);
-        // the wheel went away (unplugged, MKW_WHEEL=0); once ended, the device is SDL_Quit's to close (#1004)
+        // the wheel went away (unplugged, MTF_WHEEL=0); once ended, the device is SDL_Quit's to close (#1004)
         else if (D.h && !ended) close_device();
         plat_mutex_unlock(&dlock);
         if (ended) return;

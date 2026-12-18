@@ -17,20 +17,20 @@
 // recreatable textures (evict_idle's rule) idle the longest go, oldest use first, until VMA's allocations are back at
 // PRESSURE_LOW %. New images then fill the holes instead of making blocks, and a block left empty is given back.
 // Blocks past the line with allocations already under it are fragmentation, which freeing more does not fix.
-// The other way past the budget: at MKW_GPU_MEM_LIMIT's cap on heap 0, AUTO_PREFER_DEVICE puts new images in the host
+// The other way past the budget: at MTF_GPU_MEM_LIMIT's cap on heap 0, AUTO_PREFER_DEVICE puts new images in the host
 // heap, and NVIDIA's driver keeps them in VRAM all the same. On 4 GB cards (#56, #126) the driver's heap 0 usage passed
 // VMA's heap 0 blocks by what VMA held in heap 1 (957/960, 1 497/1 474, 2 198/2 190 MiB) up to 5.2 GB, and the game
 // fell to a few fps after minutes. With the driver's usage over the budget, the idle textures outside device-local
 // memory go first, all of them: a heap 1 block left empty is given back, and the driver's count with it.
 // The idle line is long on purpose: dropping the released textures at the budget (windows win5, 06/11/2026) took
 // GPU frames from 17-19 to 47-50 ms on a GTX 1050 Ti, as the game asked for them again within frames and each one
-// was made and uploaded anew. MKW_TEX_PRESSURE=<submits> sets that line (default 1800, ~10 s at ~3 submits a frame),
+// was made and uploaded anew. MTF_TEX_PRESSURE=<submits> sets that line (default 1800, ~10 s at ~3 submits a frame),
 // 0 turns it off, "ab" switches it with the A/B blocks.
 // On by default only on discrete GPUs of more than 4 and up to 8 GiB (tight_discrete), where it costs nothing measured
 // and makes a little room: it frees few bytes and empties no block, as the free space in VMA's blocks is scattered
 // (#481, an RTX 5070 Laptop 8 GB with it on: 4 passes and 167 MiB in ~40 min, 6208 MiB of blocks for 5028 MiB of
 // allocations, and the game still slowed down; #1162, an RTX 5050 8 GB: 6 passes, 345 MiB, no new blocks). What
-// empties blocks is MKW_TEX_RACE_PURGE below. On a GTX 1050 Ti (windows prsC, 23/11/2026, 25 min of races) the textures
+// empties blocks is MTF_TEX_RACE_PURGE below. On a GTX 1050 Ti (windows prsC, 23/11/2026, 25 min of races) the textures
 // outside VRAM were never idle enough to go (all 7.9 GB it evicted were in VRAM; they came and went with the game,
 // 31-476 MiB), and the frame rate held at 23-26 fps from start to end with or without it.
 #define PRESSURE_EVERY 8
@@ -41,7 +41,7 @@
 #define PRESSURE_SETTLE 64   // after one that did: the images go once the parts sent are done, and VMA counts them
                              // until then (a pass 8 submits later would evict again for the same bytes)
 
-// The default of MKW_TEX_PRESSURE and MKW_TEX_RACE_PURGE: a discrete GPU whose largest device-local heap is more than
+// The default of MTF_TEX_PRESSURE and MTF_TEX_RACE_PURGE: a discrete GPU whose largest device-local heap is more than
 // 4 and up to 8 GiB. There the session's textures outgrow the live budget (#747, #481: RTX 3060 Ti, 5060, 5070 Laptop
 // 8 GB), and both were measured; 12 GB cards hold a long session without them (#481, RTX 4070 SUPER: 59.9 fps over
 // 1.5 h), and on 4 GB the purge was followed by 5-10 s at 0.67-0.87x (#481, GTX 1650 SUPER, 0.1.22).
@@ -60,12 +60,12 @@ static uint32_t idle_line(const VkCtx *c, int *mode) {
     static int m = -1;
     static uint32_t line;
     if (m < 0) {
-        const char *e = cfg_get("MKW_TEX_PRESSURE");
+        const char *e = cfg_get("MTF_TEX_PRESSURE");
         int def = tight_discrete(c);
         m = rt_knob("TEX_PRESSURE", def ? "1" : "0");
         long v = e && *e && m == 1 ? strtol(e, NULL, 10) : 0;
         line = v > 1 ? (uint32_t)v : 1800;
-        rt_log("vk: VRAM pressure eviction %s%s (MKW_TEX_PRESSURE: idle %u submits, past %d%% of the budget down to %d%%)",
+        rt_log("vk: VRAM pressure eviction %s%s (MTF_TEX_PRESSURE: idle %u submits, past %d%% of the budget down to %d%%)",
                !m ? "off" : m == 2 ? "in the B blocks" : "on", e && *e ? "" : def ? TIGHT_NOTE : " (default)", line,
                PRESSURE_HIGH, PRESSURE_LOW);
     }
@@ -84,7 +84,7 @@ typedef struct { uint64_t blocks, allocs, budget, usage; } Heaps;
 
 static Heaps device_local(VkCtx *c) {
     VmaBudget vb[VK_MAX_MEMORY_HEAPS];
-    vmaGetHeapBudgets(c->vma, vb);   // the live budget (VK_EXT_memory_budget), under MKW_GPU_MEM_LIMIT's heap cap
+    vmaGetHeapBudgets(c->vma, vb);   // the live budget (VK_EXT_memory_budget), under MTF_GPU_MEM_LIMIT's heap cap
     Heaps s = {0};
     for (uint32_t h = 0; h < c->mem_props.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++)
         if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
@@ -98,7 +98,7 @@ static int outside_vram(VkCtx *c, uint32_t type) {
            !(c->mem_props.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 }
 
-// ---------------------------------------------------------------------------------------- MKW_TEX_RACE_PURGE
+// ---------------------------------------------------------------------------------------- MTF_TEX_RACE_PURGE
 // Out of a race, the textures go so the texture pool's blocks can empty and go back to the driver. The pressure pass
 // above frees what is idle, but between races the title and menu textures are looked up every frame and sit in most
 // of the pool's 256 MiB blocks: VMA gives back only an empty block, so its blocks never shrink. On an 8 GB RTX 5060
@@ -106,12 +106,12 @@ static int outside_vram(VkCtx *c, uint32_t type) {
 // the driver still counted 6 791 MiB against a 6 480 MiB live budget, Windows moved memory out of the GPU, and the
 // menus ran at 28 fps after a 3-player session. The same passes driven by hand through the ctl pipe (every
 // recreatable texture once after each race, the ones on screen coming back on their next lookup into the first blocks,
-// then the idle ones every RP_EVERY_MS) kept that player's frame rate up race after race; an MKW_AB measurement of
+// then the idle ones every RP_EVERY_MS) kept that player's frame rate up race after race; an MTF_AB measurement of
 // this switch is still to be made.
 // RP_FIRST_MS after the race ends (the standings still show the course: the purge waits for the menus' textures to be
 // what is on screen), the first pass takes every recreatable texture not looked up in this submission and every
 // recreatable released entry; the headroom thread lets go of its spare blocks. Then every RP_EVERY_MS while out of the race, the
-// ones idle for RP_IDLE submits. On by default where tight_discrete holds, off elsewhere; 0 off, 1 on, ab for MKW_AB.
+// ones idle for RP_IDLE submits. On by default where tight_discrete holds, off elsewhere; 0 off, 1 on, ab for MTF_AB.
 // The cost is one frame of freed images and the uploads of the textures still in use over the next frames, out of a
 // race only (the mass release that once cost 333-422 ms a frame on a GTX 1050 Ti happened in races, see
 // vk_tex_evict.c): on an RTX 5060 Laptop 8 GB (#481, 0.1.21, a Shell Cup) the 5 s after each purge ran at 0.93-0.96x
@@ -157,10 +157,10 @@ static void tex_race_purge(VkCtx *c) {
     static int mode = -1, was_race, first;
     static uint64_t due_ms, passes, n_all, bytes_all;
     if (mode < 0) {
-        const char *e = cfg_get("MKW_TEX_RACE_PURGE");
+        const char *e = cfg_get("MTF_TEX_RACE_PURGE");
         int def = tight_discrete(c);
         mode = rt_knob("TEX_RACE_PURGE", def ? "1" : "0");
-        if (mode) rt_log("vk: texture purge out of races %s%s (MKW_TEX_RACE_PURGE: all %d ms after a race, the idle ones "
+        if (mode) rt_log("vk: texture purge out of races %s%s (MTF_TEX_RACE_PURGE: all %d ms after a race, the idle ones "
                          "every %d ms after)", mode == 2 ? "in the B blocks" : "on",
                          e && *e ? "" : TIGHT_NOTE, RP_FIRST_MS, RP_EVERY_MS);
     }

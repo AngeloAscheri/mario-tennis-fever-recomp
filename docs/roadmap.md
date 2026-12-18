@@ -21,7 +21,7 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 
 - [x] mkw-recomp's `runtime/` imported unchanged (dd30104), then adapted (the list: `runtime/MTF.md`).
 - [x] Load `nxboot` + `basic` + `sdk`; `nn::ro::LoadModule` answers with the lifted `basic` and runs its constructors.
-- [x] RomFS host serving `42` and `.nrr`; save data; the engine's entry runs; `build/mkw --boot` passes.
+- [x] RomFS host serving `42` and `.nrr`; save data; the engine's entry runs; `build/mtf --boot` passes.
 - [x] [#3](../../../issues/3) The engine's font set-up (the shared fonts are served decoded, as the console does), nn::oe's
       message queue and display resolution, the profile image: a 20 s run ends cleanly, presenting 60 fps.
 
@@ -33,7 +33,7 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 ## F3 — Shaders
 
 - [x] mkw-recomp's `sm86/` translator and `tools/shaders/` imported unchanged; the programs a run meets
-      (`MKW_SPIRV_DUMP=build/shader-dump`) translate with `tools/shaders/translate.py --dumped build/shader-dump`:
+      (`MTF_SPIRV_DUMP=build/shader-dump`) translate with `tools/shaders/translate.py --dumped build/shader-dump`:
       27 of 27 valid SPIR-V. The first text is drawn. Through the tutorial's court: 438 of 438 (a shadow sampler with a
       bias needed `GL_EXT_texture_shadow_lod`, as textureLod already did).
 - [ ] [#11](../../../issues/11) Every program of the game, not only the ones a run met: where Tennis keeps them (`42`, #2).

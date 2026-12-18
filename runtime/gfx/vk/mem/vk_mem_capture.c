@@ -5,7 +5,7 @@
 #include "nvn_api.h"
 #include "vk_mem_internal.h"
 
-// ---------------------------------------------------------------- the CPU's writes as at each submit (MKW_SHADOW_SUBMIT)
+// ---------------------------------------------------------------- the CPU's writes as at each submit (MTF_SHADOW_SUBMIT)
 // On the console the GPU reads the memory a submission uses right after nvnQueueSubmitCommands; the asynchronous
 // replay records ~3 submits behind the game (lf6, 06/11/2026), and its shadow sync copied guest memory as it was then:
 // the game had already rewritten the next frame's indirect arguments and per-instance data, and a tree drew from
@@ -19,7 +19,7 @@
 //   never newer ones that a capture would then take back).
 // - Read-trapped pages hold the shadow's bytes already: left out. Pages of untracked memory (no write watch): the pool
 //   leaves the list and is read as before.
-// MKW_SHADOW_SUBMIT (a measurement, default 0; "ab"): 1 captures. fe2 (06/11/2026): no fewer dark trees (55 in 770
+// MTF_SHADOW_SUBMIT (a measurement, default 0; "ab"): 1 captures. fe2 (06/11/2026): no fewer dark trees (55 in 770
 // frames with it, 46 in 1,030 without) and 2.3 ms a submit on the game thread (685 pools, 3.5 MB each). Switching in the A/B blocks drops
 // every pool at the edge: a block's first syncs may see the bytes older captures hold.
 #define CAP_IDLE 64
@@ -110,14 +110,14 @@ void cap_activate(PoolRec **rs, int n) {
     plat_mutex_unlock(&cap_lock);
 }
 
-// MKW_CAP_SPAN_KIB (default 16; -1: one query per pool, as the sync's shadow_query_pools): the captured pools are
+// MTF_CAP_SPAN_KIB (default 16; -1: one query per pool, as the sync's shadow_query_pools): the captured pools are
 // asked for by spans of neighbours no further apart than this. sim2-capcost (26/11/2026, 2-player race): a capture is
 // 2.58 ms a submit for 756 pools and 4.5 MiB, 1.71 of them asking. Three points (759 queries over 293 MiB 1.71 ms,
 // 434 over 293 MiB 1.29 with 16 KiB, 173 over 355 MiB 1.10 with 1 MiB; sim2-capspan16, sim2-capspan1m) fit 1.3 us a
 // query plus 2.5 us a MiB walked: the spans take the calls' part, and what is left is walking ~290 MiB of pools to
 // find 4.5 written. The pages a span reports between its pools are stamped like any other query's (query_stamp) and
 // protected again, which costs their writer a fault: none with 16 KiB, 160 a submit with 1 MiB (c_stray).
-// The hot history (MKW_SHADOW_HOT) is kept per pool as shadow_query_pools keeps it, from what the span stamped in it.
+// The hot history (MTF_SHADOW_HOT) is kept per pool as shadow_query_pools keeps it, from what the span stamped in it.
 #define CAP_HOT_SYNCS 32   // shadow_query_pools' HOT_SYNCS
 typedef struct { uint64_t lo; int i; } CapOrd;
 static CapOrd *ord;
@@ -165,9 +165,9 @@ static int pool_stamped(const PoolRec *r, uint32_t g) {
 // gen_lock held: shadow_query_pools for the capture's list, by spans.
 static void cap_query(PoolRec **rs, uint8_t *trk, int n, int hot_on) {
     if (span_kib == -2) {
-        const char *e = cfg_get("MKW_CAP_SPAN_KIB");
+        const char *e = cfg_get("MTF_CAP_SPAN_KIB");
         span_kib = e ? atoi(e) : 16;
-        rt_log("mem: submit captures ask for the written pages %s (MKW_CAP_SPAN_KIB=%d)",
+        rt_log("mem: submit captures ask for the written pages %s (MTF_CAP_SPAN_KIB=%d)",
                span_kib < 0 ? "pool by pool" : "by spans of neighbouring pools", span_kib);
     }
     if (span_kib < 0) { shadow_query_pools(rs, trk, n, hot_on), t_spans += (uint64_t)n; return; }
@@ -227,7 +227,7 @@ static void capture_run(PoolRec *r, uint64_t a, uint64_t b, CapRun **runs, int *
     uint8_t *d = malloc(b - a);
     if (!d) rt_fatal("vk: out of memory (shadow capture)");
     uint64_t t1 = qpc();
-    mem_copy_out(d, a, b - a);   // MKW_EARLY_READ: on the game's thread, a watched page must not count as its read
+    mem_copy_out(d, a, b - a);   // MTF_EARLY_READ: on the game's thread, a watched page must not count as its read
     t_alloc_ns += t1 - t0, t_copy_ns += qpc() - t1;
     (*runs)[(*nruns)++] = (CapRun){r, a, b - a, d};
     *bytes += b - a;
@@ -263,7 +263,7 @@ void vk_mem_shadow_capture(uint64_t sub) {
     if (!shadow_live) return;
     if (mode < 0) {
         mode = rt_knob("SHADOW_SUBMIT", "0");
-        rt_log("mem: the CPU's writes captured at each submit %s (MKW_SHADOW_SUBMIT)",
+        rt_log("mem: the CPU's writes captured at each submit %s (MTF_SHADOW_SUBMIT)",
                mode == 2 ? "in the B blocks" : mode ? "on" : "off");
     }
     uint64_t t0 = qpc();

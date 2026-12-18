@@ -131,7 +131,7 @@ def declarations(b, stage: str, shape: tuple[int, int, int, int] | None) -> list
             # block on the bank's own binding (`scalar`, uint w[16384]), the only aliased binding of the translation,
             # and NVIDIA (616-621, Turing to Blackwell) lost the device with "instruction pointer invalid" on draws of
             # vertex shaders whose only difference from a sound twin was one more such read (issue #22, programs
-            # c74a0d4e / 852f48d6); the same pattern faulted in mkw-thwomp ("four reads of c9 at a computed index").
+            # c74a0d4e / 852f48d6); the same pattern faulted in mtf-thwomp ("four reads of c9 at a computed index").
             head.append(f"layout(std430, binding = {nb}) readonly buffer CB{n}W {{ uint w[]; }} cb{n}w;")
             head.append(f"uint cb{n}w_at(uint i) {{ return i < uint(cb{n}w.w.length()) ? cb{n}w.w[i] : 0u; }}")
             refl["cbufs"].append({"binding": nb, "slot": n, "flags": 2})
@@ -481,7 +481,7 @@ MESH_CS_VS = "\n".join(
     + [f"    out_attr{g} = v{g + 1};" for g in range(MESH_GENERICS)]
     + ["}", ""]
 )
-MESH_CS_VS_KEY = "6d6b772d6d6573682d63732d76732d31" * 2   # "mkw-mesh-cs-vs-1" twice, as hex: not a program key
+MESH_CS_VS_KEY = "6d6b772d6d6573682d63732d76732d31" * 2   # "mtf-mesh-cs-vs-1" twice, as hex: not a program key
 
 
 def mesh_head_cs(head: list[str], words: int = MESH_VWORDS * 32, prims: int = 64) -> list[str]:

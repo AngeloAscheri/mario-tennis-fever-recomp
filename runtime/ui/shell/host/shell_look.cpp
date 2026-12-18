@@ -91,7 +91,7 @@ void ReadTheme(kit::Ui &ui, unsigned *seen) {
     const unsigned version = cfg_version();
     if (version == *seen) return;
     *seen = version;
-    const char *theme = cfg_value("MKW_UI_THEME"), *contrast = cfg_value("MKW_UI_CONTRAST");
+    const char *theme = cfg_value("MTF_UI_THEME"), *contrast = cfg_value("MTF_UI_CONTRAST");
     const kit::Contrast step = !strcmp(contrast, "low")      ? kit::Contrast::Low
                                : !strcmp(contrast, "high")   ? kit::Contrast::High
                                : !strcmp(contrast, "higher") ? kit::Contrast::Higher

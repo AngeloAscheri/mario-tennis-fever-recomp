@@ -1229,10 +1229,10 @@ msgstr ""
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
-"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
+"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mtf.ini)."
 msgstr ""
 "XInput 모드처럼 게임에 자이로를 전달하지 않는 컨트롤러의 자이로를 127.0.0.1:26760의 Cemuhook / DSU 서버(DS4Windows, "
-"BetterJoy...)에서 읽어옵니다(mkw.ini의 dsu_server)."
+"BetterJoy...)에서 읽어옵니다(mtf.ini의 dsu_server)."
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -3639,8 +3639,8 @@ msgstr "지난 게임이 %s에서 수정된 문제로 멈췄습니다. 수정 �
 
 msgctxt "UI_LAUNCH_LASTRUN_CRASH"
 msgid ""
-"The last game stopped with an error. Reporting it with logs/mkw.log attached helps to fix it."
-msgstr "지난 게임이 오류로 멈췄습니다. logs/mkw.log를 첨부해 보고하면 수정에 도움이 됩니다."
+"The last game stopped with an error. Reporting it with logs/mtf.log attached helps to fix it."
+msgstr "지난 게임이 오류로 멈췄습니다. logs/mtf.log를 첨부해 보고하면 수정에 도움이 됩니다."
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_LAUNCH_LASTRUN_OPEN"

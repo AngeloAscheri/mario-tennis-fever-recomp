@@ -52,8 +52,8 @@ void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);   // FN_ENTER below (c
 void rt_fpcr_directed(const Cpu *c);   // rt_fpcr_sync below
 
 // What the game code calls in the runtime. The game code library on Windows calls it through rt_imports, which the
-// runtime fills when it loads the library (core/boot/gamelib.c), not through an import of mkw.exe: Windows resolves an
-// import by the executable's file name, and a renamed mkw.exe (AMD Adrenalin gives its game profiles only to longer
+// runtime fills when it loads the library (core/boot/gamelib.c), not through an import of mtf.exe: Windows resolves an
+// import by the executable's file name, and a renamed mtf.exe (AMD Adrenalin gives its game profiles only to longer
 // names, #1283) loaded the library against another runtime or none. One indirect call each, as through the import table.
 typedef struct RtImports {
     void (*dispatch)(Cpu *c);
@@ -66,7 +66,7 @@ typedef struct RtImports {
     void (*fnprof_hit)(uint64_t addr, uint64_t lr, uint64_t x0);
 } RtImports;
 #define RT_IMPORTS_INIT {rt_dispatch, rt_sj_owner, rt_spin_gate, rt_svc, rt_udf, rt_ticks, rt_fpcr_directed, fnprof_hit}
-#ifdef RT_GAME_IMPORTS   // the game code of mkwgame.dll (tools/prepare/gamecode.py, tools/build/build.py)
+#ifdef RT_GAME_IMPORTS   // the game code of mtfgame.dll (tools/prepare/gamecode.py, tools/build/build.py)
 extern RtImports rt_imports __attribute__((visibility("hidden")));
 #define rt_dispatch (*rt_imports.dispatch)
 #define rt_sj_owner (*rt_imports.sj_owner)
@@ -129,7 +129,7 @@ extern uint8_t rt_patch_on[] __attribute__((visibility("hidden")));
 #define LD16(a) (*(const u16u *)(uintptr_t)(a))
 #define LD32(a) (*(const u32u *)(uintptr_t)(a))
 #define LD64(a) (*(const u64u *)(uintptr_t)(a))
-// Page marks (core/memory/memory_marks.c, MKW_PAGE_MARKS): every store of lifted code sets the byte of each 4 KiB
+// Page marks (core/memory/memory_marks.c, MTF_PAGE_MARKS): every store of lifted code sets the byte of each 4 KiB
 // guest page it writes in a table at RT_MARKS_BASE, one byte per page below RT_ADDRESS_LIMIT, after the store; the
 // write tracking reads and clears them instead of asking the OS (GetWriteWatch, PAGEMAP_SCAN). After the store, so a
 // reader that clears a mark and then copies the page never misses it: a store the copy missed marks the page again.

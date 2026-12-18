@@ -1,4 +1,4 @@
-// The game's queues ordered by their events (MKW_QUEUE_WAITS, default 1; 0 off, "ab": in the B blocks). MKW's two worker
+// The game's queues ordered by their events (MTF_QUEUE_WAITS, default 1; 0 off, "ab": in the B blocks). MKW's two worker
 // queues pass stages back and forth with nvnCommandBufferWaitEvent; replayed in submit order on our one Vulkan queue,
 // a wait the signals submitted before it do not meet ran its work before what it waits for (wc1: 50-65 % of the waits,
 // each met by the other queue's next submit; Hookshot's finding in another MKW recomp, an idea only: GPL-3.0).
@@ -13,8 +13,8 @@
 // than on the console, never earlier. A CPU signal (nvnEventSignal) can let a queue on too.
 //
 // Let go as it stands, as before (gfx_held_force): when the replay reaches a held submission still empty and waits
-// MKW_QUEUE_HOLD_MS (vk_backend.c), the oldest waiting queue goes past its wait, the others as far as theirs allow.
-// MKW_QUEUE_WAITS=0 only counts the waits the submit order breaks (the census of wc1), one line every 1,500 submits.
+// MTF_QUEUE_HOLD_MS (vk_backend.c), the oldest waiting queue goes past its wait, the others as far as theirs allow.
+// MTF_QUEUE_WAITS=0 only counts the waits the submit order breaks (the census of wc1), one line every 1,500 submits.
 // On by default since #430: in a split-screen race both views' culling blocks run on the compute queue and write the
 // same buffers, each followed on the console by its own view; in submit order the second block ran before the first
 // view, so every view drew with the last view's culling (a parked player 1 lost the crowd the far player 2 no longer
@@ -75,11 +75,11 @@ static uint64_t st_waits, st_unmet, st_episodes, st_held, st_forced, st_cpu, st_
 static uint64_t st_ns, st_lock_ns, st_close_ns;   // nvn_qorder_submit on the game's threads: inside, waiting for qo, closing
 static uint64_t st_out_ns, st_piece_bytes;   // copying the stream into its recording; the held ranges
 
-// MKW_QUEUE_WAITS=auto (the default stays 1): the order only while more than one view is drawn, a census otherwise. The
+// MTF_QUEUE_WAITS=auto (the default stays 1): the order only while more than one view is drawn, a census otherwise. The
 // order is there for split screen (above); with one player it costs the frame on a 4-core CPU: Steam Deck, 24-kart
-// race, MKW_QUEUE_WAITS=ab in one run and its inverted twin (q15-ab, q15-abi, 24/11/2026): +1.84 ms a frame with the
+// race, MTF_QUEUE_WAITS=ab in one run and its inverted twin (q15-ab, q15-abi, 24/11/2026): +1.84 ms a frame with the
 // order on (means, scene balanced; +2.10 medians), with the GPU clocks held, so not #496's clock. The views are the
-// shadow-map runs MKW_SHADOW_DRAWS counts (vk_exec_draw.c: one per player's view), published by the replay thread:
+// shadow-map runs MTF_SHADOW_DRAWS counts (vk_exec_draw.c: one per player's view), published by the replay thread:
 // unknown starts ordered, a frame without a run keeps the last choice, 60 frames in a row with one run leave the
 // order and a second run in a frame brings it back at once. The choice never changes while an episode is open.
 // Each change of the choice is logged with the frame the replay was drawing when its view count changed and the frame
@@ -95,9 +95,9 @@ void nvn_qorder_views(int views) {
 static int mode(void) {
     static int m = -1;
     if (m < 0) {
-        const char *e = cfg_get("MKW_QUEUE_WAITS");
+        const char *e = cfg_get("MTF_QUEUE_WAITS");
         m = e && !strcmp(e, "auto") ? 3 : rt_knob("QUEUE_WAITS", "1");
-        rt_log("nvn: the queues' work ordered by their event waits%s (MKW_QUEUE_WAITS)",
+        rt_log("nvn: the queues' work ordered by their event waits%s (MTF_QUEUE_WAITS)",
                !m ? ": off, a census only" : m == 3 ? " with multiple views (auto)" : m == 2 ? " in the B blocks" : "");
     }
     return m;
@@ -379,7 +379,7 @@ static void log_line(void) {
     static uint64_t subs;
     if (++subs % 1500) return;
     rt_log("nvn: queue order in the last 1500 submits: %llu event waits, %llu not met in submit order (the census, "
-           "MKW_QUEUE_WAITS=0); %llu episodes, %llu submissions held, %llu waits let go, %llu queues let on by the CPU, "
+           "MTF_QUEUE_WAITS=0); %llu episodes, %llu submissions held, %llu waits let go, %llu queues let on by the CPU, "
            "%.1f MiB of ops ordered; %.1f ms on the game's threads ordering them (%.1f closing episodes, %.1f of them "
            "copying the stream; %.1f MiB of held ranges, not copied), %.1f waiting for the order's lock",
            (unsigned long long)st_waits, (unsigned long long)st_unmet,
@@ -404,7 +404,7 @@ int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **
         if ((views > 1) != auto_order) {
             uint64_t at = __atomic_load_n(&views_frame, __ATOMIC_RELAXED), now = gfx_frame_next();
             rt_log("nvn: queue order %s at the game's frame %llu: %d view%s drawn since the replay's frame %llu, %lld "
-                   "frames sent with the old choice (MKW_QUEUE_WAITS=auto)", views > 1 ? "on" : "off",
+                   "frames sent with the old choice (MTF_QUEUE_WAITS=auto)", views > 1 ? "on" : "off",
                    (unsigned long long)now, views, views > 1 ? "s" : "", (unsigned long long)at,
                    at ? (long long)(now - at) : -1ll);
         }

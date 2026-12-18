@@ -1,4 +1,4 @@
-// MKW_REC_CENSUS=seq (diagnosis, default off): how much of a frame's big submit repeats the same submit of the frame
+// MTF_REC_CENSUS=seq (diagnosis, default off): how much of a frame's big submit repeats the same submit of the frame
 // before, op for op. The game builds that submit just before sending it (~1.2 ms of CallCommands into small recordings
 // it keeps for seconds), so its replay cannot start earlier from the game's own recording. If the frames repeat each
 // other, the replay could translate frame N+1 from frame N's stream while the game is still computing N+1, and at the
@@ -41,7 +41,7 @@ static uint64_t s_texmoved, s_texregs, s_smpmoved, r_same0, r_all0;
 static uint64_t *srt;   // a sorted copy of the frame before's hashes
 static int srt_cap;
 
-// MKW_REC_DUMP=<file> (diagnosis): the raw ops of each big submit inside the MKW_PROBE window, for tools/run/recseq.py
+// MTF_REC_DUMP=<file> (diagnosis): the raw ops of each big submit inside the MTF_PROBE window, for tools/run/recseq.py
 // to answer the census's questions offline instead of one run per question. The file: "MKWSEQ1\n", a u32 count of op
 // names and each name (u8 length, bytes); then per submit "SUB1", u64 the submit's number, u32 bytes, its records
 // ({u32 op, u32 size} and payload, as resolve_deferred walks them; OP_BEGIN, OP_END, OP_JUMP and OP_CALL left out).
@@ -52,8 +52,8 @@ static size_t dlen, dcap;
 static int on(void) {
     static int v = -1;
     if (v < 0) {
-        const char *e = cfg_get("MKW_REC_CENSUS");   // a diagnosis: cfg_get, no cfg.c row
-        const char *d = cfg_get("MKW_REC_DUMP");
+        const char *e = cfg_get("MTF_REC_CENSUS");   // a diagnosis: cfg_get, no cfg.c row
+        const char *d = cfg_get("MTF_REC_DUMP");
         v = e && !strcmp(e, "seq");
         if (d && *d && (dump = fopen(d, "wb"))) {
             fwrite("MKWSEQ1\n", 1, 8, dump);
@@ -66,7 +66,7 @@ static int on(void) {
             }
             v = 1;
         }
-        if (v) rt_log("nvn: big-submit repetition census on (MKW_REC_CENSUS=seq)%s", dump ? ", raw ops to MKW_REC_DUMP" : "");
+        if (v) rt_log("nvn: big-submit repetition census on (MTF_REC_CENSUS=seq)%s", dump ? ", raw ops to MTF_REC_DUMP" : "");
     }
     return v;
 }
@@ -97,7 +97,7 @@ void nvn_rs_op(const uint8_t *p) {
     uint32_t n = h.size - 8;
     if (dump) {
         if (dlen + h.size > dcap && !(dbuf = realloc(dbuf, dcap = (dlen + h.size) * 2)))
-            rt_fatal("nvn: out of memory (MKW_REC_DUMP)");
+            rt_fatal("nvn: out of memory (MTF_REC_DUMP)");
         memcpy(dbuf + dlen, p, h.size), dlen += h.size;
         cur.n++;   // only the op count: with the dump the comparing is done offline (recseq.py), not on the game thread
         return;
@@ -127,7 +127,7 @@ void nvn_rs_op(const uint8_t *p) {
         if (!(cur.x = realloc(cur.x, sizeof *cur.x * (size_t)cur.cap)) ||
             !(cur.s = realloc(cur.s, sizeof *cur.s * (size_t)cur.cap)) ||
             !(cur.k = realloc(cur.k, sizeof *cur.k * (size_t)cur.cap)))
-            rt_fatal("nvn: out of memory (MKW_REC_CENSUS=seq)");
+            rt_fatal("nvn: out of memory (MTF_REC_CENSUS=seq)");
     }
     cur.x[cur.n] = x, cur.s[cur.n] = s, cur.k[cur.n] = h.op, cur.n++;
 }
@@ -157,7 +157,7 @@ static int cmp_u64(const void *a, const void *b) {
 static void anywhere(int w) {
     const Stream *p = &hist[0];
     if (p->n > srt_cap && !(srt = realloc(srt, sizeof *srt * (size_t)(srt_cap = p->n))))
-        rt_fatal("nvn: out of memory (MKW_REC_CENSUS=seq)");
+        rt_fatal("nvn: out of memory (MTF_REC_CENSUS=seq)");
     memcpy(srt, w ? p->s : p->x, sizeof *srt * (size_t)p->n);
     qsort(srt, (size_t)p->n, sizeof *srt, cmp_u64);
     for (int i = 0; i < cur.n; i++) {
@@ -189,7 +189,7 @@ static uint64_t ordered(const uint64_t *a, int na, const uint64_t *b, int nb, co
             !(lis_b = realloc(lis_b, sizeof(int) * (size_t)m)) || !(lis_p = realloc(lis_p, sizeof(int) * (size_t)m)) ||
             !(lis_t = realloc(lis_t, sizeof(int) * (size_t)m)) || !(pos = realloc(pos, sizeof(int) * (size_t)m)) ||
             !(same = realloc(same, (size_t)m)))
-            rt_fatal("nvn: out of memory (MKW_REC_CENSUS=seq)");
+            rt_fatal("nvn: out of memory (MTF_REC_CENSUS=seq)");
     }
     for (int i = 0; i < na; i++) ha[i] = (HI){a[i], i};
     for (int i = 0; i < nb; i++) hb[i] = (HI){b[i], i};

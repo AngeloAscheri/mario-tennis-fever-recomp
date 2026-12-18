@@ -1,8 +1,8 @@
-// MKW_TEX_DUP=1 (diagnosis, off by default: it hashes each texture's whole storage at its first upload): how many
+// MTF_TEX_DUP=1 (diagnosis, off by default: it hashes each texture's whole storage at its first upload): how many
 // textures uploaded from the game's memory hold the same texels (same format, size, levels and storage bytes) as one
 // uploaded before, and the bytes those repeats take. The figure behind sharing one image between them (smo-recomp's
 // texture-share idea; run47 made 31 541 textures by frame 157). Counted over every first upload, freed or not: an upper
-// bound of what sharing live images would save. Printed with the "mem: vram" line (MKW_VRAM_LOG, ctl vram) and at exit.
+// bound of what sharing live images would save. Printed with the "mem: vram" line (MTF_VRAM_LOG, ctl vram) and at exit.
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,9 +24,9 @@ static uint64_t mix(uint64_t h, uint64_t v) {
 
 void vk_tex_dup_note(const Tex *e) {
     if (on < 0) {
-        const char *v = cfg_get("MKW_TEX_DUP");
+        const char *v = cfg_get("MTF_TEX_DUP");
         on = v && *v && *v != '0';
-        if (on) rt_log("vk: texture duplicate census on (MKW_TEX_DUP): each texture's storage hashed at first upload");
+        if (on) rt_log("vk: texture duplicate census on (MTF_TEX_DUP): each texture's storage hashed at first upload");
     }
     if (!on || !e->t.mem || !e->t.L.size) return;
     const nvn_texdesc *d = &e->t.d;
@@ -51,7 +51,7 @@ void vk_tex_dup_log(void) {
     uint32_t top = 0;
     for (uint32_t i = 0; slots && i < DUP_SLOTS; i++)
         if (slots[i].n > top) top = slots[i].n;
-    rt_log("mem: texture duplicates (MKW_TEX_DUP): %llu textures, %llu MiB of storage; %llu distinct, %llu repeats of "
+    rt_log("mem: texture duplicates (MTF_TEX_DUP): %llu textures, %llu MiB of storage; %llu distinct, %llu repeats of "
            "one before with %llu MiB (most copies of one: %u); %llu not counted (table full)",
            (unsigned long long)n_tex, (unsigned long long)(all_bytes >> 20), (unsigned long long)n_unique,
            (unsigned long long)n_dup, (unsigned long long)(dup_bytes >> 20), top, (unsigned long long)n_full);

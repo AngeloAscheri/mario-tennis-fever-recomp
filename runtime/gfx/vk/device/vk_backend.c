@@ -12,7 +12,7 @@
 // replay took. The blit is already on the queue, so the wait blocks no submission. With frame generation
 // (vk_framegen.c) the frames made before the game's are blitted with it and presented one step apart, the game's last.
 //
-// Asynchronous replay (MKW_REPLAY_ASYNC, default 1; 0 turns it off): nvnQueueSubmitCommands
+// Asynchronous replay (MTF_REPLAY_ASYNC, default 1; 0 turns it off): nvnQueueSubmitCommands
 // and nvnQueuePresentTexture only queue. Each item gets its timeline value at enqueue (vk_sync_reserve), in queue
 // order; the replay thread runs the synchronous submit and present bodies in that order, so every value is signalled
 // by the submission it was handed out for. The game runs at most one frame ahead: queueing present N waits until the
@@ -48,7 +48,7 @@ static PlatMutex pl = PLAT_MUTEX_INIT;
 static PlatCond pcv = PLAT_COND_INIT;   // job queued, job taken, job submitted
 static PresentJob job;
 static int pending, busy;
-static PlatThread *present_thread;   // kept, not detached: vk_replay_place places it (MKW_SUBMIT_APART)
+static PlatThread *present_thread;   // kept, not detached: vk_replay_place places it (MTF_SUBMIT_APART)
 PlatThread *vk_present_thread(void) { return present_thread; }
 
 // Sleeps on a high-resolution timer to 1 ms before at, then yields until at: the timer alone wakes up to ~0.5 ms late.
@@ -72,7 +72,7 @@ static int64_t ready_slack(uint64_t at, uint64_t value) {
     return ready ? (int64_t)(at - ready) : -1;
 }
 
-// Frame generation's flips (MKW_FG_FLIP_THREAD, default on): the present thread hands each game frame's schedule
+// Frame generation's flips (MTF_FG_FLIP_THREAD, default on): the present thread hands each game frame's schedule
 // (its made frames, then its own, one step apart) to this thread and goes back for the next game frame at once. Held
 // on the present thread, the schedule kept the next game frame's job waiting up to a step past its display time, and
 // with it the replay's next submission (vk_present_drain waits for the job to be taken): with DLSS-G at 4K HDR10 the
@@ -99,7 +99,7 @@ static uint64_t flip_pace_clock(uint64_t t, int first) {
     return vk_present_flip_time(t > half ? t - half : 0);
 }
 
-// Without the vblank clock (not learned yet, MKW_FG_VBLANK=0, or MKW_VK_PRESENT=immediate, which shows each flip at
+// Without the vblank clock (not learned yet, MTF_FG_VBLANK=0, or MTF_VK_PRESENT=immediate, which shows each flip at
 // once: clock_has_vblanks, gfx_present.c) a picture goes at its requested time, but not within half a step of the
 // flip before it on this thread, the last game frame's included: on the clock each flip has a refresh of its own,
 // here a game frame flipped late was followed by the next one's first made frame at its time and shown for what was
@@ -148,7 +148,7 @@ static uint64_t flip_pace_picture(FlipPace *p, int j, uint64_t at0, uint64_t now
 
 static void trace_present(uint64_t frame, uint64_t t1, uint64_t t0, uint64_t target, uint64_t queued, int made) {
     static uint64_t last, last_queued;
-    // MKW_TRACE=present: one line per present: the host present's interval, the interval of the game's present
+    // MTF_TRACE=present: one line per present: the host present's interval, the interval of the game's present
     // calls (when the host present went out before back-edge pacing), the wait and how far past its target it went;
     // with frame generation, the game's frame and how many were shown before it
     if (rt_trace & RT_TRACE_PRESENT)
@@ -160,7 +160,7 @@ static void trace_present(uint64_t frame, uint64_t t1, uint64_t t0, uint64_t tar
     last_queued = queued;
 }
 
-// MKW_TRACE=present on the flip thread: a line for each made frame too, with its call's distance to the flip before
+// MTF_TRACE=present on the flip thread: a line for each made frame too, with its call's distance to the flip before
 // it (made or the last game frame's) and how far past its target it went
 static void trace_made(uint64_t frame, int k, uint64_t t, uint64_t last, uint64_t target) {
     if (rt_trace & RT_TRACE_PRESENT)
@@ -184,12 +184,12 @@ static void flip_main(void *arg) {
         static int on_clock = -1;
         static uint64_t last_flip;          // the last game frame's flip, for flip_pace_free
         static unsigned jobs, flips, held;  // flip_pace_free's holds over 600 game frames
-        if (on_clock < 0) on_clock = !(cfg_get("MKW_FG_VBLANK") && !strcmp(cfg_get("MKW_FG_VBLANK"), "0"));
+        if (on_clock < 0) on_clock = !(cfg_get("MTF_FG_VBLANK") && !strcmp(cfg_get("MTF_FG_VBLANK"), "0"));
         FlipPace pace = {.first = f.first, .step = f.step, .last = last_flip, .clock = on_clock};
         uint64_t at0 = flip_pace_next(&pace, 0, t0, 1);
-        // The first picture's wait is ready_slack's (it also measures MKW_LOW_LATENCY's slack), so flip_pace_next's
+        // The first picture's wait is ready_slack's (it also measures MTF_LOW_LATENCY's slack), so flip_pace_next's
         // late test is for the pictures after it (flip_pace_picture)
-        frame_jit_slack(f.slot, ready_slack(at0 ? at0 : f.first, f.value));   // MKW_LOW_LATENCY (core/boot/frame_jit.c)
+        frame_jit_slack(f.slot, ready_slack(at0 ? at0 : f.first, f.value));   // MTF_LOW_LATENCY (core/boot/frame_jit.c)
         for (int k = 1; k < f.nf; k++) {
             uint64_t at = flip_pace_picture(&pace, k - 1, at0, kern_now_ns());
             wait_until(at);
@@ -197,7 +197,7 @@ static void flip_main(void *arg) {
             uint64_t rfx = vk_rfx_oob_present_start(f.frame);
             uint64_t id = vk_present_flip();
             vk_rfx_oob_present_end(rfx);
-            vk_lat_flip(f.slot, k == 1, 0, id);   // MKW_LATENCY: a made frame
+            vk_lat_flip(f.slot, k == 1, 0, id);   // MTF_LATENCY: a made frame
             trace_made(f.frame, k, tm, pace.last, at);
             pace.last = tm;
             held += (unsigned)pace.held, pace.held = 0;
@@ -212,7 +212,7 @@ static void flip_main(void *arg) {
         vk_al_present(f.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(f.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(f.frame);   // (or the vblank phase's measure does)
-        vk_lat_flip(f.slot, f.nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture
+        vk_lat_flip(f.slot, f.nf <= 1, 1, vk_present_flip_id(pid));   // MTF_LATENCY: the game's own picture
         vk_rfx_present_end(pid);
         trace_present(f.frame, t1, t0, target, f.queued, f.nf - 1);
         last_flip = t1;
@@ -231,7 +231,7 @@ static void flip_main(void *arg) {
 
 static int flip_thread_wanted(void) {
     static int on = -1;
-    if (on < 0) on = rt_knob("FG_FLIP_THREAD", "1");   // "ab": with the MKW_AB blocks
+    if (on < 0) on = rt_knob("FG_FLIP_THREAD", "1");   // "ab": with the MTF_AB blocks
     return RT_KNOB_ON(on);
 }
 
@@ -251,11 +251,11 @@ static int fl_pending(void) {
     return n != 0;
 }
 
-// MKW_PRESENT_READY (1 on, the default; 0 off; ab: with the MKW_AB blocks): with an immediate present, the game frame's
+// MTF_PRESENT_READY (1 on, the default; 0 off; ab: with the MTF_AB blocks): with an immediate present, the game frame's
 // host present waits for its blit on the GPU and goes at present_ready_at's time (vk_present_ready.h): the picture shows
 // when the GPU executes the present, so one made at the slot while the GPU was still on the frame showed at the GPU's
 // varying end. Why: in 147 players' logs with immediate, 35 % of the frames were not finished at their slot (the
-// MKW_LOW_LATENCY line, against 26 % with FIFO and mailbox, 13/12/2026). Other present modes keep a queue of finished
+// MTF_LOW_LATENCY line, against 26 % with FIFO and mailbox, 13/12/2026). Other present modes keep a queue of finished
 // frames on the vblanks: nothing changes there. Cost (pready1, A/B in a Grand Prix on the Radeon 660M, GPU-bound at
 // ~31 ms a frame): +0.3 +- 0.3 ms a frame without the load blocks; in B 1 118 of 1 118 presents a minute waited for the
 // GPU (9.5 ms mean) and 289-332 were held to space them (5-8 ms mean). Returns when the present can go.
@@ -284,7 +284,7 @@ static void present_ready(uint64_t at, uint64_t value) {
     if (done - t_log >= 60000000000ull) {   // a line a minute
         if (t_log && n)
             rt_log("present: immediate: %u presents, %u waited for the GPU past their slot (%.2f ms mean), %u held to "
-                   "space them from the one before (%.2f ms mean) (MKW_PRESENT_READY)",
+                   "space them from the one before (%.2f ms mean) (MTF_PRESENT_READY)",
                    n, waited, waited ? waited_ms / waited : 0.0, held, held ? held_ms / held : 0.0);
         t_log = done, n = waited = held = 0, waited_ms = held_ms = 0;
     }
@@ -325,7 +325,7 @@ static void present_main(void *arg) {
         plat_cond_broadcast(&pcv);
         plat_mutex_unlock(&pl);
         if (flight_on) vk_thumbs_frame(j.frame);
-        // MKW_MENU_FPS=30 while the game runs faster (e.g. 60 fps): skip blitting intermediate game frames so the
+        // MTF_MENU_FPS=30 while the game runs faster (e.g. 60 fps): skip blitting intermediate game frames so the
         // opaque native overlay paces at 30 fps while the game's timeline value and pacing stay intact.
         {
             int mfps = menu_fps_target();
@@ -414,16 +414,16 @@ static void present_main(void *arg) {
             plat_mutex_lock(&pl);
             continue;
         }
-        frame_jit_slack(j.at, ready_slack(nf ? first : j.at, f));   // MKW_LOW_LATENCY (core/boot/frame_jit.c)
+        frame_jit_slack(j.at, ready_slack(nf ? first : j.at, f));   // MTF_LOW_LATENCY (core/boot/frame_jit.c)
         for (int k = 1; k < nf; k++) {
             wait_until(first + (uint64_t)(k - 1) * step);
             uint64_t rfx = vk_rfx_oob_present_start(j.frame);
             uint64_t id = vk_present_flip();
             vk_rfx_oob_present_end(rfx);
-            vk_lat_flip(j.at, k == 1, 0, id);   // MKW_LATENCY: a made frame
+            vk_lat_flip(j.at, k == 1, 0, id);   // MTF_LATENCY: a made frame
         }
         uint64_t target = nf ? first + (uint64_t)(nf - 1) * step : j.at;
-        // Re-check after vk_present_blit: the menu may have just opened or had MKW_MENU_FPS changed live.
+        // Re-check after vk_present_blit: the menu may have just opened or had MTF_MENU_FPS changed live.
         int mfps_after = menu_fps_target();
         int m_active = mfps_after && !rdoc_active() && menu_fps_active();
         if (m_active && !nf) {
@@ -431,24 +431,24 @@ static void present_main(void *arg) {
             target = last_menu_ns ? last_menu_ns + period : t0;
         }
         // the game's frame alone: half a refresh before a vblank on the vblank clock (gfx_present.c), so with the tick
-        // locked to the display its phase cannot sit on a vblank for the session (MKW_FG_VBLANK=0, or immediate, which
-        // has no vblank, unless MKW_IMMEDIATE_AT_TIME=0: at its time)
+        // locked to the display its phase cannot sit on a vblank for the session (MTF_FG_VBLANK=0, or immediate, which
+        // has no vblank, unless MTF_IMMEDIATE_AT_TIME=0: at its time)
         static int clock_on = -1;
-        if (clock_on < 0) clock_on = !(cfg_get("MKW_FG_VBLANK") && !strcmp(cfg_get("MKW_FG_VBLANK"), "0"));
+        if (clock_on < 0) clock_on = !(cfg_get("MTF_FG_VBLANK") && !strcmp(cfg_get("MTF_FG_VBLANK"), "0"));
         if (!nf && !m_active && clock_on && vk_fg_wanted()) {   // (without frame generation, at its time as in main)
             uint64_t q = vk_present_flip_time(target);
             if (q) target = q;
         }
         wait_until(target);
-        if (!nf && !m_active) present_ready(target, f);   // MKW_PRESENT_READY: immediate presents of finished frames, spaced
+        if (!nf && !m_active) present_ready(target, f);   // MTF_PRESENT_READY: immediate presents of finished frames, spaced
         uint64_t t1 = kern_now_ns();
         vk_al_present(j.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(j.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(j.frame);   // (or the vblank phase's measure does)
-        vk_lat_flip(j.at, nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture
+        vk_lat_flip(j.at, nf <= 1, 1, vk_present_flip_id(pid));   // MTF_LATENCY: the game's own picture
         vk_rfx_present_end(pid);
         last_menu_ns = m_active ? t1 : 0;
-        // MKW_TRACE=present: one line per present: the host present's interval, the interval of the game's present
+        // MTF_TRACE=present: one line per present: the host present's interval, the interval of the game's present
         // calls (when the host present went out before back-edge pacing), the wait and how far past its target it went;
         // with frame generation, the game's frame and how many were shown before it
         if (rt_trace & RT_TRACE_PRESENT)
@@ -491,7 +491,7 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
     vk_tmp_present(frame);         // the temporal upscalers' frame boundary (vk_temporal.c)
     // the picture's size is the crop's: 1.8.0's output texture holds 1/0.65 of the lines (patches.c output_size) and
     // the present shows only the crop, so the texture's size retargeted DLSS into 5908x3324 for a 3840x2160 picture
-    // (2.4 times its pixels, MKW_RESOLUTION 2160 on a 3200x1800 window, 29/11/2026)
+    // (2.4 times its pixels, MTF_RESOLUTION 2160 on a 3200x1800 window, 29/11/2026)
     if (t && crop && crop[2] > 0 && crop[3] > 0)
         vk_tmp_present_size((uint32_t)crop[2], (uint32_t)crop[3], t->d.width, t->d.height);
     else if (t) vk_tmp_present_size(t->d.width, t->d.height, t->d.width, t->d.height);
@@ -545,15 +545,15 @@ typedef struct {
     uint64_t value, submit_no, at, queued;
     uint64_t *h;
     Held *held;         // RI_SUBMIT of a held submission: its handles come in there
-    void *take;         // RI_SUBMIT: MKW_USNAP_AT_SUBMIT's copy of its uniform blocks (vk_usnap_take), NULL none
+    void *take;         // RI_SUBMIT: MTF_USNAP_AT_SUBMIT's copy of its uniform blocks (vk_usnap_take), NULL none
     const tex_t *tex;   // RI_RELEASE, RI_TEXREG: a copy the item owns (the game may reuse the object's memory)
     void *reg;          // RI_TEXREG: the view (NULL none) and RI_SAMPREG: the sampler state, copies the item owns
     int id;             // RI_TEXREG, RI_SAMPREG: the slot
-    uint32_t reg_at;    // RI_SUBMIT with MKW_REG_LATE: the texture registrations made before it (vk_tex_reg_limit)
+    uint32_t reg_at;    // RI_SUBMIT with MTF_REG_LATE: the texture registrations made before it (vk_tex_reg_limit)
     uint64_t frame_at;  // RI_SUBMIT: game_frames when it was queued (replay_lag_note)
 } ReplayItem;
 #define RQ_CAP 8192   // a frame queues 1 submit and 1 present, up to a few hundred releases and, with
-                     // MKW_REG_QUEUED, its texture and sampler registrations
+                     // MTF_REG_QUEUED, its texture and sampler registrations
 enum { DR_POOL_FINI, DR_MAP_VIRTUAL, DR_TEX_RELEASE, DR_PROG_RELEASE, DR_FINISH, DR_READ_TEXELS, DR_WRITE_TEXELS,
        DR_GUEST_READ, DR_FRAME, DR_FULL, DR_CHECK, DR_N };
 static const char *const dr_name[DR_N] = {
@@ -573,15 +573,15 @@ uint64_t vk_be_next_frame_id(void) {
 }
 // Under rl: calls, calls that waited and the time waited per cause, since the last replay_log line and over the run.
 static uint64_t dr_calls[DR_N], dr_waits[DR_N], dr_ns[DR_N], dr_tcalls[DR_N], dr_twaits[DR_N], dr_tns[DR_N];
-// MKW_REPLAY_CHECK: ReadTexels compared with a read after a full drain (under rl): checked, differing, differing
+// MTF_REPLAY_CHECK: ReadTexels compared with a read after a full drain (under rl): checked, differing, differing
 // although no submission recorded a write to the texture in between, differing with the queue idle at the first read.
 static uint64_t ck_reads, ck_diff, ck_diff_unexplained, ck_diff_idle;
 
 int vk_replay_async(void) {
     static int on = -1;
     if (on < 0) {
-        on = cfg_bool("MKW_REPLAY_ASYNC");   // on by default: race 40.0 -> 32.1 and 45.4 -> 35.3 ms (rt-t*), one frame of latency more
-        rt_log("vk: replay %s (MKW_REPLAY_ASYNC=%d)",
+        on = cfg_bool("MTF_REPLAY_ASYNC");   // on by default: race 40.0 -> 32.1 and 45.4 -> 35.3 ms (rt-t*), one frame of latency more
+        rt_log("vk: replay %s (MTF_REPLAY_ASYNC=%d)",
                on ? "on its own thread, at most one frame behind the game" : "on the submitting thread", on);
     }
     return on;
@@ -608,7 +608,7 @@ static uint64_t submit_sync(const uint64_t *handles, int n) {
 }
 
 // The replay reached a held submission: its handles come when the other queue's submit that its waits need does
-// (nvn_qorder.c). After MKW_QUEUE_HOLD_MS (50) without them the front end lets it go as it stands, its waits broken.
+// (nvn_qorder.c). After MTF_QUEUE_HOLD_MS (50) without them the front end lets it go as it stands, its waits broken.
 // 3 (Hookshot's first) was too short once the replay got faster: on a 6-core Zen 4 (12 threads, RX 7600) in a 3-player
 // race it let go 760-1760 waits per 1,500 submits (none on v0.1.18), and the views drew with each other's distance fog,
 // the sky and the far scenery flickering; at 30 and 100 none were let go, the longest wait was 32 ms and the speed the
@@ -616,7 +616,7 @@ static uint64_t submit_sync(const uint64_t *handles, int n) {
 static uint64_t hd_items, hd_waited, hd_forced, hd_ns, hd_max_ns, hd_presents, hd_drains;
 static void held_wait(Held *h) {
     static int hold_ms = -1;
-    if (hold_ms < 0) hold_ms = cfg_get("MKW_QUEUE_HOLD_MS") ? atoi(cfg_get("MKW_QUEUE_HOLD_MS")) : 50;
+    if (hold_ms < 0) hold_ms = cfg_get("MTF_QUEUE_HOLD_MS") ? atoi(cfg_get("MTF_QUEUE_HOLD_MS")) : 50;
     plat_mutex_lock(&rl);
     uint64_t t0 = kern_now_ns(), d = 0;
     hd_items++;
@@ -639,8 +639,8 @@ static void held_wait(Held *h) {
     plat_mutex_unlock(&rl);
 }
 
-// MKW_REPLAY_DELAY_US (a measurement, default 0): the replay thread waits that long before each
-// submission, so a capture's replay (--replay with MKW_REPLAY_ASYNC=1) restores the memory the game wrote after a submit
+// MTF_REPLAY_DELAY_US (a measurement, default 0): the replay thread waits that long before each
+// submission, so a capture's replay (--replay with MTF_REPLAY_ASYNC=1) restores the memory the game wrote after a submit
 // while that submit is still to be recorded, as the game's threads do in a run.
 
 // How far the recording runs behind the game (replay_main, per submission): the time from its submit (queue) to the
@@ -665,15 +665,15 @@ static void replay_lag_note(const ReplayItem *it) {
 static void replay_main(void *arg) {
     (void)arg;
     perf_replay_thread();
-    const char *de = cfg_get("MKW_REPLAY_DELAY_US");
+    const char *de = cfg_get("MTF_REPLAY_DELAY_US");
     uint64_t delay_ns = de ? strtoull(de, NULL, 10) * 1000 : 0;
-    if (delay_ns) rt_log("vk: the replay waits %llu us before each submission (MKW_REPLAY_DELAY_US)", (unsigned long long)(delay_ns / 1000));
+    if (delay_ns) rt_log("vk: the replay waits %llu us before each submission (MTF_REPLAY_DELAY_US)", (unsigned long long)(delay_ns / 1000));
     plat_mutex_lock(&rl);
     for (;;) {
         int64_t w0 = vk_tl_on() > 0 ? (int64_t)plat_now_ns() : 0;
         uint64_t i0 = cpuctr_on() && !rq_n ? kern_now_ns() : 0;
         while (!rq_n) plat_cond_wait(&rcv, &rl);
-        if (i0) cpuctr_add(CPUCTR_REPLAY_OUT, CPUCTR_WAIT, kern_now_ns() - i0);   // MKW_CPU_COUNTERS: no work
+        if (i0) cpuctr_add(CPUCTR_REPLAY_OUT, CPUCTR_WAIT, kern_now_ns() - i0);   // MTF_CPU_COUNTERS: no work
         int64_t w1 = w0 ? (int64_t)plat_now_ns() : 0;
         if (w0) vk_tl_replay_time(VK_TL_IDLE, w1 - w0);
         ReplayItem it = rq[rq_head];
@@ -734,7 +734,7 @@ static void replay_main(void *arg) {
         // Only presents count: a release counted as one let the frame bound (vk_be_present) pass while the replay was
         // still a frame or more behind (a frame queues up to a few hundred releases).
         if (it.kind == RI_SUBMIT) r_submit_done = done_no;
-        else if (it.kind == RI_PRESENT) r_presents_done++, simtrace("rp", r_presents_done, 0, 0);   // MKW_SIMTRACE
+        else if (it.kind == RI_PRESENT) r_presents_done++, simtrace("rp", r_presents_done, 0, 0);   // MTF_SIMTRACE
         r_busy = 0;
         plat_cond_broadcast(&rcv);
     }
@@ -802,7 +802,7 @@ static void replay_drain(int why) {
     if (rq_n || r_busy) {
         uint64_t p0 = perf_begin();
         int away = core_away_unlocked();
-        simtrace("wb", r_presents_queued, 4, (uint64_t)why);   // MKW_SIMTRACE: 4, a drain (everything queued replayed)
+        simtrace("wb", r_presents_queued, 4, (uint64_t)why);   // MTF_SIMTRACE: 4, a drain (everything queued replayed)
         while (rq_n || r_busy) plat_cond_wait(&rcv, &rl);
         simtrace("we", r_presents_queued, 4, (uint64_t)why);
         wait_counted(why, p0);
@@ -827,7 +827,7 @@ static void replay_log(uint64_t frame, int total) {
                       (unsigned long long)ck_diff_idle);
     if (hd_items && k < (int)sizeof buf - 200)   // (run totals)
         k += snprintf(buf + k, sizeof buf - (size_t)k, "; held submissions (run): %llu, %llu reached empty, %llu let go "
-                      "after MKW_QUEUE_HOLD_MS, waited %.1f ms (%.2f at most); waits let go at presents %llu, at drains "
+                      "after MTF_QUEUE_HOLD_MS, waited %.1f ms (%.2f at most); waits let go at presents %llu, at drains "
                       "%llu", (unsigned long long)hd_items, (unsigned long long)hd_waited, (unsigned long long)hd_forced,
                       hd_ns / 1e6, hd_max_ns / 1e6, (unsigned long long)hd_presents, (unsigned long long)hd_drains);
     memset(dr_calls, 0, sizeof dr_calls);
@@ -868,7 +868,7 @@ static void vk_be_present(const tex_t *t, const int crop[4], uint64_t at_ns) {
     dr_calls[DR_FRAME]++, dr_tcalls[DR_FRAME]++;
     if (r_presents_done < r_presents_queued) {
         uint64_t p0 = perf_begin();
-        simtrace("wb", r_presents_queued, 3, 0);   // MKW_SIMTRACE: 3, the frame bound (the replay handled present a)
+        simtrace("wb", r_presents_queued, 3, 0);   // MTF_SIMTRACE: 3, the frame bound (the replay handled present a)
         while (r_presents_done < r_presents_queued) plat_cond_wait(&rcv, &rl);
         simtrace("we", r_presents_queued, 3, 0);
         wait_counted(DR_FRAME, p0);
@@ -906,7 +906,7 @@ static void vk_be_pool_fini(pool_t *p) {
 }
 // MapVirtual changes the page table at the call, as NVN does on the CPU timeline; the game remaps pages only once the
 // GPU is done with them. A drain made the loading wait for the queued replays, 94 times and 2.4 s over a course load
-// (rt-u1). MKW_MAPV_DRAIN=1 drains as before (the queued replays then resolve with the old mapping).
+// (rt-u1). MTF_MAPV_DRAIN=1 drains as before (the queued replays then resolve with the old mapping).
 static void vk_be_mapv_drain(void) {
     static int on = -1;
     if (on < 0) on = rt_knob("MAPV_DRAIN", "0");
@@ -923,29 +923,29 @@ static int vk_be_pool_map_virtual(pool_t *v, int n, const void *requests) {
     vk_present_drain();
     return vk_pool_map_virtual(v, n, requests);
 }
-// MKW_REG_QUEUED (default 0; a measurement until the flicker it targets is shown gone): texture and sampler slots
+// MTF_REG_QUEUED (default 0; a measurement until the flicker it targets is shown gone): texture and sampler slots
 // registered in queue order, as releases are. Applied at once, a replay a few submits behind the game resolved a slot
 // to what the game registered there for a later frame: a target not rendered yet has no image and binds a stand-in
 // (the title's shadow map did the same between chunks, grabacion-paralela).
 static int reg_queued(void) {
     static int on = -1;
-    if (on < 0) on = cfg_get("MKW_REG_QUEUED") && atoi(cfg_get("MKW_REG_QUEUED"));
+    if (on < 0) on = cfg_get("MTF_REG_QUEUED") && atoi(cfg_get("MTF_REG_QUEUED"));
     return on && gfx_replay_async();
 }
-// MKW_REG_LATE=1 (a measurement): with the registrations applied at once, which lookups of the replay see one made after
+// MTF_REG_LATE=1 (a measurement): with the registrations applied at once, which lookups of the replay see one made after
 // their submission (vk_tex_slots.c late_note)
 static int reg_late(void) {
     static int on = -1;
     if (on < 0) {
-        on = cfg_get("MKW_REG_LATE") && atoi(cfg_get("MKW_REG_LATE")) > 0 && !reg_queued() && gfx_replay_async();
-        if (on) rt_log("vk: slot lookups of a registration made after their submission logged per frame (MKW_REG_LATE)");
+        on = cfg_get("MTF_REG_LATE") && atoi(cfg_get("MTF_REG_LATE")) > 0 && !reg_queued() && gfx_replay_async();
+        if (on) rt_log("vk: slot lookups of a registration made after their submission logged per frame (MTF_REG_LATE)");
     }
     return on;
 }
 static void vk_be_texture_register(int id, const tex_t *t, const view_t *v) {
     vk_sync_start();
     vk_tex_reg_note(id);
-    vk_tex_prefetch_note(t);   // made and uploaded ahead on its own thread (MKW_TEX_PREFETCH)
+    vk_tex_prefetch_note(t);   // made and uploaded ahead on its own thread (MTF_TEX_PREFETCH)
     if (!reg_queued()) {
         vk_texture_register(id, t, v);
         return;
@@ -998,7 +998,7 @@ static uint64_t vk_be_submit(const uint64_t *handles, int n) {
     vk_sync_start();
     ReplayItem it = {.kind = RI_SUBMIT, .n = n, .submit_no = nvn_submit_count()};
     vk_mem_shadow_capture(it.submit_no);   // before the replay can sync for it
-    it.take = vk_usnap_take(handles, n);    // MKW_USNAP_AT_SUBMIT: the uniform blocks as the submit finds them
+    it.take = vk_usnap_take(handles, n);    // MTF_USNAP_AT_SUBMIT: the uniform blocks as the submit finds them
     if (n > 0) {
         it.h = malloc(sizeof *it.h * (size_t)n);
         if (!it.h) rt_fatal("vk: out of memory (replay queue)");
@@ -1030,9 +1030,9 @@ static void vk_be_finish(void) { vk_sync_start(); replay_drain(DR_FINISH); vk_pr
 static int replay_check(void) {
     static int on = -1;
     if (on < 0) {
-        const char *e = cfg_get("MKW_REPLAY_CHECK");
+        const char *e = cfg_get("MTF_REPLAY_CHECK");
         on = e && strcmp(e, "0");
-        if (on) rt_log("vk: MKW_REPLAY_CHECK: every ReadTexels is read again after a full replay drain and compared");
+        if (on) rt_log("vk: MTF_REPLAY_CHECK: every ReadTexels is read again after a full replay drain and compared");
     }
     return on;
 }
@@ -1041,7 +1041,7 @@ static int replay_check(void) {
 // completed), not for the whole queue. The readback copy goes through the upload batch on the same queue, after every
 // submission the replay has submitted. Submissions still queued or being recorded run after the copy, as on hardware
 // when the GPU has not reached them yet: the game only sees their texels after waiting on a sync, and every sync
-// value covers replay and GPU, so a read the game synchronised sees them. MKW_REPLAY_CHECK compares with a full drain.
+// value covers replay and GPU, so a read the game synchronised sees them. MTF_REPLAY_CHECK compares with a full drain.
 static void vk_be_read_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint8_t *dst, uint64_t row,
                               uint64_t img) {
     vk_sync_start();

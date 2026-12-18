@@ -60,10 +60,10 @@ int add_stage(Bindings *B, const GfxShader *s, uint32_t off) {
                            : mk == GFX_MESH_TASK ? VK_SHADER_STAGE_TASK_BIT_EXT
                            : mk == GFX_MESH_MESH ? VK_SHADER_STAGE_MESH_BIT_EXT : stage_bit(stage);
     if (gfx_shader_cs_of_mesh(s)) B->pc_stages |= VK_SHADER_STAGE_COMPUTE_BIT;
-    // A test of MKW_BINDLESS over classic programs passes by replaying them (27/11/2026: a translation pass that lost
+    // A test of MTF_BINDLESS over classic programs passes by replaying them (27/11/2026: a translation pass that lost
     // SM86_BINDLESS gave "identical images" that tested nothing): said once, with the program's stage.
     if (vk_bindless_on() && !gfx_shader_bindless(s) && mk == GFX_MESH_NONE && !gfx_shader_cs_of_mesh(s))
-        LOG_ONCE("vk_pipeline: MKW_BINDLESS with a classic %s program: MKW_SPIRV is not a SM86_BINDLESS pass",
+        LOG_ONCE("vk_pipeline: MTF_BINDLESS with a classic %s program: MTF_SPIRV is not a SM86_BINDLESS pass",
                  stage == GFX_STAGE_VS ? "vertex" : stage == GFX_STAGE_FS ? "fragment" : "compute");
     if (gfx_shader_bindless(s)) {   // one range for both graphics stages: the GPL libraries' layouts stay compatible
         if (gfx_shader_bindless(s) > B->bl) B->bl = gfx_shader_bindless(s);
@@ -210,7 +210,7 @@ static uint32_t keep_bindings(const VkDescriptorSetLayoutBinding *b, const uint8
     return ne;
 }
 
-// MKW_DRAW_CACHE: a layout's uniform buffers become dynamic when the pipeline layout holds no more than the device
+// MTF_DRAW_CACHE: a layout's uniform buffers become dynamic when the pipeline layout holds no more than the device
 // allows (n_other: those of the layout's other set); over it the layout keeps them static and its sets miss the cache.
 static void dyn_ubos(Bindings *B, uint32_t n_other) {
     if (!P.draw_cache) return;
@@ -355,7 +355,7 @@ Layout *layout_pair(Bindings *B, Bindings *F) {
 
 // Vertex outputs with independent layouts: each vertex shader declares the union of the inputs of every fragment
 // shader met with it (pipeline-keys.bin at the prewarm, then each pipeline built), so its module does not depend on the
-// fragment shader of one pipeline. Unwritten ones read (0, 0, 0, 1) as before. MKW_VS_OUTS=all declares all 32.
+// fragment shader of one pipeline. Unwritten ones read (0, 0, 0, 1) as before. MTF_VS_OUTS=all declares all 32.
 VsOutsCache VO = {.lock = PLAT_MUTEX_INIT};
 
 // Adds fs's inputs (packed ones excepted) to vs's union; returns the union, types in io (the first type met wins).

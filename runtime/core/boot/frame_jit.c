@@ -1,4 +1,4 @@
-// MKW_LOW_LATENCY (Screen tab, live; on by default): the game's render thread gets its next window image (acquire)
+// MTF_LOW_LATENCY (Screen tab, live; on by default): the game's render thread gets its next window image (acquire)
 // only as early as its frame needs, so the frame it starts, and the controller read its logic takes with it, are
 // younger when the picture reaches the screen.
 // Why (lat1, lat2, 15/11/2026, Radeon 660M at 15 fps): the game reads the controller as its logic starts a frame and
@@ -9,7 +9,7 @@
 // The budget is measured, per frame: from the acquire's return to the GPU finishing the frame's last picture (its slot
 // minus the slack the present thread saw, vk_backend.c). An acquire waits until the next slot minus the 90th
 // percentile of the last 32 budgets and MARGIN_NS; never before what the window already waits for. A slow frame raises
-// the percentile; nothing integrates, so nothing swings. With MKW_LOW_LATENCY=ab it is on in MKW_AB's B blocks only.
+// the percentile; nothing integrates, so nothing swings. With MTF_LOW_LATENCY=ab it is on in MTF_AB's B blocks only.
 #include <stdlib.h>
 #include <string.h>
 
@@ -30,8 +30,8 @@ static int64_t work[WORKS];
 static unsigned work_n, lates, frames;
 
 static int jit_on(void) {
-    const char *v = cfg_value("MKW_LOW_LATENCY");   // "ab" from the environment only: the menu writes 0 or 1
-    return !strcmp(v, "ab") ? rt_ab() : cfg_bool("MKW_LOW_LATENCY");
+    const char *v = cfg_value("MTF_LOW_LATENCY");   // "ab" from the environment only: the menu writes 0 or 1
+    return !strcmp(v, "ab") ? rt_ab() : cfg_bool("MTF_LOW_LATENCY");
 }
 
 void frame_jit_present(uint64_t slot, uint64_t acquired) {
@@ -76,7 +76,7 @@ uint64_t frame_jit_start(uint64_t next_slot) {
     if (!log_t0) log_t0 = now;
     if (now - log_t0 >= LOG_NS) {
         rt_log("jit: acquire waits until the slot minus %.1f ms (frame work p90 + margin), %u of %u frames not ready "
-               "at their slot (MKW_LOW_LATENCY)", b / 1e6, lates, frames);
+               "at their slot (MTF_LOW_LATENCY)", b / 1e6, lates, frames);
         log_t0 = now, lates = frames = 0;
     }
     plat_mutex_unlock(&lk);

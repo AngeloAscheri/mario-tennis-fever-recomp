@@ -1,6 +1,6 @@
 // The Controls tab's racing wheel rows (input/wheel.h), shown while a wheel is connected: what the wheel reads now,
 // the calibration that finds each pedal's axis and travel and each paddle's button, then the steering, pedal and
-// force feedback settings (the keys MKW_WHEEL_*, cfg.c).
+// force feedback settings (the keys MTF_WHEEL_*, cfg.c).
 //
 // Calibration: the pedals drive nothing until it ran (#488: a guessed pedal axis could hold the accelerator down). Each
 // step watches the raw axes against the rest position taken first (the steering axis and axes already given to a
@@ -39,7 +39,7 @@ static void step_begin(int step, const WheelState *w) {
 }
 
 static int axis_taken(int a) {
-    if (a == cfg_int("MKW_WHEEL_STEER_AXIS")) return 1;
+    if (a == cfg_int("MTF_WHEEL_STEER_AXIS")) return 1;
     for (int k = 0; k < 3; k++)
         if (C.axis[k] == a) return 1;
     return 0;
@@ -66,9 +66,9 @@ static void set_int(const char *key, int v) {
 
 static void calibration_save(void) {
     static const char *const keys[3][3] = {
-        {"MKW_WHEEL_THROTTLE_AXIS", "MKW_WHEEL_THROTTLE_REST", "MKW_WHEEL_THROTTLE_FULL"},
-        {"MKW_WHEEL_BRAKE_AXIS", "MKW_WHEEL_BRAKE_REST", "MKW_WHEEL_BRAKE_FULL"},
-        {"MKW_WHEEL_CLUTCH_AXIS", "MKW_WHEEL_CLUTCH_REST", "MKW_WHEEL_CLUTCH_FULL"},
+        {"MTF_WHEEL_THROTTLE_AXIS", "MTF_WHEEL_THROTTLE_REST", "MTF_WHEEL_THROTTLE_FULL"},
+        {"MTF_WHEEL_BRAKE_AXIS", "MTF_WHEEL_BRAKE_REST", "MTF_WHEEL_BRAKE_FULL"},
+        {"MTF_WHEEL_CLUTCH_AXIS", "MTF_WHEEL_CLUTCH_REST", "MTF_WHEEL_CLUTCH_FULL"},
     };
     for (int k = 0; k < 3; k++) {
         int a = C.axis[k];
@@ -76,8 +76,8 @@ static void calibration_save(void) {
         set_int(keys[k][1], a >= 0 ? C.rest[a] : 0);
         set_int(keys[k][2], a >= 0 ? C.full[k] : 0);
     }
-    static const char *const bkeys[BUTTON_STEPS] = {"MKW_WHEEL_PADDLE_RIGHT", "MKW_WHEEL_PADDLE_LEFT", "MKW_WHEEL_BTN_A",
-                                                    "MKW_WHEEL_BTN_B", "MKW_WHEEL_BTN_PLUS"};
+    static const char *const bkeys[BUTTON_STEPS] = {"MTF_WHEEL_PADDLE_RIGHT", "MTF_WHEEL_PADDLE_LEFT", "MTF_WHEEL_BTN_A",
+                                                    "MTF_WHEEL_BTN_B", "MTF_WHEEL_BTN_PLUS"};
     for (int k = 0; k < BUTTON_STEPS; k++) set_int(bkeys[k], C.button[k]);
     opt_save_soon();
 }
@@ -159,16 +159,16 @@ void wheel_rows(void) {
         return;
     }
     opt_group(UI_MENU_WHEEL);
-    if (w.off) {   // read as a gamepad (MKW_WHEEL=0): its name and the switch that makes it a wheel again
+    if (w.off) {   // read as a gamepad (MTF_WHEEL=0): its name and the switch that makes it a wheel again
         opt_info("##wheel_dev", w.name, "", UI_MENU_WHEEL_DEVICE_DESC);
-        opt_toggle("MKW_WHEEL", UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC);
+        opt_toggle("MTF_WHEEL", UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC);
         return;
     }
     char label[128], value[96];
     snprintf(value, sizeof value, menu_text(UI_MENU_WHEEL_LIVE), w.angle, w.steer * 100);
     snprintf(label, sizeof label, "%s (%s)", w.name, menu_text(w.ffb ? UI_MENU_WHEEL_FFB_YES : UI_MENU_WHEEL_FFB_NO));
     opt_info("##wheel_dev", label, value, UI_MENU_WHEEL_DEVICE_DESC);
-    if (!w.ffb && cfg_bool("MKW_WHEEL_FFB_ON")) opt_text(UI_MENU_WHEEL_NO_FFB, true);   // the steering would have no weight
+    if (!w.ffb && cfg_bool("MTF_WHEEL_FFB_ON")) opt_text(UI_MENU_WHEEL_NO_FFB, true);   // the steering would have no weight
     char t[32], b[32], c[32], pedals[128];
     snprintf(pedals, sizeof pedals, menu_text(UI_MENU_WHEEL_PEDALS_LIVE), pedal_text(w.throttle, t, sizeof t),
              pedal_text(w.brake, b, sizeof b), pedal_text(w.clutch, c, sizeof c));
@@ -202,37 +202,37 @@ void wheel_rows(void) {
     }
     snprintf(uses, sizeof uses, menu_text(UI_MENU_WHEEL_USES), p[0], p[1], p[2], p[3]);
     opt_text(uses);
-    opt_toggle("MKW_WHEEL", UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC);
+    opt_toggle("MTF_WHEEL", UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC);
     calibration_rows(&w);
 
     // what a player tunes; the finer keys (outer dead zones, the steering axis, the pedals' dead zones, damper,
-    // friction, minimum force, the air's share) stay in mkw.ini (cfg.c), where their defaults suit every wheel tried
+    // friction, minimum force, the air's share) stay in mtf.ini (cfg.c), where their defaults suit every wheel tried
     opt_group(UI_MENU_WHEEL_STEERING);
-    opt_slider("MKW_WHEEL_RANGE", UI_MENU_WHEEL_RANGE, 90, 2520, UI_MENU_WHEEL_RANGE_DESC, 10, "%.0f\xc2\xb0");
-    opt_slider("MKW_WHEEL_LOCK", UI_MENU_WHEEL_LOCK, 40, 1080, UI_MENU_WHEEL_LOCK_DESC, 10, "%.0f\xc2\xb0");
-    opt_slider("MKW_WHEEL_DZ_IN", UI_MENU_WHEEL_DZ_IN, 0, 30, UI_MENU_WHEEL_DZ_IN_DESC, 1, "%.0f %%");
-    opt_slider("MKW_WHEEL_LINEARITY", UI_MENU_WHEEL_LINEARITY, 0.3f, 3, UI_MENU_WHEEL_LINEARITY_DESC, 0.05f, "%.2f");
-    opt_toggle("MKW_WHEEL_INVERT", UI_MENU_WHEEL_INVERT, UI_MENU_WHEEL_INVERT_DESC);
+    opt_slider("MTF_WHEEL_RANGE", UI_MENU_WHEEL_RANGE, 90, 2520, UI_MENU_WHEEL_RANGE_DESC, 10, "%.0f\xc2\xb0");
+    opt_slider("MTF_WHEEL_LOCK", UI_MENU_WHEEL_LOCK, 40, 1080, UI_MENU_WHEEL_LOCK_DESC, 10, "%.0f\xc2\xb0");
+    opt_slider("MTF_WHEEL_DZ_IN", UI_MENU_WHEEL_DZ_IN, 0, 30, UI_MENU_WHEEL_DZ_IN_DESC, 1, "%.0f %%");
+    opt_slider("MTF_WHEEL_LINEARITY", UI_MENU_WHEEL_LINEARITY, 0.3f, 3, UI_MENU_WHEEL_LINEARITY_DESC, 0.05f, "%.2f");
+    opt_toggle("MTF_WHEEL_INVERT", UI_MENU_WHEEL_INVERT, UI_MENU_WHEEL_INVERT_DESC);
 
     opt_group(UI_MENU_WHEEL_PEDALS);
-    opt_slider("MKW_WHEEL_THROTTLE_ON", UI_MENU_WHEEL_THROTTLE_ON, 5, 95, UI_MENU_WHEEL_THROTTLE_ON_DESC, 5, "%.0f %%");
-    opt_toggle("MKW_WHEEL_THROTTLE_PULSE", UI_MENU_WHEEL_THROTTLE_PULSE, UI_MENU_WHEEL_THROTTLE_PULSE_DESC);
-    opt_slider("MKW_WHEEL_BRAKE_ON", UI_MENU_WHEEL_BRAKE_ON, 5, 95, UI_MENU_WHEEL_BRAKE_ON_DESC, 5, "%.0f %%");
+    opt_slider("MTF_WHEEL_THROTTLE_ON", UI_MENU_WHEEL_THROTTLE_ON, 5, 95, UI_MENU_WHEEL_THROTTLE_ON_DESC, 5, "%.0f %%");
+    opt_toggle("MTF_WHEEL_THROTTLE_PULSE", UI_MENU_WHEEL_THROTTLE_PULSE, UI_MENU_WHEEL_THROTTLE_PULSE_DESC);
+    opt_slider("MTF_WHEEL_BRAKE_ON", UI_MENU_WHEEL_BRAKE_ON, 5, 95, UI_MENU_WHEEL_BRAKE_ON_DESC, 5, "%.0f %%");
     // cfg.c's order: none, drift, item, brake, accelerate
     static const UiTextId acts[] = {UI_MENU_WHEEL_ACT_NONE, UI_MENU_WHEEL_ACT_DRIFT, UI_MENU_WHEEL_ACT_ITEM,
                                     UI_MENU_WHEEL_ACT_BRAKE, UI_MENU_WHEEL_ACT_ACCEL};
-    opt_choice("MKW_WHEEL_PADDLE_RIGHT_ACTION", UI_MENU_WHEEL_PADDLE_RIGHT, acts, 5, UI_MENU_WHEEL_PADDLE_DESC);
-    opt_choice("MKW_WHEEL_PADDLE_LEFT_ACTION", UI_MENU_WHEEL_PADDLE_LEFT, acts, 5, UI_MENU_WHEEL_PADDLE_DESC);
-    if (w.clutch >= 0) opt_choice("MKW_WHEEL_CLUTCH", UI_MENU_WHEEL_CLUTCH, acts, 5, UI_MENU_WHEEL_CLUTCH_DESC);
+    opt_choice("MTF_WHEEL_PADDLE_RIGHT_ACTION", UI_MENU_WHEEL_PADDLE_RIGHT, acts, 5, UI_MENU_WHEEL_PADDLE_DESC);
+    opt_choice("MTF_WHEEL_PADDLE_LEFT_ACTION", UI_MENU_WHEEL_PADDLE_LEFT, acts, 5, UI_MENU_WHEEL_PADDLE_DESC);
+    if (w.clutch >= 0) opt_choice("MTF_WHEEL_CLUTCH", UI_MENU_WHEEL_CLUTCH, acts, 5, UI_MENU_WHEEL_CLUTCH_DESC);
 
     opt_group(UI_MENU_WHEEL_FFB_GROUP);
-    opt_toggle("MKW_WHEEL_FFB_ON", UI_MENU_WHEEL_FFB_ON, UI_MENU_WHEEL_FFB_ON_DESC);
-    if (!cfg_bool("MKW_WHEEL_FFB_ON")) return;
-    opt_slider("MKW_WHEEL_FFB", UI_MENU_WHEEL_FFB, 0, 200, UI_MENU_WHEEL_FFB_DESC, 5, "%.0f %%");
-    opt_slider("MKW_WHEEL_FFB_SPRING", UI_MENU_WHEEL_FFB_SPRING, 0, 200, UI_MENU_WHEEL_FFB_SPRING_DESC, 5, "%.0f %%");
-    opt_slider("MKW_WHEEL_FFB_ROAD", UI_MENU_WHEEL_FFB_ROAD, 0, 200, UI_MENU_WHEEL_FFB_ROAD_DESC, 5, "%.0f %%");
-    opt_slider("MKW_WHEEL_FFB_BUMPS", UI_MENU_WHEEL_FFB_BUMPS, 0, 200, UI_MENU_WHEEL_FFB_BUMPS_DESC, 5, "%.0f %%");
-    opt_slider("MKW_WHEEL_FFB_RUMBLE", UI_MENU_WHEEL_FFB_RUMBLE, 0, 200, UI_MENU_WHEEL_FFB_RUMBLE_DESC, 5, "%.0f %%");
-    opt_slider("MKW_WHEEL_FFB_SOFTLOCK", UI_MENU_WHEEL_FFB_SOFTLOCK, 0, 200, UI_MENU_WHEEL_FFB_SOFTLOCK_DESC, 5, "%.0f %%");
-    opt_toggle("MKW_WHEEL_FFB_INVERT", UI_MENU_WHEEL_FFB_INVERT, UI_MENU_WHEEL_FFB_INVERT_DESC);
+    opt_toggle("MTF_WHEEL_FFB_ON", UI_MENU_WHEEL_FFB_ON, UI_MENU_WHEEL_FFB_ON_DESC);
+    if (!cfg_bool("MTF_WHEEL_FFB_ON")) return;
+    opt_slider("MTF_WHEEL_FFB", UI_MENU_WHEEL_FFB, 0, 200, UI_MENU_WHEEL_FFB_DESC, 5, "%.0f %%");
+    opt_slider("MTF_WHEEL_FFB_SPRING", UI_MENU_WHEEL_FFB_SPRING, 0, 200, UI_MENU_WHEEL_FFB_SPRING_DESC, 5, "%.0f %%");
+    opt_slider("MTF_WHEEL_FFB_ROAD", UI_MENU_WHEEL_FFB_ROAD, 0, 200, UI_MENU_WHEEL_FFB_ROAD_DESC, 5, "%.0f %%");
+    opt_slider("MTF_WHEEL_FFB_BUMPS", UI_MENU_WHEEL_FFB_BUMPS, 0, 200, UI_MENU_WHEEL_FFB_BUMPS_DESC, 5, "%.0f %%");
+    opt_slider("MTF_WHEEL_FFB_RUMBLE", UI_MENU_WHEEL_FFB_RUMBLE, 0, 200, UI_MENU_WHEEL_FFB_RUMBLE_DESC, 5, "%.0f %%");
+    opt_slider("MTF_WHEEL_FFB_SOFTLOCK", UI_MENU_WHEEL_FFB_SOFTLOCK, 0, 200, UI_MENU_WHEEL_FFB_SOFTLOCK_DESC, 5, "%.0f %%");
+    opt_toggle("MTF_WHEEL_FFB_INVERT", UI_MENU_WHEEL_FFB_INVERT, UI_MENU_WHEEL_FFB_INVERT_DESC);
 }

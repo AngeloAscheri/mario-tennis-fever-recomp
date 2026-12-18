@@ -1,8 +1,8 @@
 // What the smaller core pages (setup, update, profiles, whats_new, about, tools) share: the content column, cards,
 // a text block that measures before it draws, a progress bar, a formatted string. Header only, drawn through a
 // kit::Ui in stage units (runtime/ui/kit); no state of its own.
-#ifndef MKW_UI_PAGES_LAYOUT_H
-#define MKW_UI_PAGES_LAYOUT_H
+#ifndef MTF_UI_PAGES_LAYOUT_H
+#define MTF_UI_PAGES_LAYOUT_H
 
 #include <algorithm>
 #include <cmath>

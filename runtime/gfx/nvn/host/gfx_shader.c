@@ -97,13 +97,13 @@ static int spirv_complete(const uint32_t *w, uint64_t n) {
 
 // ---- MKW: SPIR-V prepared before the game runs (tools/shaders/translate.py)
 // <game dir>/spirv/<key>.spv and .res.json, key = nvn2_program_key(control, code): every program the game ships was
-// translated offline, so play never translates. MKW_SPIRV names another directory.
+// translated offline, so play never translates. MTF_SPIRV names another directory.
 static char prepared_dir[PATH_CAP];
 _Static_assert(CFG_GAME_DIR_MAX + 256 <= PATH_CAP, "game directory must leave room for derived shader paths");
 
 static void prepared_init(void *param) {
     (void)param;
-    const char *e = cfg_get("MKW_SPIRV");
+    const char *e = cfg_get("MTF_SPIRV");
     if (e && *e) {
         snprintf(prepared_dir, sizeof prepared_dir, "%s", e);
     } else {
@@ -129,13 +129,13 @@ static uint8_t *prepared_read(const uint8_t key[32], int kind, uint64_t *size) {
     return read_file(p, size);
 }
 
-// MKW_HDR_TONEMAP=psychov: the game's final tone curve programs as tools/shaders/renodx.py rewrote them (RenoDX's
+// MTF_HDR_TONEMAP=psychov: the game's final tone curve programs as tools/shaders/renodx.py rewrote them (RenoDX's
 // PsychoV35 in their HDR mode), from <spirv>-renodx (beside spirv/, so its shaders.pack stays current); NULL for the
 // game's own. Read once: the pipelines keep the programs they were built with, so it takes effect after a restart.
 static char tonemap_path[PATH_CAP + 16];
 static void tonemap_init(void *param) {
     (void)param;
-    if (strcmp(cfg_value("MKW_HDR_TONEMAP"), "psychov")) return;
+    if (strcmp(cfg_value("MTF_HDR_TONEMAP"), "psychov")) return;
     snprintf(tonemap_path, sizeof tonemap_path, "%s-renodx", prepared_dir);
     rt_log("gfx_shader: HDR tone mapper PsychoV35 (%s)", tonemap_path);
 }
@@ -160,7 +160,7 @@ static float rdx_headroom(void) {
     return headroom_v;
 }
 
-// The constants renodx.py declares (gfx_rdx_patch, gfx_rdx.c). RDX_SPLIT_ID: MKW_RDX_SPLIT=<pixels>, the picture left
+// The constants renodx.py declares (gfx_rdx_patch, gfx_rdx.c). RDX_SPLIT_ID: MTF_RDX_SPLIT=<pixels>, the picture left
 // of it keeps the game's curve, to compare the two in one frame.
 enum { RDX_HEADROOM_ID = 30000, RDX_SPLIT_ID = 30001 };
 
@@ -177,7 +177,7 @@ static uint8_t *prepared_spv(const uint8_t key[32], uint64_t *size, int log) {
         if (spv && *size % 4 == 0) {
             float h = rdx_headroom();
             int ok = gfx_rdx_patch((uint32_t *)spv, *size / 4, RDX_HEADROOM_ID, h);
-            const char *split = cfg_get("MKW_RDX_SPLIT");
+            const char *split = cfg_get("MTF_RDX_SPLIT");
             if (split && *split) gfx_rdx_patch((uint32_t *)spv, *size / 4, RDX_SPLIT_ID, (float)atof(split));
             if (log) rt_log("gfx_shader: %s from RenoDX, headroom %.2f%s", hex, h, ok ? "" : " (no constant to set)");
             return spv;
@@ -262,8 +262,8 @@ static const GfxShader *prepared_get(const uint8_t *control, const uint8_t *code
         static volatile int32_t n_missing;
         int32_t n = plat_inc32(&n_missing);
         if (n <= 20 || !(n & (n - 1))) rt_log("gfx_shader: no prepared SPIR-V %s (%d lookups so far)", hex, n);
-        // MKW_SPIRV_DUMP=<dir>: the missing program's control section and code, to find where it comes from.
-        const char *dump = cfg_get("MKW_SPIRV_DUMP");
+        // MTF_SPIRV_DUMP=<dir>: the missing program's control section and code, to find where it comes from.
+        const char *dump = cfg_get("MTF_SPIRV_DUMP");
         if (dump && *dump) {   // every missing program once (the file exists after the first time)
             char p[PATH_CAP + 80];
             uint32_t ctl_size = 0xd8, size;
@@ -308,7 +308,7 @@ const GfxShader *gfx_shader_load_input(const uint8_t iid[32]) {
 static struct { const uint8_t (*iids)[32]; const GfxShader **out; size_t n; volatile int64_t next, miss; } PW;
 
 static void prewarm_worker(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     (void)arg;
     for (int64_t i; (i = plat_inc64(&PW.next) - 1) < (int64_t)PW.n;)
         if (!(PW.out[i] = gfx_shader_load_input(PW.iids[i]))) plat_inc64(&PW.miss);
@@ -360,8 +360,8 @@ void gfx_shader_preload_join(PlatThread *t) {
 // stay: gfx_shader_spirv_keep). The hash and the bindings a draw checks are kept on the shader. A program freed is read
 // again from its file when a new pipeline needs it, on its worker (most of the 32 or more read-backs at the title,
 // 23/11/2026), and on the drawing thread when a draw makes a new integer variant (inputs, outputs or images: 2 at the
-// title), builds a compute pipeline at its dispatch, builds the libraries it waits for (MKW_PIPE_WAIT=draw), makes an
-// MKW_SPEC variant or checks a binding of 64 or more.
+// title), builds a compute pipeline at its dispatch, builds the libraries it waits for (MTF_PIPE_WAIT=draw), makes an
+// MTF_SPEC variant or checks a binding of 64 or more.
 static PlatMutex spirv_lock = PLAT_MUTEX_INIT;   // a release against a read back
 static _Thread_local int spirv_quiet;
 static volatile int32_t n_reloads;
@@ -443,13 +443,13 @@ static PlatEvent release_done;   // manual: set when the release's thread has fr
 static int release_thread;       // that thread was started
 
 static void release_main(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
     release_free(arg);
     plat_event_set(&release_done);
 }
 
-// mkw --prewarm and the probes end right after the pipelines' teardown: not while that thread is in the C heap.
+// mtf --prewarm and the probes end right after the pipelines' teardown: not while that thread is in the C heap.
 void gfx_shader_spirv_release_wait(void) {
     if (release_thread) plat_event_wait(&release_done);
 }
@@ -594,7 +594,7 @@ int gfx_shader_bindless(const GfxShader *s) { return s ? s->bindless : 0; }   //
 
 // The vertex shader of task/mesh as compute: a prepared shader under a fixed key that no program has
 // (tools/shaders/translate.py write_mesh_cs_vs, sm86 head.py MESH_CS_VS_KEY), so pipeline key records name it too.
-static const uint8_t mesh_cs_vs_key[32] = "mkw-mesh-cs-vs-1mkw-mesh-cs-vs-1";
+static const uint8_t mesh_cs_vs_key[32] = "mtf-mesh-cs-vs-1mtf-mesh-cs-vs-1";
 
 const GfxShader *gfx_shader_mesh_cs_vs(void) {
     static const GfxShader *vs;

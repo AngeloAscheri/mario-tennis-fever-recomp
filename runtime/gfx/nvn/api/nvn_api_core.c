@@ -139,7 +139,7 @@ const pool_t *nvn_pool_find(uint64_t addr, uint64_t len) {
     return p;
 }
 
-// Physical and virtual pools (MacNativeGames mkw_vpool.c checks). A CPU-invisible one gets a GPU window range.
+// Physical and virtual pools (MacNativeGames mtf_vpool.c checks). A CPU-invisible one gets a GPU window range.
 // A CPU-visible physical pool (1.4.3: flags 0x18c, GPU_NO_ACCESS) keeps the game's storage for the CPU; the back end
 // gives it device memory as any physical pool (vk_memory.c vk_pool_init), which the GPU reaches through virtual pools.
 static int pool_place(pool_t *o) {
@@ -209,7 +209,7 @@ NVN_API(nvnDeviceGetInteger) {
     unsigned n = v180 ? sizeof devinfo_180 / sizeof *devinfo_180 : sizeof devinfo_100 / sizeof *devinfo_100;
     if (w >= n) rt_fatal("nvn: unsupported NVN device property %#x", w);
     *out = devinfo[w];
-    // each property once: the game asks 0x4 and 0x36 thousands of times a frame, and with MKW_TRACE=gfx those lines
+    // each property once: the game asks 0x4 and 0x36 thousands of times a frame, and with MTF_TRACE=gfx those lines
     // (488 627 of them) filled a player's 64 MiB log in 5 minutes (#961)
     static uint8_t logged[256];
     if (w >= 256 || !__atomic_exchange_n(&logged[w], 1, __ATOMIC_RELAXED)) NVN_LOG("DeviceGetInteger %#x -> %d", w, *out);
@@ -290,7 +290,7 @@ static void *own_storage_take(uint64_t size) {
     for (int i = 0; i < 4 && !m; i++)
         if (!own_storage[i].mem && (m = plat_mem_alloc((size_t)size)))
             own_storage[i].mem = m, own_storage[i].size = size, own_storage[i].used = 1,
-            plat_mem_name(m, (size_t)size, "mkw nvn own storage");
+            plat_mem_name(m, (size_t)size, "mtf nvn own storage");
     plat_mutex_unlock(&pool_lock);
     return m;
 }
@@ -302,7 +302,7 @@ static void own_storage_give_back(const void *mem) {
     plat_mutex_unlock(&pool_lock);
 }
 
-// MKW_MEM_POOL_LABELS=1 (diagnosis): the game's storage of each pool is labelled with its flags ("[anon:mkw pool
+// MTF_MEM_POOL_LABELS=1 (diagnosis): the game's storage of each pool is labelled with its flags ("[anon:mtf pool
 // 0x24]") while the pool lives, so tools/run/memwatch.py tells how much of the game's resident memory each kind of
 // pool holds (CPU_NO_ACCESS storage the game never touches, data the GPU already has a copy of). A CPU_NO_ACCESS
 // pool's storage in RAM is logged when it is set up and when it goes: in RAM at setup, the game had used that memory
@@ -311,12 +311,12 @@ static void own_storage_give_back(const void *mem) {
 static void pool_label(const pool_t *o, int live) {
     static int on = -1;
     if (on < 0) {
-        const char *e = cfg_get("MKW_MEM_POOL_LABELS");
+        const char *e = cfg_get("MTF_MEM_POOL_LABELS");
         on = e && *e && *e != '0';
     }
     if (!on || !o->game_mem || ((uintptr_t)o->game_mem & 0xfff)) return;
     char name[40];
-    snprintf(name, sizeof name, live ? "mkw pool %#x" : "mkw guest pool freed", o->flags);
+    snprintf(name, sizeof name, live ? "mtf pool %#x" : "mtf guest pool freed", o->flags);
     plat_mem_name(o->game_mem, (size_t)o->size, name);
     if (!(o->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS)) return;
     // At setup, how many of those pages hold only zeros: dropping those loses nothing.
@@ -331,7 +331,7 @@ static void pool_label(const pool_t *o, int live) {
 
 // NVNboolean nvnMemoryPoolInitialize(NVNmemoryPool *p, const NVNmemoryPoolBuilder *b)
 // Pool setup imports, mirrors and maps memory in the back end (the driver, VirtualAlloc): up to 20 ms on the game's
-// loader threads, which held a virtual core through it while job workers waited (MKW_CORE_DIAG). The thread gives
+// loader threads, which held a virtual core through it while job workers waited (MTF_CORE_DIAG). The thread gives
 // the core up, as for any blocking host call.
 static void pool_finalize(pool_t *o);
 // Pools initialized again while still live (no Finalize in between), and their bytes: the back end's record of the old
@@ -437,7 +437,7 @@ NVN_API(nvnMemoryPoolMap) {
     if (o->magic != NVN_POOL_MAGIC || (o->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS)) { ret_x(c, 0); return; }
     ret_x(c, (uintptr_t)o->mem);
 }
-// MacNativeGames mkw_vpool.c: every request is checked before any mapping changes.
+// MacNativeGames mtf_vpool.c: every request is checked before any mapping changes.
 static int check_request(const pool_t *v, const nvn_mapping_t *r, int i) {
     uint64_t end = (uint64_t)r->virtual_offset + r->size;
     if (r->virtual_offset < 0 || r->physical_offset < 0 || !r->size) {
@@ -565,12 +565,12 @@ NVN_API(nvnQueueFenceSync) {
     sync_t *s = arg_p(c, 1);
     s->fenced = 1;
     s->fence = nvn_fence_last();
-    if (seqwatch_probe())   // MKW_PROBE: which queue the game fences (the early reads' writers)
+    if (seqwatch_probe())   // MTF_PROBE: which queue the game fences (the early reads' writers)
         rt_log("nvn: probe fence sync %p on queue %p at fence %llu", (void *)s, arg_p(c, 0), (unsigned long long)s->fence);
 }
 // NVNsyncWaitResult nvnSyncWait(const NVNsync *s, uint64_t timeout_ns): a sync never fenced reports a timeout at once;
 // a fenced one is released only after the back end completed that fence value
-// MKW_TRACE=perf: the waits that blocked, by the frame of the waited fence: 0 the frame not presented yet (the game
+// MTF_TRACE=perf: the waits that blocked, by the frame of the waited fence: 0 the frame not presented yet (the game
 // waits for the GPU to finish what it is still building, so its next frame cannot overlap that frame's replay and GPU
 // work), 1 the frame presented last, and so on. Logged every 600 such waits. present_fence: the newest fence at each of
 // the last 4 presents (nvn_present_fence_note, QueuePresentTexture).
@@ -602,7 +602,7 @@ static void sync_wait_note(uint64_t fence, uint64_t ns, uint64_t issued_at_start
     memset(n, 0, sizeof n), memset(t, 0, sizeof t);
 }
 
-void nvn_sync_wait_window(void) {   // from the present, MKW_TRACE=perf
+void nvn_sync_wait_window(void) {   // from the present, MTF_TRACE=perf
     if (++sw_presents % 60) return;
     uint64_t rn = __atomic_exchange_n(&sw_rep_n, 0, __ATOMIC_RELAXED), rt = __atomic_exchange_n(&sw_rep_ns, 0, __ATOMIC_RELAXED);
     uint64_t gn = __atomic_exchange_n(&sw_gpu_n, 0, __ATOMIC_RELAXED), gt = __atomic_exchange_n(&sw_gpu_ns, 0, __ATOMIC_RELAXED);
@@ -615,7 +615,7 @@ void nvn_sync_wait_window(void) {   // from the present, MKW_TRACE=perf
 
 // A poll (timeout under 1 ms) of a fence not done: on the console the GPU is done with a submit within the frame, here
 // the replay records ~3 submits behind (lf6), so a game that polls and goes on without the result sees it a frame late
-// (hypothesis for the dark trees, 06/11/2026). MKW_SYNC_POLL_WAIT (a measurement, default 0; "ab") waits for the fence
+// (hypothesis for the dark trees, 06/11/2026). MTF_SYNC_POLL_WAIT (a measurement, default 0; "ab") waits for the fence
 // instead. One line every 3,000 polls: how many found the fence not done, by stride.
 static uint64_t poll_n, poll_late, poll_waited;
 
@@ -623,7 +623,7 @@ static int poll_wait(uint64_t fence) {
     static int mode = -1;
     if (mode < 0) {
         mode = rt_knob("SYNC_POLL_WAIT", "0");
-        if (mode) rt_log("nvn: polls of a fence not done wait for it%s (MKW_SYNC_POLL_WAIT, a measurement)",
+        if (mode) rt_log("nvn: polls of a fence not done wait for it%s (MTF_SYNC_POLL_WAIT, a measurement)",
                          mode == 2 ? " in the B blocks" : "");
     }
     __atomic_fetch_add(&poll_late, 1, __ATOMIC_RELAXED);
@@ -635,12 +635,12 @@ static int poll_wait(uint64_t fence) {
 
 static void poll_note(void) {
     if (__atomic_add_fetch(&poll_n, 1, __ATOMIC_RELAXED) % 3000) return;
-    rt_log("nvn: SyncWait polls: 3000, %llu found the fence not done, %llu waited for it (MKW_SYNC_POLL_WAIT)",
+    rt_log("nvn: SyncWait polls: 3000, %llu found the fence not done, %llu waited for it (MTF_SYNC_POLL_WAIT)",
            (unsigned long long)__atomic_exchange_n(&poll_late, 0, __ATOMIC_RELAXED),
            (unsigned long long)__atomic_exchange_n(&poll_waited, 0, __ATOMIC_RELAXED));
 }
 
-// MKW_FENCE_EARLY (default 0; "ab"; Linux with MKW_EARLY_READ waits only): a fence is done for the game once its submit
+// MTF_FENCE_EARLY (default 0; "ab"; Linux with MTF_EARLY_READ waits only): a fence is done for the game once its submit
 // is recorded and handed to the GPU, not when the GPU finishes it. The race's
 // game waits for the last presented frame's fence 599 of 600 times, ~15-22 ms a frame (tlp1, lpc1), and the next frame's
 // recording only starts after it: the frame is the game, the recording and the GPU's tail in a row. What the game may
@@ -650,22 +650,22 @@ static int fence_early(const GfxBackend *b) {
     static int mode = -1;
     if (mode < 0) {
         mode = b->fence_wait_issued && mem_early_waits() ? rt_knob("FENCE_EARLY", "0") : 0;
-        if (mode) rt_log("nvn: fence waits end once the submit is recorded%s (MKW_FENCE_EARLY)", mode == 2 ? " in the B blocks" : "");
+        if (mode) rt_log("nvn: fence waits end once the submit is recorded%s (MTF_FENCE_EARLY)", mode == 2 ? " in the B blocks" : "");
     }
     int on = RT_KNOB_ON(mode);
     if (on != mem_fence_early) __atomic_store_n(&mem_fence_early, on, __ATOMIC_RELEASE);
     return on;
 }
 
-// MKW_FENCE_AHEAD (a measurement, default 0; "ab"; with MKW_FENCE_EARLY on): the wait for a frame's fence ends once the
+// MTF_FENCE_AHEAD (a measurement, default 0; "ab"; with MTF_FENCE_EARLY on): the wait for a frame's fence ends once the
 // frame before it is recorded, so the game builds a frame while the replay records the one before (their sum becomes
 // their maximum). The game rewrites in place what the frame before read (~47 KiB a frame in a 2-player race, srf3):
-// only sound with the copy at the submit (MKW_SHADOW_SUBMIT=1), and not yet for what the recording reads elsewhere.
+// only sound with the copy at the submit (MTF_SHADOW_SUBMIT=1), and not yet for what the recording reads elsewhere.
 static uint64_t fence_ahead(uint64_t fence) {
     static int mode = -1;
     if (mode < 0) {
         mode = rt_knob("FENCE_AHEAD", "0");
-        if (mode) rt_log("nvn: a frame's fence wait ends once the frame before is recorded%s (MKW_FENCE_AHEAD)",
+        if (mode) rt_log("nvn: a frame's fence wait ends once the frame before is recorded%s (MTF_FENCE_AHEAD)",
                          mode == 2 ? " in the B blocks" : "");
     }
     if (!RT_KNOB_ON(mode)) return fence;
@@ -677,7 +677,7 @@ static uint64_t fence_ahead(uint64_t fence) {
     return best ? best : fence;   // before the first presents (the boot's loaders), as without it
 }
 
-// MKW_FENCE_LATE (a measurement, default 0; "ab"): the game's wait for the frame it presented last waits for the frame
+// MTF_FENCE_LATE (a measurement, default 0; "ab"): the game's wait for the frame it presented last waits for the frame
 // before that instead, once the replay has recorded the asked value (so the copies it makes of the game's memory at
 // record time hold that frame's bytes). totk-pc-recomp's sync_ahead (MIT, nvn_api_core.c) and Savage Wind's
 // GPU_OVERLAP (MIT, exec.c). Why: on the GTX 1050 Ti with the low preset the game's threads wait 21.7 ms a frame for the
@@ -689,7 +689,7 @@ static uint64_t fence_late(uint64_t fence) {
     static uint64_t n, moved;
     if (mode < 0) {
         mode = rt_knob("FENCE_LATE", "0");
-        if (mode) rt_log("nvn: a wait for the frame presented last waits for the frame before it%s (MKW_FENCE_LATE, a "
+        if (mode) rt_log("nvn: a wait for the frame presented last waits for the frame before it%s (MTF_FENCE_LATE, a "
                          "measurement: shadows a frame old)", mode == 2 ? " in the B blocks" : "");
     }
     if (!mode || !RT_KNOB_ON(mode)) return fence;
@@ -699,7 +699,7 @@ static uint64_t fence_late(uint64_t fence) {
     uint64_t prev = __atomic_load_n(&present_fence[(at - 2) % 4], __ATOMIC_RELAXED);
     uint64_t r = fence <= last && fence > prev ? prev : fence;
     if (r != fence) moved++;
-    if (++n % 3000 == 0) rt_log("nvn: MKW_FENCE_LATE: %llu of the last 3000 waits moved to the frame before",
+    if (++n % 3000 == 0) rt_log("nvn: MTF_FENCE_LATE: %llu of the last 3000 waits moved to the frame before",
                                 (unsigned long long)moved), moved = 0;
     return r;
 }
@@ -709,7 +709,7 @@ NVN_API(nvnSyncWait) {
     uint64_t timeout = arg_x(c, 1);
     if (!s->fenced) { ret_x(c, NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED); return; }
     const GfxBackend *b = gfx_backend();
-    if (seqwatch_probe())   // MKW_PROBE: the game's fence waits, against the early-read waits' writers
+    if (seqwatch_probe())   // MTF_PROBE: the game's fence waits, against the early-read waits' writers
         rt_log("nvn: probe sync wait %p for fence %llu (GPU at %llu)", (const void *)s, (unsigned long long)s->fence,
                (unsigned long long)b->fence_done());
     if (fence_early(b) && b->fence_done() < s->fence) {
@@ -782,7 +782,7 @@ NVN_API(nvnEventFinalize) { ((ev_t *)arg_p(c, 0))->magic = 0; }
 // The fence of the newest submit that signals each event (open addressing by value address), set at the submit. On the
 // console the GPU writes an event soon after the submit; here at the fence, about a frame later, so a game that reads
 // an event to learn how far the GPU got sees it behind (hypothesis for the dark trees, 06/11/2026).
-// MKW_EVENT_WAIT (a measurement, default 0): EventGetValue waits for that fence. One census line every 3,000 reads.
+// MTF_EVENT_WAIT (a measurement, default 0): EventGetValue waits for that fence. One census line every 3,000 reads.
 #define EV_SLOTS 1024
 static struct { volatile uint32_t *val; uint64_t fence; } ev_fence[EV_SLOTS];
 static PlatMutex ev_lock = PLAT_MUTEX_INIT;
@@ -812,9 +812,9 @@ NVN_API(nvnEventGetValue) {
     static int wait = -1;
     if (__builtin_expect(wait < 0, 0)) {
         wait = rt_knob("EVENT_WAIT", "0");
-        if (wait) rt_log("nvn: EventGetValue waits for the submit that signals it (MKW_EVENT_WAIT, a measurement)");
+        if (wait) rt_log("nvn: EventGetValue waits for the submit that signals it (MTF_EVENT_WAIT, a measurement)");
     }
-    // Fast path when MKW_EVENT_WAIT is off and gfx tracing is off: skip ev_lock, ev_fence lookup and fence_done.
+    // Fast path when MTF_EVENT_WAIT is off and gfx tracing is off: skip ev_lock, ev_fence lookup and fence_done.
     if (__builtin_expect(!wait && !(rt_trace & RT_TRACE_GFX), 1)) {
         ret_x(c, *e->val);
         return;
@@ -834,7 +834,7 @@ NVN_API(nvnEventGetValue) {
         }
     }
     if (r % 3000 == 0)
-        rt_log("nvn: EventGetValue: 3000 reads, %llu of an event whose submit was not done, %llu waited (MKW_EVENT_WAIT)",
+        rt_log("nvn: EventGetValue: 3000 reads, %llu of an event whose submit was not done, %llu waited (MTF_EVENT_WAIT)",
                (unsigned long long)__atomic_exchange_n(&ev_pending, 0, __ATOMIC_RELAXED),
                (unsigned long long)__atomic_exchange_n(&ev_waited, 0, __ATOMIC_RELAXED));
     ret_x(c, *e->val);
@@ -906,12 +906,12 @@ NVN_API(nvnQueueFinish) {
     }
     gfx_backend()->cpu_synced(gfx_backend()->fence_done());
 }
-static uint64_t early_done(void) { return gfx_backend()->fence_done(); }   // MKW_EARLY_READ: the GPU's progress
+static uint64_t early_done(void) { return gfx_backend()->fence_done(); }   // MTF_EARLY_READ: the GPU's progress
 
-// MKW_EARLY_READ: what this submit's GPU work writes, watched from now with its fence; under the submit's lock, as the
+// MTF_EARLY_READ: what this submit's GPU work writes, watched from now with its fence; under the submit's lock, as the
 // list nvn_submit_prepare filled.
 static void early_watch_submit(uint64_t f) {
-    nvn_subw_commit(f);   // MKW_EARLY_SUBMASK
+    nvn_subw_commit(f);   // MTF_EARLY_SUBMASK
     if (!nvn_sub_ndst) return;
     mem_early_set_done(early_done, gfx_backend()->fence_wait, gfx_backend()->fence_queued);
     for (int i = 0; i < nvn_sub_ndst; i++) mem_early_watch(nvn_sub_dst[i].addr, nvn_sub_dst[i].size, f, nvn_sub_dst[i].kind);
@@ -919,7 +919,7 @@ static void early_watch_submit(uint64_t f) {
 }
 
 // void nvnQueueSubmitCommands(NVNqueue *q, int n, const NVNcommandHandle *handles): replayed on this thread with its
-// core given up (section 2.2), or queued for the replay thread (MKW_REPLAY_ASYNC, vk_backend.c); the newest fence
+// core given up (section 2.2), or queued for the replay thread (MTF_REPLAY_ASYNC, vk_backend.c); the newest fence
 // value is what QueueFenceSync records; with the queue the fence covers replay and GPU.
 NVN_API(nvnQueueSubmitCommands) {
     queue_t *q = arg_p(c, 0);
@@ -927,7 +927,7 @@ NVN_API(nvnQueueSubmitCommands) {
     const uint64_t *h = arg_p(c, 2);
     if (n < 0 || (n && !h)) rt_fatal("nvn: QueueSubmitCommands with %d handles at %p", n, (const void *)h);
     NVN_BLOCKING();
-    cpuctr_tick(CPUCTR_GAME);   // MKW_CPU_COUNTERS: the game's thread since its last submission
+    cpuctr_tick(CPUCTR_GAME);   // MTF_CPU_COUNTERS: the game's thread since its last submission
     q->submits++;
     uint64_t f;
     int held = 0;
@@ -950,7 +950,7 @@ NVN_API(nvnQueueSubmitCommands) {
             f = gfx_backend()->submit(hs, n);
         }
         early_watch_submit(f);
-        simtrace("sub", f, (uint64_t)n, (uint64_t)held);   // MKW_SIMTRACE: in queue order, under the submit lock
+        simtrace("sub", f, (uint64_t)n, (uint64_t)held);   // MTF_SIMTRACE: in queue order, under the submit lock
         plat_mutex_unlock(&submit_lock);
         if (hs != local) free(hs);
     } else {
@@ -959,12 +959,12 @@ NVN_API(nvnQueueSubmitCommands) {
         early_watch_submit(f);
         simtrace("sub", f, (uint64_t)n, 0);
     }
-    // MKW_SUBMIT_CATCHUP (default 1, 0 when MKW_EARLY_READ waits: Linux; "ab"): the submit returns once its replay and GPU work are done, as on the console,
+    // MTF_SUBMIT_CATCHUP (default 1, 0 when MTF_EARLY_READ waits: Linux; "ab"): the submit returns once its replay and GPU work are done, as on the console,
     // where the GPU runs a submit right after it and what it writes (timestamps the game decides what to draw with,
     // among others) is there when the CPU reads it. With the replay ~3 submits behind, trees and cacti flickered dark for
     // one frame (lf9: 1 such frame with it, ~32 without in the same stretch). It costs ~6 ms a frame (37 against 31 in
     // the race, lf8-lf9); Adrià chose it over the flicker (06/11/2026). 0: the replay runs behind, as before.
-    // MKW_SUBMIT_CATCHUP=report: only submits that report a samples-passed count wait (occlusion queries, whose results
+    // MTF_SUBMIT_CATCHUP=report: only submits that report a samples-passed count wait (occlusion queries, whose results
     // the CPU reads back: here they reach memory at the fence, a frame later than on the console). One census line every
     // 1,500 submits.
     static int catchup = -1, last = -1, only_reports;
@@ -977,10 +977,10 @@ NVN_API(nvnQueueSubmitCommands) {
         cs_n = cs_sp = cs_rep = cs_ev = cs_sp_n = 0;
     }
     if (catchup < 0) {
-        const char *e = cfg_get("MKW_SUBMIT_CATCHUP");
+        const char *e = cfg_get("MTF_SUBMIT_CATCHUP");
         only_reports = e && !strcmp(e, "report");
         catchup = only_reports ? 1 : rt_knob("SUBMIT_CATCHUP", mem_early_waits() ? "0" : "1");
-        rt_log("nvn: submits wait for their replay and GPU work%s (MKW_SUBMIT_CATCHUP)",
+        rt_log("nvn: submits wait for their replay and GPU work%s (MTF_SUBMIT_CATCHUP)",
                !catchup ? ": off" : catchup == 2 ? " in the B blocks" : only_reports ? " when they report samples passed" : "");
     }
     if (catchup == 2 && RT_KNOB_ON(catchup) != last)
@@ -988,7 +988,7 @@ NVN_API(nvnQueueSubmitCommands) {
                                            (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED),
                                            last ? "on" : "off");
     ev_note_submit(f);
-    if (seqwatch_probe())   // MKW_PROBE: each submit's fence and queue, against the early-read waits' writers
+    if (seqwatch_probe())   // MTF_PROBE: each submit's fence and queue, against the early-read waits' writers
         rt_log("nvn: probe submit fence %llu on queue %p, %d handles (first %p)%s at %.3f ms", (unsigned long long)f,
                (void *)q, n, n ? (void *)(uintptr_t)h[0] : NULL, held ? ", held" : "", (double)plat_now_ns() / 1e6);
     // (not a held one: the console's GPU stops at its wait too, until the other queue's submit; that one waits for both)

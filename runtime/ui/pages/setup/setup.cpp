@@ -116,7 +116,7 @@ void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     v.ready = rt_game_present() != 0;
     if (was_running && !v.st.running) read_info(v);   // a setup ended: its record is new
     v.game_dir = cfg_game_dir();
-    v.game_dir_env = cfg_from_env("MKW_GAME_DIR") != 0;
+    v.game_dir_env = cfg_from_env("MTF_GAME_DIR") != 0;
     v.game_dir_invalid = cfg_game_dir_invalid() != 0;
     v.save_failed = !cfg_last_save_ok();
     v.gone = gone_path(v);

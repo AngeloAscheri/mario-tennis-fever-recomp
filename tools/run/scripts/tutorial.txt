@@ -1,4 +1,4 @@
-# MKW_INPUT_SCRIPT: A every second from the intro movie into the tutorial on the stadium's court (a new save).
+# MTF_INPUT_SCRIPT: A every second from the intro movie into the tutorial on the stadium's court (a new save).
 # The tutorial waits at "dirigir la bola" (it needs the stick): a steady scene for frame dumps near frame 4500.
 300 A 6
 360 A 6

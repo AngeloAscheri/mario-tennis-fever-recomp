@@ -1,7 +1,7 @@
-// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss), AMD FSR 3.1 (=fsr3) and AMD FSR 4 (=fsr4,
+// Temporal upscaling: NVIDIA DLSS Super Resolution (MTF_TEMPORAL=dlss), AMD FSR 3.1 (=fsr3) and AMD FSR 4 (=fsr4,
 // vk_tmp_ffx.cpp; FSR 3.1 in its place where it cannot run) in the place of the game's own upscale pass.
 //
-// Where it runs (measured with MKW_DUMP in races, 15/11/2026). MKW renders its 3D scene and its screen (HUD, menus) at
+// Where it runs (measured with MTF_DUMP in races, 15/11/2026). MKW renders its 3D scene and its screen (HUD, menus) at
 // two resolutions of its own, from GamePerformanceGraphicsConfigGParam (romfs_res.c): with the 3D lines below the
 // screen's, the frame is the scene into an R11G11B10F light target with a D32FS8 depth, bloom, the tonemap pass, SMAA
 // (agl's three passes: edges, weights, blend, fs 9e672c00f0cd8eb1 / 68b69c76ad2d7905 / 138f5b8eb8a6b9e0), then one
@@ -18,7 +18,7 @@
 // matrices: rows 0-2 view, 3-6 view-projection, 7-10 projection, 11-13 inverse view, 14 near and far, 18 the render
 // size, and rows 21-31 the previous frame's view, view-projection and projection. shaders/temporal/tmp_mv.comp reprojects every
 // depth pixel through prev = VP_prev * inverse(VP_this) (built here in double precision). The camera of the player's
-// kart moves with it: MKW_TEMPORAL_KART (default on) keeps the pixels of the kart (close to the camera, bottom middle)
+// kart moves with it: MTF_TEMPORAL_KART (default on) keeps the pixels of the kart (close to the camera, bottom middle)
 // still instead of moving them like the ground.
 //
 // Every DLSS or FFX call records into the replay's command buffer after the recorder thread has made every call queued
@@ -71,7 +71,7 @@ static const struct { const char *name; int permille; } qualities[] = {
 int romfs_resolution_scene_permille(void);   // sdk/fs/romfs_res.c
 
 int vk_tmp_engine(void) {
-    const char *v = cfg_value("MKW_TEMPORAL");
+    const char *v = cfg_value("MTF_TEMPORAL");
     return !strcmp(v, "dlss")   ? VK_TMP_DLSS
            : !strcmp(v, "fsr3") ? VK_TMP_FSR3
            : !strcmp(v, "fsr4") ? VK_TMP_FSR4
@@ -103,7 +103,7 @@ int vk_tmp_upscale_sizes(uint32_t *w, uint32_t *h, uint32_t *ow, uint32_t *oh, c
 
 int vk_tmp_scene_permille(void) {
     if (vk_tmp_engine() == VK_TMP_OFF) return 0;
-    const char *q = cfg_value("MKW_TEMPORAL_QUALITY");
+    const char *q = cfg_value("MTF_TEMPORAL_QUALITY");
     for (size_t i = 0; i < sizeof qualities / sizeof *qualities; i++)
         if (!strcmp(q, qualities[i].name)) return qualities[i].permille;
     return 667;
@@ -216,15 +216,15 @@ static int ngx_dir_from_adapter(char *dir, DWORD size) {
 
 static int ngx_wanted(void) {
     // NGX (NVIDIA's _nvngx.dll in the process, initialised on the device, with instance and device extensions of its
-    // own) only when DLSS is asked for at start: MKW_TEMPORAL=dlss, or frame generation with MKW_FG_ENGINE=dlss. Every
+    // own) only when DLSS is asked for at start: MTF_TEMPORAL=dlss, or frame generation with MTF_FG_ENGINE=dlss. Every
     // other player keeps main's process and device (PR 462 review); DLSS picked later in the menu comes after a
-    // restart, and the menu says so (vk_tmp_menu_state). MKW_TEMPORAL_NGX=1 forces it, =0 never.
+    // restart, and the menu says so (vk_tmp_menu_state). MTF_TEMPORAL_NGX=1 forces it, =0 never.
     static int w = -1;
     if (w < 0) {
-        const char *v = cfg_get("MKW_TEMPORAL_NGX");
+        const char *v = cfg_get("MTF_TEMPORAL_NGX");
         w = v && *v ? strcmp(v, "0") != 0
-                    : !strcmp(cfg_value("MKW_TEMPORAL"), "dlss") ||
-                      (vk_fg_wanted() && !strcmp(cfg_value("MKW_FG_ENGINE"), "dlss"));
+                    : !strcmp(cfg_value("MTF_TEMPORAL"), "dlss") ||
+                      (vk_fg_wanted() && !strcmp(cfg_value("MTF_FG_ENGINE"), "dlss"));
         if (!w) rt_log("temporal: NGX not loaded: DLSS is not asked for at start");
     }
     return w;
@@ -232,7 +232,7 @@ static int ngx_wanted(void) {
 
 #ifndef _WIN32
 // Where DLSS's model is looked for on Linux: [0] the game folder (cfg_game_dir: where the menu downloads it, as the
-// AppImage's own folder is read-only), [1] the program's folder (a model copied beside mkw by hand)
+// AppImage's own folder is read-only), [1] the program's folder (a model copied beside mtf by hand)
 static const char *const *ngx_dirs(void) {
     static char game[PATH_MAX], exe[PATH_MAX];
     static const char *dirs[2] = {game, exe};
@@ -298,10 +298,10 @@ static int core_load(void) {
     return 1;
 }
 
-// Before the device (romfs_res.c, when it writes the game's 3D resolution at start): whether the engine MKW_TEMPORAL
+// Before the device (romfs_res.c, when it writes the game's 3D resolution at start): whether the engine MTF_TEMPORAL
 // asks for can come up on this PC. Without one the scene keeps the game's own resolution: scaled down for an engine
 // that is not there, the game's bilinear upscale stretched it with nothing said (PR 462 review: all of Linux, AMD
-// and Intel with dlss, no DLL next to mkw.exe). DLSS: the NGX core and nvngx_dlss.dll next to mkw.exe; FSR 3.1: AMD's
+// and Intel with dlss, no DLL next to mtf.exe). DLSS: the NGX core and nvngx_dlss.dll next to mtf.exe; FSR 3.1: AMD's
 // DLL loads. A DLSS that still fails on the device is logged by read_cfg. FSR 4: FSR 3.1 can come up (it takes FSR 4's
 // place where FSR 4 cannot run, read_cfg: the scene is made smaller for an upscaler either way), or on Linux FSR 4's
 // own library is found; whether FSR 4 itself runs is known only once the device exists (its library lists the
@@ -323,7 +323,7 @@ int vk_tmp_engine_usable(void) {
     rt_log("temporal: no %s: DLSS unavailable", path);
 #else
     // libnvidia-ngx-dlss.so.<version> as NVIDIA ships it, or renamed without the version, in the game folder (where
-    // the menu downloads it: the AppImage's own folder is read-only) or next to mkw (both handed to NGX by ngx_init),
+    // the menu downloads it: the AppImage's own folder is read-only) or next to mtf (both handed to NGX by ngx_init),
     // else the driver's own copy
     for (int k = 0; k < 2; k++) {
         const char *dir = ngx_dirs()[k];
@@ -345,11 +345,11 @@ int vk_tmp_engine_usable(void) {
     return 0;
 }
 
-// The menu's note under MKW_TEMPORAL or MKW_FG_ENGINE (key) for its value now: 0 none, 1 after a restart (NGX is
+// The menu's note under MTF_TEMPORAL or MTF_FG_ENGINE (key) for its value now: 0 none, 1 after a restart (NGX is
 // loaded only when DLSS is asked for at start), 2 not available on this PC.
 int vk_tmp_menu_state(const char *key) {
     const char *v = cfg_value(key);
-    int fg = !strcmp(key, "MKW_FG_ENGINE");
+    int fg = !strcmp(key, "MTF_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
     if (!strcmp(v, "fsr4")) {
         const char *why = NULL;
@@ -473,7 +473,7 @@ static __attribute__((unused)) int vtable_ok(void) {
     return ok;
 }
 
-// NVSDK_NGX_FeatureCommonInfo: MKW_NGX_LOG=1 (or 2, verbose) hands NGX's log lines (DLSS, DLSS-G warnings) to ours
+// NVSDK_NGX_FeatureCommonInfo: MTF_NGX_LOG=1 (or 2, verbose) hands NGX's log lines (DLSS, DLSS-G warnings) to ours
 typedef void (*NgxLogFn)(const char *msg, int level, int feature);
 typedef struct {
     const wchar_t *const *paths;
@@ -512,7 +512,7 @@ static void ngx_init(void) {
 #endif
     const VkCtx *c = vk_ctx();
     static NgxCommonInfo ci;
-    const char *lg = cfg_get("MKW_NGX_LOG");
+    const char *lg = cfg_get("MTF_NGX_LOG");
 #ifndef _WIN32
     ci.paths = wpaths, ci.npaths = 2;
 #endif
@@ -567,17 +567,17 @@ typedef struct {
     const VkTexImage *tex;   // valid only under the texture lock in the frame it was seen
 } Img;
 
-static PlatMutex tlock = PLAT_MUTEX_INIT;   // the camera capture: MKW_REPLAY_PAR records draws on several threads
+static PlatMutex tlock = PLAT_MUTEX_INIT;   // the camera capture: MTF_REPLAY_PAR records draws on several threads
 static struct {
     int engine;                  // this frame's engine (read at the present before it)
-    int asked;                   // the engine MKW_TEMPORAL asked for at the last read_cfg
-    int fsr4_failed;             // FSR 4 did not run on a frame: FSR 3.1 in its place until MKW_TEMPORAL changes
-    int kart;                    // MKW_TEMPORAL_KART
-    int debug;                   // MKW_TEMPORAL_DEBUG: 1 motion vectors, 2 depth, 3 jitter off
-    float jsign[2];              // MKW_TEMPORAL_JSIGN: the jitter handed to the upscaler, x and y signs
-    float sharp;                 // MKW_TEMPORAL_SHARPNESS / 100
-    float cas;                   // MKW_CAS on: MKW_CAS_SHARPNESS / 100, else -1
-    int preset;                  // MKW_DLSS_PRESET: 0 NVIDIA's default, else the letter's index + 1
+    int asked;                   // the engine MTF_TEMPORAL asked for at the last read_cfg
+    int fsr4_failed;             // FSR 4 did not run on a frame: FSR 3.1 in its place until MTF_TEMPORAL changes
+    int kart;                    // MTF_TEMPORAL_KART
+    int debug;                   // MTF_TEMPORAL_DEBUG: 1 motion vectors, 2 depth, 3 jitter off
+    float jsign[2];              // MTF_TEMPORAL_JSIGN: the jitter handed to the upscaler, x and y signs
+    float sharp;                 // MTF_TEMPORAL_SHARPNESS / 100
+    float cas;                   // MTF_CAS on: MTF_CAS_SHARPNESS / 100, else -1
+    int preset;                  // MTF_DLSS_PRESET: 0 NVIDIA's default, else the letter's index + 1
     unsigned cfg_seen;
     int warned_scene;   // read_cfg: the scene scaled down for an engine that is not there, logged once
     // this frame
@@ -656,12 +656,12 @@ static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
 
 // FSR 4 did not run on a frame (its context refused, a dispatch failed): that frame gets the game's own scale, the next
 // ones FSR 3.1, said once. Not tried again every frame: a refused context would be refused again (and logged each
-// time). read_cfg undoes it when MKW_TEMPORAL changes, so choosing fsr4 again tries again.
+// time). read_cfg undoes it when MTF_TEMPORAL changes, so choosing fsr4 again tries again.
 static void fsr4_failed(void) {
     if (T.fsr4_failed) return;
     T.fsr4_failed = 1;
     T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0);
-    rt_log("ffx[fsr4]: FSR 4 did not run: %s until MKW_TEMPORAL changes",
+    rt_log("ffx[fsr4]: FSR 4 did not run: %s until MTF_TEMPORAL changes",
            T.engine == VK_TMP_FSR3 ? "FSR 3.1 in its place" : "the game's own upscale");
 }
 
@@ -670,7 +670,7 @@ static void read_cfg(void) {
     if (v == T.cfg_seen) return;
     T.cfg_seen = v;
     int asked = vk_tmp_engine();
-    // another value of MKW_TEMPORAL undoes FSR 4's fallback (fsr4_failed); another setting (a slider) keeps it
+    // another value of MTF_TEMPORAL undoes FSR 4's fallback (fsr4_failed); another setting (a slider) keeps it
     if (asked != T.asked) T.asked = asked, T.fsr4_failed = 0;
     int fsr = asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4;   // AMD's library is loaded only for them
     T.engine = engine_in_use(asked, N.dlss, fsr && vk_tmp_ffx_load(),
@@ -682,26 +682,26 @@ static void read_cfg(void) {
         // the scene was made smaller at start for an engine that did not come up: the game's own upscale stretches it
         T.warned_scene = 1;
         rt_log("temporal: WARNING: the 3D scene renders at %d/1000 of the screen's lines for an upscaler that is not "
-               "available; the game's own upscale stretches it (set MKW_TEMPORAL=off and restart)",
+               "available; the game's own upscale stretches it (set MTF_TEMPORAL=off and restart)",
                romfs_resolution_scene_permille());
     }
-    T.kart = cfg_bool("MKW_TEMPORAL_KART");
-    const char *d = cfg_get("MKW_TEMPORAL_DEBUG");
+    T.kart = cfg_bool("MTF_TEMPORAL_KART");
+    const char *d = cfg_get("MTF_TEMPORAL_DEBUG");
     T.debug = !d ? 0 : !strcmp(d, "mv") ? 1 : !strcmp(d, "depth") ? 2 : !strcmp(d, "nojitter") ? 3 : 0;
-    const char *js = cfg_get("MKW_TEMPORAL_JSIGN");   // "xy", "-xy", "x-y", "-x-y"
+    const char *js = cfg_get("MTF_TEMPORAL_JSIGN");   // "xy", "-xy", "x-y", "-x-y"
     T.jsign[0] = js && js[0] == '-' ? -1.f : 1.f;
     T.jsign[1] = js && strstr(js, "-y") ? -1.f : 1.f;
-    T.sharp = (float)cfg_int("MKW_TEMPORAL_SHARPNESS") / 100.f;
-    T.cas = !strcmp(cfg_value("MKW_CAS"), "on") ? (float)cfg_int("MKW_CAS_SHARPNESS") / 100.f : -1.f;
-    const char *p = cfg_value("MKW_DLSS_PRESET");
+    T.sharp = (float)cfg_int("MTF_TEMPORAL_SHARPNESS") / 100.f;
+    T.cas = !strcmp(cfg_value("MTF_CAS"), "on") ? (float)cfg_int("MTF_CAS_SHARPNESS") / 100.f : -1.f;
+    const char *p = cfg_value("MTF_DLSS_PRESET");
     T.preset = p[0] >= 'a' && p[0] <= 'z' && !p[1] ? p[0] - 'a' + 1 : p[0] >= 'A' && p[0] <= 'Z' && !p[1] ? p[0] - 'A' + 1 : 0;
-    rt_log("temporal: %s (MKW_TEMPORAL %s, quality %s, 3D at %d/1000 of the screen's lines)%s%s",
+    rt_log("temporal: %s (MTF_TEMPORAL %s, quality %s, 3D at %d/1000 of the screen's lines)%s%s",
            T.engine == VK_TMP_DLSS   ? "DLSS"
            : T.engine == VK_TMP_FSR3 ? "FSR 3.1"
            : T.engine == VK_TMP_FSR4 ? "FSR 4"
                                      : "off",
-           cfg_value("MKW_TEMPORAL"),
-           cfg_value("MKW_TEMPORAL_QUALITY"), vk_tmp_scene_permille(), T.kart ? ", kart kept still" : "",
+           cfg_value("MTF_TEMPORAL"),
+           cfg_value("MTF_TEMPORAL_QUALITY"), vk_tmp_scene_permille(), T.kart ? ", kart kept still" : "",
            T.debug ? ", debug view" : "");
 }
 
@@ -811,7 +811,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     }
     {
         static int on = -1, n;
-        if (on < 0) on = cfg_get("MKW_TEMPORAL_TRACE") ? atoi(cfg_get("MKW_TEMPORAL_TRACE")) : 0;
+        if (on < 0) on = cfg_get("MTF_TEMPORAL_TRACE") ? atoi(cfg_get("MTF_TEMPORAL_TRACE")) : 0;
         if (on && n < 300 && T.frame >= (uint64_t)on && T.frame < (uint64_t)on + 2 && scene_pass(ex) && vs) {
             n++;
             rt_log("temporal: draw f%llu pass %ux%u depth %p jdepth %p vs %016llx ubo sizes %llx %llx %llx %llx %llx jit %d",
@@ -821,7 +821,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
                    (unsigned long long)ex->ubo[0][3].size, (unsigned long long)ex->ubo[0][4].size, jit);
         }
     }
-    if (jit && seg_cap) seg_bad(SEGB_TEMPORAL);   // MKW_SEG: the jitter changes every frame
+    if (jit && seg_cap) seg_bad(SEGB_TEMPORAL);   // MTF_SEG: the jitter changes every frame
     if (jit != T.draw_jit) T.draw_jit = jit, ex->dirty |= VK_EXEC_DIRTY_VIEWPORT;
     if (jit) T.jit_draws++;
     // the SMAA blend is followed also with the upscaler off: the game's own upscale after it draws black in this port
@@ -830,15 +830,15 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int smaa = smaa_pass(fs);
     if (smaa) trace_hash("fs-smaa", prog_key(fs), ex);
     if (smaa != 3) return 1;
-    if (seg_cap) seg_bad(SEGB_TEMPORAL);   // MKW_SEG: the blend may record the upscaler
+    if (seg_cap) seg_bad(SEGB_TEMPORAL);   // MTF_SEG: the blend may record the upscaler
     // The SMAA blend: its tex slot 0 is the tonemapped scene. With the screen at the scene's size (native) it writes
     // the screen target, and the upscaler takes its place; else the upscale dispatch comes after it.
     Img pre;
     if (!img_of(ex, ex->tex[1][0], &pre)) return 1;
-    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new SMAA blend shape, once
+    {   // MTF_TEMPORAL_SIZES=1 (diagnosis): each new SMAA blend shape, once
         static int on = -1, n;
         static uint32_t seen[16][4];
-        if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
+        if (on < 0) on = cfg_get("MTF_TEMPORAL_SIZES") && atoi(cfg_get("MTF_TEMPORAL_SIZES")) > 0;
         uint32_t cw = ex->color[0].image ? ex->color[0].width : 0, ch = ex->color[0].image ? ex->color[0].height : 0;
         int k = 0;
         while (on && k < n && !(seen[k][0] == pre.w && seen[k][1] == pre.h && seen[k][2] == cw && seen[k][3] == ch)) k++;
@@ -856,7 +856,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     if (!ex->color[0].image || ex->color[0].width != pre.w || ex->color[0].height != pre.h) return 1;
     if (!T.cam_ok || T.done || split_views) return 1;
     // native: is this the screen target? The screen target is the one the HUD draws into, of the screen's size; the
-    // blend into a target of the scene's size followed by the upscale dispatch is told apart by MKW_TEMPORAL_QUALITY.
+    // blend into a target of the scene's size followed by the upscale dispatch is told apart by MTF_TEMPORAL_QUALITY.
     // with the game's upscale dispatch in the recent frames, the blend writes the scene's own target and the dispatch
     // follows (vk_tmp_dispatch); else the blend writes the screen target and the upscaler goes here
     if (!T.upscale_frame && romfs_resolution_scene_permille() < 1000) T.upscale_frame = T.frame;   // the likely path
@@ -873,7 +873,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
 
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex) {
     static int on = -1, n;
-    if (on < 0) on = cfg_get("MKW_TEMPORAL_TRACE") ? atoi(cfg_get("MKW_TEMPORAL_TRACE")) : 0;
+    if (on < 0) on = cfg_get("MTF_TEMPORAL_TRACE") ? atoi(cfg_get("MTF_TEMPORAL_TRACE")) : 0;
     if (!on || n >= 1500 || T.frame < (uint64_t)on) return;
     n++;
     rt_log("temporal: trace frame %llu %s %016llx pass %ux%u", (unsigned long long)T.frame, what, (unsigned long long)h,
@@ -914,10 +914,10 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!img_of(ex, ex->tex[NVN_STAGE_CS][0], &in) || in.image != T.smaa_out) return 0;
     T.smaa_out = VK_NULL_HANDLE;
     if (!img_of(ex, ex->img[NVN_STAGE_CS][1], &out) || out.w <= in.w || out.h <= in.h) return 0;
-    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new pair of the game's upscale sizes, once
+    {   // MTF_TEMPORAL_SIZES=1 (diagnosis): each new pair of the game's upscale sizes, once
         static int on = -1, n;
         static uint32_t seen[16][4];
-        if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
+        if (on < 0) on = cfg_get("MTF_TEMPORAL_SIZES") && atoi(cfg_get("MTF_TEMPORAL_SIZES")) > 0;
         int k = 0;
         while (on && k < n && !(seen[k][0] == in.w && seen[k][1] == in.h && seen[k][2] == out.w && seen[k][3] == out.h)) k++;
         if (on && k == n && n < 16) {
@@ -1035,7 +1035,7 @@ typedef struct { VkImage img; VmaAllocation mem; VkImageView view; } OwnGone;
 static void own_free(void *arg) {   // completion thread
     OwnGone *g = arg;
     const VkCtx *c = vk_ctx();
-    vk_bl_view_gone(g->view);   // MKW_BINDLESS: its index in the global set (vk_tmp_sampled hands it to draws)
+    vk_bl_view_gone(g->view);   // MTF_BINDLESS: its index in the global set (vk_tmp_sampled hands it to draws)
     if (c) vkDestroyImageView(c->device, g->view, NULL), vmaDestroyImage(c->vma, g->img, g->mem);
     free(g);
 }
@@ -1169,7 +1169,7 @@ static int cas_init(void) {   // the CAS pipeline, on R.layout (binding 3 the pi
 
 // ---------------------------------------------------------------- the screen target at the output's size
 // MKW caps its screen target (where the upscale writes and the HUD is drawn) at 1440 lines, and its last pass scales it
-// to the game output (MKW_RESOLUTION 2160: 3840x2160). With MKW_TEMPORAL_RETARGET (on by default) and an output larger
+// to the game output (MTF_RESOLUTION 2160: 3840x2160). With MTF_TEMPORAL_RETARGET (on by default) and an output larger
 // than the screen target, the upscaler writes an image of the output's size instead (R.big), and for the rest of the
 // frame that image stands in for the screen target: the passes that draw into it (the HUD) draw into the big one with
 // their viewport and scissor scaled (vk_tmp_target, vk_tmp_scale_rect), and the draws that sample it (the last pass)
@@ -1263,25 +1263,25 @@ void vk_tmp_sampled(VkImage *image, VkImageView *view) {
 // target looks it up again. (Read without a lock as vk_tmp_sampled is: the recording thread sets RT.)
 int vk_tmp_memo_skip(VkImage image) { return image && (image == RT.src || image == R.big.img); }
 
-int vk_tmp_hl_pending(void) { return hl_saw; }   // MKW_SEG (vk_seg.h)
+int vk_tmp_hl_pending(void) { return hl_saw; }   // MTF_SEG (vk_seg.h)
 
 void vk_tmp_hl_seen(VkImage image) {   // VK_NULL_HANDLE: a draw starts
     if (!image) hl_saw = 0;
     else if (image == HL.dst && HL.snap_frame == T.frame) {
         hl_saw = 1;
         static int n;
-        if (cfg_get("MKW_HL_TRACE") && T.frame > 1900 && n < 10) n++, rt_log("temporal: hl sampled in f%llu", (unsigned long long)T.frame);
+        if (cfg_get("MTF_HL_TRACE") && T.frame > 1900 && n < 10) n++, rt_log("temporal: hl sampled in f%llu", (unsigned long long)T.frame);
     }
     else if (image == HL.dst) {
         static int n;
-        if (cfg_get("MKW_HL_TRACE") && T.frame > 1900 && n < 20) n++, rt_log("temporal: hl seen in f%llu, snap of f%llu", (unsigned long long)T.frame, (unsigned long long)HL.snap_frame);
+        if (cfg_get("MTF_HL_TRACE") && T.frame > 1900 && n < 20) n++, rt_log("temporal: hl seen in f%llu, snap of f%llu", (unsigned long long)T.frame, (unsigned long long)HL.snap_frame);
     }
 }
 
 int vk_tmp_hl_redo(void) { return hl_redo; }
 
 static int hl_wanted(void) {
-    // MKW_FG_HUDLESS=0: frame generation sees the HUD (to compare); =ab switches it with the MKW_AB blocks
+    // MTF_FG_HUDLESS=0: frame generation sees the HUD (to compare); =ab switches it with the MTF_AB blocks
     static int mode = -1;
     if (mode < 0) mode = rt_knob("FG_HUDLESS", "1");
     return vk_fg_wanted() && RT_KNOB_ON(mode);
@@ -1292,9 +1292,9 @@ int vk_tmp_hl_redo_begin(VkExec *ex) {
     hl_saw = 0;
     if (!saw || hl_redo || HL.snap_frame != T.frame || HL.out_frame == T.frame) return 0;
     const VkExecTarget *t = &ex->color[0];
-    {   // MKW_HL_TRACE=1: why a draw that sampled the upscaler's picture was not taken as the last pass
+    {   // MTF_HL_TRACE=1: why a draw that sampled the upscaler's picture was not taken as the last pass
         static int on = -1, n;
-        if (on < 0) on = cfg_get("MKW_HL_TRACE") ? atoi(cfg_get("MKW_HL_TRACE")) : 0;
+        if (on < 0) on = cfg_get("MTF_HL_TRACE") ? atoi(cfg_get("MTF_HL_TRACE")) : 0;
         if (on && n < 40 && T.frame > 1900)
             n++, rt_log("temporal: hl f%llu draw into %p %ux%u fmt %d ncolor %u depth %p layers %u samples %u is3d %d blocks %d "
                         "level %u (dst %p, src %p, snap %ux%u)", (unsigned long long)T.frame, (void *)t->image, t->width,
@@ -1391,8 +1391,8 @@ int vk_tmp_fg_ui_frame(uint64_t frame) {   // the present thread
 
 static int retarget_wanted(uint32_t sw, uint32_t sh) {
     static int on = -1;
-    if (on < 0) on = cfg_get("MKW_TEMPORAL_RETARGET") ? strcmp(cfg_get("MKW_TEMPORAL_RETARGET"), "0") != 0 : 1;
-    // larger in both directions; with MKW_ASPECT wider than 16:9 the game keeps 16:9 targets for a wider camera and its
+    if (on < 0) on = cfg_get("MTF_TEMPORAL_RETARGET") ? strcmp(cfg_get("MTF_TEMPORAL_RETARGET"), "0") != 0 : 1;
+    // larger in both directions; with MTF_ASPECT wider than 16:9 the game keeps 16:9 targets for a wider camera and its
     // last pass stretches them (3840x1820 from 2560x1440 on a 2.11 window): the big target is the output's shape, and
     // the upscaler and the HUD's passes stretch the same way
     return on && RT.ow >= sw && RT.oh >= sh && (RT.ow > sw || RT.oh > sh);
@@ -1486,7 +1486,7 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw,
     // smaller frame runs on the same feature with its render subrectangle. The share is of the game's screen: of the
     // retargeted output, Quality on a 2560x1440 game drawn into 3940x2216 made a 2628x1479 feature, whose range
     // has no room for the game's 1707x960 frames, and every evaluation failed (bad00005; Windows, RTX 3070,
-    // 29/11/2026); of the screen it is 1708x961, as with MKW_TEMPORAL_RETARGET=0, where it ran.
+    // 29/11/2026); of the screen it is 1708x961, as with MTF_TEMPORAL_RETARGET=0, where it ran.
     int pm = vk_tmp_scene_permille();
     uint32_t mw = pm ? (sw * (uint32_t)pm + 999) / 1000 : w, mh = pm ? (sh * (uint32_t)pm + 999) / 1000 : h;
     if (mw < w) mw = w;
@@ -1588,7 +1588,7 @@ static void barrier_all(VkCommandBuffer cb) {
 
 static int hdr_scene(void) {
     // past the tonemap the scene goes above 1 only when the game draws HDR (an HDR10 window)
-    const char *e = cfg_get("MKW_TEMPORAL_HDR");
+    const char *e = cfg_get("MTF_TEMPORAL_HDR");
     if (e) return strcmp(e, "0") != 0;
     uint16_t peak = 0, white = 0;
     return gfx_hdr_output(&peak, &white);
@@ -1674,13 +1674,13 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         pc.kart[0] = T.kart ? 0.22f : 0.f, pc.kart[1] = 0.5f, pc.kart[2] = 0.78f, pc.kart[3] = kz;
         // the still test against the last frame's colour: that frame's, this size, no reset between
         int pv = !view && R.prevc.img && R.prevc.w == w && R.prevc.h == h && R.prevc.fmt == color->format &&
-                 R.prevc_frame + 1 == T.frame && !T.reset && !cfg_get("MKW_TEMPORAL_KART_CIRCLE");
+                 R.prevc_frame + 1 == T.frame && !T.reset && !cfg_get("MTF_TEMPORAL_KART_CIRCLE");
         pc.still[0] = pv ? 1.f : 0.f, pc.still[1] = 0.30f, pc.still[2] = 0.32f, pc.still[3] = 0.6f;
         // the last frame's depth (its R32 copy, kept for frame generation): the still test by depth (tmp_mv.comp)
         int ps = (slot + FG_SLOTS - 1) % FG_SLOTS;
         const Own *ZP = &R.zs[ps];
         int zv = !view && ZP->img && ZP->w == w && ZP->h == h && FS[ps].frame + 1 == T.frame && !T.reset &&
-                 !(cfg_get("MKW_TEMPORAL_KART_DEPTH") && !strcmp(cfg_get("MKW_TEMPORAL_KART_DEPTH"), "0"));
+                 !(cfg_get("MTF_TEMPORAL_KART_DEPTH") && !strcmp(cfg_get("MTF_TEMPORAL_KART_DEPTH"), "0"));
         pc.zt[0] = zv ? 1.f : 0.f, pc.zt[1] = znear, pc.zt[2] = zfar, pc.zt[3] = 0.f;
         VkDescriptorImageInfo di0 = {R.samp, zview, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo di1 = {VK_NULL_HANDLE, MV->view, VK_IMAGE_LAYOUT_GENERAL};
@@ -1833,7 +1833,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
                            VK_FILTER_LINEAR);
             HL.dst = dst, HL.snap_frame = T.frame;
             static int told;
-            if (!told++ || (cfg_get("MKW_HL_TRACE") && told < 10 && T.frame > 1900))
+            if (!told++ || (cfg_get("MTF_HL_TRACE") && told < 10 && T.frame > 1900))
                 rt_log("temporal: the upscaler's picture kept before the HUD (%ux%u) f%llu dst %p", sw, sh,
                        (unsigned long long)T.frame, (void *)dst);
         }
@@ -1942,7 +1942,7 @@ void vk_tmp_present(uint64_t frame) {
 
 void vk_tmp_device_init(void) {
     // Asset-free FSR/OFA probes can isolate their provider and device teardown from unrelated NGX initialization.
-    const char *no_ngx = cfg_get("MKW_PROBE_NO_NGX");
+    const char *no_ngx = cfg_get("MTF_PROBE_NO_NGX");
     if (!(no_ngx && strcmp(no_ngx,"0"))) ngx_init();
     read_cfg();
 }
@@ -1999,7 +1999,7 @@ int vk_tmp_dlssg(VkCommandBuffer cb, uint64_t frame, const VkTmpPic *bb, const V
     if (!vk_tmp_fg_inputs(frame, &in)) {
         G.reset = 1;   // a frame without the inputs: the next generation has no valid previous frame
         if (G.misses++ < 4)
-            rt_log("temporal: DLSS Frame Generation: no depth or motion vectors for frame %llu (is MKW_TEMPORAL on?)",
+            rt_log("temporal: DLSS Frame Generation: no depth or motion vectors for frame %llu (is MTF_TEMPORAL on?)",
                    (unsigned long long)frame);
         return 0;
     }
@@ -2026,8 +2026,8 @@ int vk_tmp_dlssg(VkCommandBuffer cb, uint64_t frame, const VkTmpPic *bb, const V
         p_setu(p, "DLSSG.InternalWidth", in.w);   // the depth and motion vectors are the render size, not the picture's
         p_setu(p, "DLSSG.InternalHeight", in.h);
         p_setu(p, "DLSSG.DynamicResolution", 0);
-        {   // MKW_DLSSG_EXP 512: LiteCandidateBlendingEnabled 0, 1024: 1 (checking: unset by default)
-            const char *xe0 = cfg_get("MKW_DLSSG_EXP");
+        {   // MTF_DLSSG_EXP 512: LiteCandidateBlendingEnabled 0, 1024: 1 (checking: unset by default)
+            const char *xe0 = cfg_get("MTF_DLSSG_EXP");
             unsigned xp0 = xe0 ? (unsigned)strtoul(xe0, NULL, 0) : 0;
             if (xp0 & 512) p_setu(p, "DLSSG.LiteCandidateBlendingEnabled", 0);
             if (xp0 & 1024) p_setu(p, "DLSSG.LiteCandidateBlendingEnabled", 1);
@@ -2065,9 +2065,9 @@ int vk_tmp_dlssg(VkCommandBuffer cb, uint64_t frame, const VkTmpPic *bb, const V
     static const double Si[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, -1, 0, 0, 0, 1};
     double P0[16], P[16], Pi[16], m[16], mt[16], mi[16];
     for (int i = 0; i < 16; i++) P0[i] = in.cam[28 + i];
-    // MKW_DLSSG_EXP (checking DLSS-G, a bit mask): 1 vectors x8, 16 vectors negated, 4 no camera motion in them, 8 depth
+    // MTF_DLSSG_EXP (checking DLSS-G, a bit mask): 1 vectors x8, 16 vectors negated, 4 no camera motion in them, 8 depth
     // inverted, 32 NVN's -1..1 clip space, 64 a reset every frame, 128 no invalid vector value, 512/1024 LiteCandidateBlendingEnabled 0/1
-    const char *xe = cfg_get("MKW_DLSSG_EXP");
+    const char *xe = cfg_get("MTF_DLSSG_EXP");
     unsigned xp = xe ? (unsigned)strtoul(xe, NULL, 0) : 0;
     if (xp & 32) {   // (checking: NVN's clip space as it is)
         memcpy(P, P0, sizeof P), memcpy(m, in.m, sizeof m);
@@ -2106,9 +2106,9 @@ int vk_tmp_dlssg(VkCommandBuffer cb, uint64_t frame, const VkTmpPic *bb, const V
         G.dmap[bs][0] = 0;
         rd.r.buf.buffer = G.db[bs], rd.r.buf.bytes = 256, rd.type = 1, rd.rw = 1;
     }
-    // the buffer goes only with MKW_DLSSG_DISABLE_BUF=1 (checking): DLSS-G writes it by its device address, which a buffer
+    // the buffer goes only with MTF_DLSSG_DISABLE_BUF=1 (checking): DLSS-G writes it by its device address, which a buffer
     // without SHADER_DEVICE_ADDRESS usage does not have (suspected of "device fault: write invalid at 0")
-    p_setp(p, "DLSSG.OutputDisableInterpolation", G.db[bs] && cfg_get("MKW_DLSSG_DISABLE_BUF") ? &rd : NULL);
+    p_setp(p, "DLSSG.OutputDisableInterpolation", G.db[bs] && cfg_get("MTF_DLSSG_DISABLE_BUF") ? &rd : NULL);
     static const float ident[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     p_setp(p, "DLSSG.CameraViewToClip", v2c);
     p_setp(p, "DLSSG.ClipToCameraView", c2v);
@@ -2178,7 +2178,7 @@ int vk_tmp_dlssg(VkCommandBuffer cb, uint64_t frame, const VkTmpPic *bb, const V
     barrier_all(cb);
     G.reset = 0;
     G.last_frame = frame;
-    if (made && (++G.evals == 1 || G.evals % (cfg_get("MKW_TEMPORAL_TRACE") ? 300 : 3600) == 0))
+    if (made && (++G.evals == 1 || G.evals % (cfg_get("MTF_TEMPORAL_TRACE") ? 300 : 3600) == 0))
         rt_log("temporal: DLSS Frame Generation: %llu game frames, %d generated per game frame, %llu reset, %llu it "
                "asked not to show", (unsigned long long)G.evals, made, (unsigned long long)G.resets,
                (unsigned long long)G.disabled);

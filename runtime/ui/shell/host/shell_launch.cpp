@@ -64,10 +64,10 @@ bool SetupFromOtherVersion() {
     return !strstr(buf, want);
 }
 
-// The last game run ended in a fatal error (logs/mkw.log, the previous run's until the next Play moves it).
+// The last game run ended in a fatal error (logs/mtf.log, the previous run's until the next Play moves it).
 bool LastRunFatal() {
     char p[PLAT_PATH_MAX * 2];
-    snprintf(p, sizeof p, "%s/logs/mkw.log", cfg_game_dir());
+    snprintf(p, sizeof p, "%s/logs/mtf.log", cfg_game_dir());
     PlatFile *f = plat_file_open(p);
     if (!f) return false;
     static char tail[65536];
@@ -85,7 +85,7 @@ bool LastRunFatal() {
 
 // View / Select (Minus) held on any gamepad in the first 400 ms: the player asks for the start screen.
 bool StartScreenAsked() {
-    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC); // first: input.c
+    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC); // first: input.c
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return false;
     bool asked = false;
     for (int t = 0; t < 8 && !asked; t++) {
@@ -115,13 +115,13 @@ void BeforeGame() {
     if (player[0]) mods_before_play(player);
 }
 
-// prepare.py wrote the linked package or folder (or "romfs" for a copy) into mkw.ini in another process: the mods
+// prepare.py wrote the linked package or folder (or "romfs" for a copy) into mtf.ini in another process: the mods
 // merge against the path the next game process will read.
 void SetupPathsFinished(const SetupState &state) {
     static unsigned seen;
     if (!state.finished || seen == state.generation) return;
     seen = state.generation;
-    if (state.finished > 0 && cfg_reload_key("MKW_ROMFS")) launcher_refresh_romfs();
+    if (state.finished > 0 && cfg_reload_key("MTF_ROMFS")) launcher_refresh_romfs();
 }
 
 } // namespace
@@ -170,7 +170,7 @@ bool LaunchReady() { return rt_game_present() && !LaunchFilesGone(); }
 
 bool LaunchConsoleStart(bool wants_page) {
     if (L.shot || wants_page) return false;
-    const char *mode = cfg_value("MKW_START_SCREEN");
+    const char *mode = cfg_value("MTF_START_SCREEN");
     const bool skip = !strcmp(mode, "skip") || (!strcmp(mode, "auto") && cfg_steam_console());
     if (!skip) return false;
     const char *why = !rt_game_present()                       ? "the game files are not set up"
@@ -181,11 +181,11 @@ bool LaunchConsoleStart(bool wants_page) {
                       : StartScreenAsked()                     ? "View / Select held"
                                                                : nullptr;
     if (why) {
-        rt_log("launcher: start screen shown (MKW_START_SCREEN=%s): %s", mode, why);
+        rt_log("launcher: start screen shown (MTF_START_SCREEN=%s): %s", mode, why);
         return false;
     }
     BeforeGame(); // as Play does
-    rt_log("launcher: start screen skipped (MKW_START_SCREEN=%s%s): the game starts", mode,
+    rt_log("launcher: start screen skipped (MTF_START_SCREEN=%s%s): the game starts", mode,
            cfg_steam_console() ? ", started by Steam's Big Picture or Gaming Mode" : "");
     return true;
 }
@@ -216,11 +216,11 @@ bool LaunchStartWork() {
         // update (asking for "copy" here would copy the whole RomFS over a linked one)
         setup_start(L.exe_dir, cfg_game_dir(), nullptr, -1);
         resetup = true;
-    } else if (!L.shot || getenv("MKW_UPDATE_AS")) {
+    } else if (!L.shot || getenv("MTF_UPDATE_AS")) {
         update_check_start(L.exe_dir, false);
     }
-    if (!L.shot || getenv("MKW_LAUNCHER_LASTRUN")) lastrun_start(L.exe_dir, cfg_game_dir());
-    if (L.tools && (!L.shot || getenv("MKW_LAUNCHER_FIND"))) finddumps_start(L.exe_dir, cfg_game_dir());
+    if (!L.shot || getenv("MTF_LAUNCHER_LASTRUN")) lastrun_start(L.exe_dir, cfg_game_dir());
+    if (L.tools && (!L.shot || getenv("MTF_LAUNCHER_FIND"))) finddumps_start(L.exe_dir, cfg_game_dir());
     rt_log("launcher: start screen (native), game files %s, setup tools %s", rt_game_present() ? "ready" : "not set up",
            L.tools ? "present" : "missing");
     return resetup;
@@ -230,7 +230,7 @@ const char *LaunchFirstPage() { return (!rt_game_present() || LaunchFilesGone())
 
 Play LaunchPlay() {
     if (!LaunchReady()) return Play::NotReady;
-    if (mods_code_changed() && L.tools && StateExists()) { // a set-up folder (not build/mkw)
+    if (mods_code_changed() && L.tools && StateExists()) { // a set-up folder (not build/mtf)
         // a code mod changed: the game code is built again first (generate and compile), on the setup page
         L.play_after_setup = true;
         setup_start(L.exe_dir, cfg_game_dir(), nullptr, -1); // the RomFS mode is not part of this: the record's

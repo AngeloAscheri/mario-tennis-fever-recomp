@@ -3,7 +3,7 @@
 // The drawings are this kit's own: generic shapes, no maker's logo or lettering, nothing copied from another project.
 // The way a family and a layout are chosen follows MKWMP's launcher (github.com/anarqz/mkwmp,
 // launcher/src/Mkwmp.App/Input/PadLayout.cs and Controls/Display.cs HintGlyph, commit 77bbef6, released under MIT in
-// this repo by its author) and this repo's ui/glyphs/glyphs.c (MKW_BUTTON_ICONS, MKW_PAD_LAYOUT).
+// this repo by its author) and this repo's ui/glyphs/glyphs.c (MTF_BUTTON_ICONS, MTF_PAD_LAYOUT).
 //
 // Pure like the rest of the kit: no SDL here. A host maps SDL's gamepad type with PadFamilyFromSdlType (the numbers
 // of SDL3's SDL_GamepadType are written out in kit_pads.cpp) and sets it on the Ui (kit.h SetPadFamily).
@@ -42,7 +42,7 @@ const char *PadFamilyName(PadFamily family);
 // 9 NINTENDO_SWITCH_JOYCON_RIGHT, 10 NINTENDO_SWITCH_JOYCON_PAIR; 11 GAMECUBE, 12 STEAM and anything else are Generic.
 PadFamily PadFamilyFromSdlType(int sdl_gamepad_type);
 
-// Which face button accepts: the game's pad_layout (MKW_PAD_LAYOUT), as the launcher's FaceLayout.
+// Which face button accepts: the game's pad_layout (MTF_PAD_LAYOUT), as the launcher's FaceLayout.
 enum class FaceLayout : uint8_t {
     SouthAccepts, // "xbox": the bottom button accepts, the right one goes back
     EastAccepts,  // "nintendo": the right button accepts, the bottom one goes back

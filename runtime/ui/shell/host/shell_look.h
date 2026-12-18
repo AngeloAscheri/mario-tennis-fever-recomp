@@ -14,7 +14,7 @@
 
 namespace shell {
 
-// The theme of mkw.ini's [ui] (MKW_UI_THEME light | dark, MKW_UI_CONTRAST low | normal | high | higher) into ui, when
+// The theme of mtf.ini's [ui] (MTF_UI_THEME light | dark, MTF_UI_CONTRAST low | normal | high | higher) into ui, when
 // the settings changed since *seen (cfg_version; start it at ~0u).
 void ReadTheme(kit::Ui &ui, unsigned *seen);
 

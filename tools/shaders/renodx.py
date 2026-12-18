@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HDR tone mapping after RenoDX (MKW_HDR_TONEMAP, gfx_shader.c): replacement SPIR-V for the programs that hold the
+"""HDR tone mapping after RenoDX (MTF_HDR_TONEMAP, gfx_shader.c): replacement SPIR-V for the programs that hold the
 game's final tone curve, written to <spirv>-renodx/<key>.spv (beside spirv/, never in it: a write in spirv/ makes its
 shaders.pack stale); the runtime loads them in place of <spirv>/<key>.spv and gives them the display's headroom
 (specialization constant RDX_HEADROOM_ID, gfx_rdx_patch in gfx_rdx.c).
@@ -46,7 +46,7 @@ RDX_HEADROOM_ID = 30000  # gfx_shader.c RDX_HEADROOM_ID: peak over paper white (
 RDX = r"""
 // ---- RenoDX PsychoV35 for the game's HDR tone curve (tools/shaders/renodx.py; RenoDX MIT)
 layout(constant_id = 30000) const float RDX_HEADROOM = 0.0;   // peak / paper white, from the runtime; 0: the game's
-layout(constant_id = 30001) const float RDX_SPLIT = 0.0;      // MKW_RDX_SPLIT: pixels left of it stay the game's
+layout(constant_id = 30001) const float RDX_SPLIT = 0.0;      // MTF_RDX_SPLIT: pixels left of it stay the game's
 const float RDX_REF_EXPOSURE = 1.4827717799416489;   // ACES(0.18) / 0.18
 const float RDX_CONE_EXPONENT = 1.3355037565264822;
 const float RDX_HUE_CLIP = 0.5;

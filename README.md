@@ -38,7 +38,7 @@ needs from us is mostly the game-specific part.
 | --- | --- | --- |
 | F0 CPU: lift the code | ✅ | `main`, the engine `basic` and `sdk`: 110,000 functions lift with **no unsupported instruction**; 1,541 of 1,542 instruction shapes of the game agree with Unicorn. |
 | F0b Unpack the engine | ✅ | `tools/unpack_engine.py` rebuilds the engine from your `main`; its SHA-256 matches the one the game itself registers. |
-| F1 OS | 🚧 | On mkw-recomp's runtime, `build/mkw --boot` passes (876 SVCs, 25 threads): nxboot unpacks the engine in the guest (byte for byte the offline copy), the engine's constructors run, it reads its archive, mounts its save, initializes controllers, rumble, motion and audio. |
+| F1 OS | 🚧 | On mkw-recomp's runtime, `build/mtf --boot` passes (876 SVCs, 25 threads): nxboot unpacks the engine in the guest (byte for byte the offline copy), the engine's constructors run, it reads its archive, mounts its save, initializes controllers, rumble, motion and audio. |
 | F2 NVN2 | 🚧 | The device, fonts and command buffers work; 20 s runs end cleanly at 60 fps (1,776 frames in 29.6 s). |
 | F3 Shaders | 🚧 | mkw-recomp's SM86 translator works unchanged on Tennis: the 27 programs of the first minute, dumped at run time, all translate to valid SPIR-V, and the first text appears. |
 | F4 Vulkan | ⏳ | First picture. |
@@ -105,8 +105,8 @@ uv run tools/unpack_engine.py <exefs>        # rebuilds the engine into build/, 
 uv run python recomp/gen.py --exefs build/modules-<version>   # lifts main + basic + sdk to C (seconds)
 uv run pytest -q                             # the tests, no game needed
 uv run tools/make_shared_fonts.py            # stand-in system fonts and button icons, in build/shared-fonts/
-uv run tools/build/build.py --exefs build/modules-<version>    # the runtime and the game code: build/mkw
-build/mkw --exefs build/modules-<version> --romfs <dump>/romfs --boot
+uv run tools/build/build.py --exefs build/modules-<version>    # the runtime and the game code: build/mtf
+build/mtf --exefs build/modules-<version> --romfs <dump>/romfs --boot
 ```
 
 The runtime build needs what mkw-recomp's does: `clang`, `lld`, `ninja`, SDL3, Opus, libvpx, zstd, xxHash, the Vulkan

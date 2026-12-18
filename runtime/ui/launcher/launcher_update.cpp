@@ -2,11 +2,11 @@
 // (urllib and OpenSSL; the runtime has no HTTP), run in a child process whose event lines a thread of ours reads, as
 // launcher_setup.cpp does for prepare.py. The swap is done here, once that Python has exited, because Windows cannot
 // rename a folder whose program is still running:
-//   Windows  each top entry of the new package (mkw.exe, its DLLs, setup/, licenses/) replaces the one next to the
+//   Windows  each top entry of the new package (mtf.exe, its DLLs, setup/, licenses/) replaces the one next to the
 //            program, which is renamed to <name>.old first (a running exe and its loaded DLLs can be renamed, not
 //            removed); a failed rename puts back the ones already done.
 //   Linux    the new AppImage replaces $APPIMAGE (a rename in the same folder: the running one keeps its inode), and
-//            this process becomes it (execv): its AppRun copies the new mkw over this one, which a running mkw would
+//            this process becomes it (execv): its AppRun copies the new mtf over this one, which a running mtf would
 //            refuse (text file busy).
 // Before either swap (and before an Undo), every player's saves are zipped into <game>/backups/ (backup_saves).
 // The mark update-done next to the program tells the next start to remove the *.old files (update.py clean) and set
@@ -132,7 +132,7 @@ static bool write_lines(const char *path, const char *a, const char *b);
 // The downloaded package's prepare.py --next: the update set up in setup-next/ beside the version played, at low
 // priority, while the player plays on (#429: before, the download was installed at once and the new version's start
 // set everything up, with no way back to the version in place). Linux: the new AppImage's own entry (AppRun
-// --prepare-next), which runs its tools without copying its mkw over the running one.
+// --prepare-next), which runs its tools without copying its mtf over the running one.
 static void prepare_next(void) {
     UpdateState s = update_state();
     const char *ver = s.tag[0] == 'v' ? s.tag + 1 : s.tag;   // prepare.py --port, the version as the build spells it
@@ -235,7 +235,7 @@ bool updates_managed_externally(void) {
 
 void update_check_start(const char *exe_dir, bool manual) {
     if (updates_managed_externally()) return;
-    if (!manual && !cfg_bool("MKW_UPDATE_CHECK")) return;
+    if (!manual && !cfg_bool("MTF_UPDATE_CHECK")) return;
     if (!g_lock) g_lock = SDL_CreateMutex();
     SDL_LockMutex(g_lock);
     if (g_proc || g_state.phase == UPDATE_READY || g_state.phase == UPDATE_PREPARING ||
@@ -513,7 +513,7 @@ int update_revert(const char *exe_dir, char *why, unsigned cap) {
 void update_relaunch(const char *exe_dir) {
 #ifdef _WIN32
     char exe[1200];
-    snprintf(exe, sizeof exe, "%s/mkw.exe", exe_dir);
+    snprintf(exe, sizeof exe, "%s/mtf.exe", exe_dir);
     const char *args[] = {exe, nullptr};
     SDL_Process *p = proc_spawn(args, false);
     if (!p) rt_log("update: cannot start %s: %s", exe, SDL_GetError());

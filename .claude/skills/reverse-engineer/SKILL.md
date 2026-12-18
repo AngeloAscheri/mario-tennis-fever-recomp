@@ -19,7 +19,7 @@ the game's data and text are not. Keep raw output in `build/` or `scratchpad/` (
 | What does this function do? | The lifted C: `grep -n "f_<address>" build/generated-<v>/<module>/*.c` (address = module base + offset, from `build/generated-<v>/layout.json`), or disassemble with capstone (`uv run python -c ...` using `recomp/nso.py` `Nso(path).image`) |
 | Which SDK calls have no replacement? | `uv run tools/analysis/missing_overrides.py` |
 | Where did the run stop? | `uv run tools/run/boot.py --explain build/run/<name>.log` |
-| What happens at run time? | `uv run tools/run/boot.py --trace svc,fs` (`MKW_TRACE`: svc, host, fs, gfx, sched) |
+| What happens at run time? | `uv run tools/run/boot.py --trace svc,fs` (`MTF_TRACE`: svc, host, fs, gfx, sched) |
 
 Module bases: `main` 0x7000000000, `basic` 0x7000e00000, `sdk` after them (`layout.json` is the truth). The engine
 `basic` exports almost nothing, so its functions have no names: name them by what they do in your notes.

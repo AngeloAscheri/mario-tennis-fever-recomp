@@ -89,8 +89,8 @@ struct Guard {
 
 // The player's volume (Settings > Sound, the game's mixer reads the same rows): 0..1, 0 when muted.
 float Gain() {
-    if (cfg_int("MKW_MUTE")) return 0;
-    const double pct = cfg_double("MKW_VOLUME");
+    if (cfg_int("MTF_MUTE")) return 0;
+    const double pct = cfg_double("MTF_VOLUME");
     return static_cast<float>(std::clamp(pct, 0.0, 100.0) / 100.0);
 }
 

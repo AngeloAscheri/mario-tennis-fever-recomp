@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The screen-edge HUD's layout table (runtime/core/boot/patches.c, MKW_HUD_POSITION=edges).
+"""The screen-edge HUD's layout table (runtime/core/boot/patches.c, MTF_HUD_POSITION=edges).
 
 Each 1.8.0 layout is found at run time by a signature of its run-time pane tree (patches.c hud_layout_sig): the sum
 (mod 2^64) of FNV-1a 64 over (depth byte, name) for the root's size "WxH" at depth 0 and every distinct (depth, pane

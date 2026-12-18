@@ -9,7 +9,7 @@
 enum { BROWSE_FOLDER, BROWSE_FILE };
 
 // The system's dialog, or this browser where the system's cannot open: always in Steam's Big Picture and Gaming Mode
-// (cfg_steam_console) or with MKW_LAUNCHER_BROWSER=1, elsewhere when SDL's dialog reports an error. cb gets the answer
+// (cfg_steam_console) or with MTF_LAUNCHER_BROWSER=1, elsewhere when SDL's dialog reports an error. cb gets the answer
 // as SDL's dialogs give it (the picked path then NULL; NULL alone when cancelled; NULL for the list on an error the
 // browser could not take over), from the browser on the UI thread. title: the browser's heading (the button's label).
 // exts: for BROWSE_FILE, the extensions as SDL's filter pattern ("nup;nx"), NULL for any file; filter_name its

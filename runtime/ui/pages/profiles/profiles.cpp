@@ -1,5 +1,5 @@
 // pages::profiles: the start screen's players, as launcher_players.cpp's page runs them: players_list, player_create,
-// player_rename and player_remove (core/base/players.h) in the profile folder, and mkw.ini's MKW_PLAYER for the one the
+// player_rename and player_remove (core/base/players.h) in the profile folder, and mtf.ini's MTF_PLAYER for the one the
 // next start plays. This file gathers the list profiles_view.cpp draws and makes the changes it answers with.
 #include <stdio.h>
 #include <string.h>
@@ -26,12 +26,12 @@ Player g_list[PLAYERS_MAX];
 int g_n;
 
 const char *active_id() {
-    const char *id = cfg_get("MKW_PLAYER");
+    const char *id = cfg_get("MTF_PLAYER");
     return id ? id : "";
 }
 
 void pick(const char *id) {
-    cfg_set("MKW_PLAYER", id);
+    cfg_set("MTF_PLAYER", id);
     cfg_save();
     rt_log("players: the next start plays player '%s'", id);
 }
@@ -48,7 +48,7 @@ void find_base() {
         g_base.resize(g_base.size() - tail.size());
 }
 
-// The list, and which one plays: MKW_PLAYER with no folder means the first one (players.h player_active_dir).
+// The list, and which one plays: MTF_PLAYER with no folder means the first one (players.h player_active_dir).
 void refresh() {
     if (g_base.empty()) find_base();
     g_view.list.clear();

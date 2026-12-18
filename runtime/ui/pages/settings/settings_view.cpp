@@ -29,8 +29,8 @@ std::vector<Caption> Captions(Ui &ui, SettingsSource &src, const SettingsText &t
     const Palette &p = ui.theme.pal;
     std::vector<Caption> out;
     if (focused && !r.desc.empty()) out.push_back({r.desc, 0});
-    if (!r.note.empty()) out.push_back({r.note, r.Has(MKW_SETF_WARNING) || r.Off() ? p.warn : p.accent});
-    else if (r.Has(MKW_SETF_RESTART) && src.InGame() && !r.Off() && !text.after_restart.empty()) out.push_back({text.after_restart, 0});
+    if (!r.note.empty()) out.push_back({r.note, r.Has(MTF_SETF_WARNING) || r.Off() ? p.warn : p.accent});
+    else if (r.Has(MTF_SETF_RESTART) && src.InGame() && !r.Off() && !text.after_restart.empty()) out.push_back({text.after_restart, 0});
     return out;
 }
 
@@ -62,17 +62,17 @@ struct Pane {
         const Palette &p = ui.theme.pal;
         const bool off = r.Off();
         switch (r.kind) {
-        case MKW_SET_GROUP: {
+        case MTF_SET_GROUP: {
             const float em = ui.theme.type.caption;
             ui.TextFit(Weight::SemiBold, em, x0 + ui.theme.m.row_pad, y + 34, p.text_muted, r.label, x1 - x0 - 2 * ui.theme.m.row_pad);
             return 34 + em * kLine + 6;
         }
-        case MKW_SET_TEXT: {
-            float h = 16 + ui.Note(r.label, x0, y + 16, x1, r.Has(MKW_SETF_WARNING) ? p.warn : 0);
+        case MTF_SET_TEXT: {
+            float h = 16 + ui.Note(r.label, x0, y + 16, x1, r.Has(MTF_SETF_WARNING) ? p.warn : 0);
             if (!r.note.empty()) h += ui.Note(r.note, x0, y + h, x1, p.accent);
             return h + 8;
         }
-        case MKW_SET_TOGGLE: {
+        case MTF_SET_TOGGLE: {
             RowSpec spec;
             spec.id = sid, spec.label = r.label, spec.kind = RowKind::Toggle, spec.on = r.value == "1";
             spec.enabled = !off, spec.dot = SetRowChanged(r);
@@ -81,7 +81,7 @@ struct Pane {
             if (reply.activated && !off) Set(r, ToggleFlip(r));
             return reply.h;
         }
-        case MKW_SET_CHOICE: {
+        case MTF_SET_CHOICE: {
             RowSpec spec;
             spec.id = sid, spec.label = r.label;
             spec.value = !r.value_text.empty() ? r.value_text : r.value; // a value that is not in the list, as it is
@@ -92,8 +92,8 @@ struct Pane {
             if (reply.changed && !off && index >= 0 && index < static_cast<int>(r.values.size())) Set(r, r.values[static_cast<size_t>(index)]);
             return reply.h;
         }
-        case MKW_SET_SLIDER: {
-            const bool has_auto = r.Has(MKW_SETF_AUTO);
+        case MTF_SET_SLIDER: {
+            const bool has_auto = r.Has(MTF_SETF_AUTO);
             RangeSpec spec;
             spec.id = sid, spec.label = r.label;
             spec.min = static_cast<float>(has_auto ? r.lo - r.step : r.lo), spec.max = static_cast<float>(r.hi), spec.step = static_cast<float>(r.step);
@@ -107,7 +107,7 @@ struct Pane {
             if (reply.step ? SliderStep(r, reply.step, reply.held, out) : reply.changed && SliderAt(r, v, out)) Set(r, out);
             return reply.h;
         }
-        case MKW_SET_BUTTON: {
+        case MTF_SET_BUTTON: {
             const bool reset = r.id == kSetResetId;
             RowSpec spec;
             spec.id = sid, spec.label = r.label, spec.value = r.value_text, spec.enabled = !off;
@@ -131,7 +131,7 @@ struct Pane {
             st.reset_tab = tab.key;
             return reply.h;
         }
-        case MKW_SET_INFO: {
+        case MTF_SET_INFO: {
             if (r.id == kSetBindHeaderId) return BindHeader(ui, r, y, x1);
             RowSpec spec;
             spec.id = sid, spec.label = r.label, spec.value = r.value_text, spec.kind = RowKind::Value, spec.stop = false;
@@ -139,7 +139,7 @@ struct Pane {
             spec.captions = Captions(ui, src, text, r, false);
             return ui.Row(spec, x0, y, x1).h;
         }
-        case MKW_SET_BIND: {
+        case MTF_SET_BIND: {
             BindSpec spec;
             spec.id = sid, spec.label = r.label, spec.enabled = !off;
             bool focused = false;
@@ -148,7 +148,7 @@ struct Pane {
                 spec.cell_enabled[i] = r.cell_enabled[i];
                 focused = focused || ui.Focused(sid + "#" + std::to_string(i));
             }
-            spec.capturing = r.Has(MKW_SETF_CAPTURE) ? r.capture_cell : -1;
+            spec.capturing = r.Has(MTF_SETF_CAPTURE) ? r.capture_cell : -1;
             spec.captions = Captions(ui, src, text, r, focused);
             const Reply reply = ui.BindRow(spec, x0, y, x1);
             if (reply.cell >= 0 && !off) Set(r, reply.cleared ? BindClear(reply.cell) : BindCapture(reply.cell));
@@ -235,9 +235,9 @@ void settings_view(Ui &ui, const ShellCtx &ctx, PageRect r, SettingsSource &src,
         std::string sid = "set:" + tab.key + ":" + row.id;
         for (int k = 2; !row.id.empty() && seen.count(sid); ++k) sid = "set:" + tab.key + ":" + row.id + "~" + std::to_string(k);
         seen.insert(sid);
-        const bool stop = row.kind == MKW_SET_TOGGLE || row.kind == MKW_SET_CHOICE || row.kind == MKW_SET_SLIDER || row.kind == MKW_SET_BUTTON;
-        if (first.empty() && (stop || row.kind == MKW_SET_BIND)) first = stop ? sid : sid + "#0";
-        y += pane.Row(row, sid, x0 + (row.Has(MKW_SETF_INDENT) ? kIndent : 0.0f), y, x1);
+        const bool stop = row.kind == MTF_SET_TOGGLE || row.kind == MTF_SET_CHOICE || row.kind == MTF_SET_SLIDER || row.kind == MTF_SET_BUTTON;
+        if (first.empty() && (stop || row.kind == MTF_SET_BIND)) first = stop ? sid : sid + "#0";
+        y += pane.Row(row, sid, x0 + (row.Has(MTF_SETF_INDENT) ? kIndent : 0.0f), y, x1);
     }
     // Into the rows of a tab that was not visited yet: its first row, not the one beside the tab's entry.
     if (!first.empty()) {

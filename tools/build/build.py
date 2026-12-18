@@ -1,5 +1,5 @@
-"""Build the game: compile the generated C (from recomp/gen.py) and the runtime, link build/mkw (or
-build/mkw.exe with --target windows).
+"""Build the game: compile the generated C (from recomp/gen.py) and the runtime, link build/mtf (or
+build/mtf.exe with --target windows).
 
 Why: the generated code is ~0.9 GB of C in ~355 chunks; Ninja recompiles only what changed and runs the chunks in
 parallel. Each job can take several hundred MB, so the job count comes from a memory budget, not the core count.
@@ -10,16 +10,16 @@ code's tables (runtime/core/boot/gamelib.h: module layout, function tables, the 
 game copy, patch sets); build/obj/rt/defaults.c the default game paths; build/obj/rt/i18n/ the menu texts
 of every language, from i18n/ui/*.po (tools/i18n/catalog.py).
 
---target windows builds build/mkw.exe with llvm-mingw and the MSYS2 UCRT64 libraries that tools/build/windeps.py puts
+--target windows builds build/mtf.exe with llvm-mingw and the MSYS2 UCRT64 libraries that tools/build/windeps.py puts
 in build/win (totk-pc-recomp's --toolchain build: its LLVM_LINK_LIBS), cross-compiled from Linux or on Windows itself,
 where it is the only target and ninja comes from PATH or else MSYS2 UCRT64 (C:/msys64/ucrt64/bin, MSYS2_UCRT64_BIN).
 Objects go to build/obj-win. The window, input, keyboard and menu are SDL3 on both systems; platform/win32.c replaces
 platform/linux.c.
 
 --pgo (profile-guided game code, tools/build/pgo.py): "gen" instruments the generated C (objects in build/obj-pgogen,
-build/obj-win-pgogen; build/mkw or build/mkw.exe writes build/pgo/raw/mkw-<pid>.profraw when it exits), a .profdata
+build/obj-win-pgogen; build/mtf or build/mtf.exe writes build/pgo/raw/mtf-<pid>.profraw when it exits), a .profdata
 file compiles it at -O2 with that profile (objects in build/obj-pgo, build/obj-win-pgo). The runtime stays as it is.
-On Windows "gen" builds build/mkw.exe only (not --dist: the game code DLL's counts are not written at exit); a profile
+On Windows "gen" builds build/mtf.exe only (not --dist: the game code DLL's counts are not written at exit); a profile
 also builds --dist, being compile flags alone.
 
 Usage: uv run tools/build/build.py [--target linux|windows] [--gen DIR] [--exefs DIR] [--romfs DIR]
@@ -48,7 +48,7 @@ import catalog  # noqa: E402  (tools/i18n: the text catalogs from i18n/ui/*.po)
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "runtime"
-GAME = Path(os.environ.get("MKW_GAME", ROOT / "game"))
+GAME = Path(os.environ.get("MTF_GAME", ROOT / "game"))
 WIN = ROOT / "build/win"  # tools/build/windeps.py
 # The CPU the game and runtime are built for. x86-64: AVX2 (x86-64-v3). AArch64: ARMv8.2 with the extensions of every
 # Cortex-A76-class core or newer (Snapdragon 8cx/8 Gen 1+, Raspberry Pi 5, Apple M): LSE atomics, FP16, RCpc, dot
@@ -94,7 +94,7 @@ def check_gen(gen: Path, exefs: Path) -> None:
                  f" ({', '.join(sorted(exefs_mods))}): run `make generated EXEFS={exefs}`"
                  + (f" (writes {want})" if gen != want else ""))
     # its patch sites are compiled into the C, the host functions they call are the runtime's: both from one file
-    # (19/11/2026: two runs with recomp/patches-mkw.txt's new sites in the runtime and the old ones in the game code)
+    # (19/11/2026: two runs with recomp/patches-mtf.txt's new sites in the runtime and the old ones in the game code)
     header = gen / "patches.h"
     line = patches.source_line(v.patches)
     if header.is_file() and line not in header.read_text().splitlines():
@@ -127,26 +127,26 @@ class Target:
     link_flags: list[str]
     link_libs: list[str]
     vma: Path  # the directory with vk_mem_alloc.h
-    windres: str = ""  # Windows: compiles runtime/platform/mkw.rc (the exe's manifest)
+    windres: str = ""  # Windows: compiles runtime/platform/mtf.rc (the exe's manifest)
 
 
 LINUX = Target(
-    "clang", "clang++", "llvm-ar", ROOT / "build/mkw",
+    "clang", "clang++", "llvm-ar", ROOT / "build/mtf",
     ["-D_GNU_SOURCE"],
     # -no-pie: the function tables (hundreds of thousands of pointers) need no load-time relocation.
-    # -rpath $ORIGIN/lib: ./mkw finds the lib/ beside it (libvpx.so.6, SDL3 ...) without the AppRun's LD_LIBRARY_PATH, as a
-    # launcher that unpacks the AppImage and runs mkw itself does (#825, #839, #840: code 127 on a distro without libvpx.so.6).
+    # -rpath $ORIGIN/lib: ./mtf finds the lib/ beside it (libvpx.so.6, SDL3 ...) without the AppRun's LD_LIBRARY_PATH, as a
+    # launcher that unpacks the AppImage and runs mtf itself does (#825, #839, #840: code 127 on a distro without libvpx.so.6).
     # Quoted for the shell, $$ for ninja; LD_LIBRARY_PATH still comes first (a RUNPATH, not an RPATH).
-    ["-fuse-ld=lld", "-no-pie", "-Wl,-z,noexecstack", "-Wl,-Map=$builddir/mkw.map", "'-Wl,-rpath,$$ORIGIN/lib'"],
+    ["-fuse-ld=lld", "-no-pie", "-Wl,-z,noexecstack", "-Wl,-Map=$builddir/mtf.map", "'-Wl,-rpath,$$ORIGIN/lib'"],
     ["-lvulkan", "-lSDL3", "-lopus", "-lvpx", "-lzstd", "-l:libstdc++.a", "-lm", "-lpthread", "-ldl"],
     ROOT / "scratchpad/vma",  # vk_mem_alloc.h 3.4.0 (AUR only on Arch); fetched as in tools/build/README.md
 )  # fmt: skip
 WINDOWS = Target(
     str(WIN / "llvm-mingw/bin/x86_64-w64-mingw32-clang"), str(WIN / "llvm-mingw/bin/x86_64-w64-mingw32-clang++"),
-    str(WIN / "llvm-mingw/bin/llvm-ar"), ROOT / "build/mkw.exe",
+    str(WIN / "llvm-mingw/bin/llvm-ar"), ROOT / "build/mtf.exe",
     ["-isystem", str(WIN / "deps/include")],
-    # 16 MiB main-thread stack, as mkw; the map as on Linux.
-    [f"-L{WIN / 'deps/lib'}", "-fuse-ld=lld", "-Wl,--stack,16777216", "-Wl,--Map=$builddir/mkw.map"],
+    # 16 MiB main-thread stack, as mtf; the map as on Linux.
+    [f"-L{WIN / 'deps/lib'}", "-fuse-ld=lld", "-Wl,--stack,16777216", "-Wl,--Map=$builddir/mtf.map"],
     ["-lpsapi", "-lbcrypt", "-ladvapi32", "-lws2_32", "-liphlpapi", "-luser32", "-lole32", "-luuid", "-lshell32", "-lgdi32", "-ldwmapi", "-lruntimeobject", "-lwinmm", "-lvulkan-1", "-lSDL3", "-lopus",
      "-l:libvpx.a", "-l:libzstd.a", "-l:libc++.a", "-l:libc++abi.a", "-l:libunwind.a", "-l:libwinpthread.a"],
     WIN / "deps/include/vma",
@@ -202,7 +202,7 @@ def game_id() -> str:
     h = hashlib.sha256(" ".join(f.replace("x86-64-v2", "x86-64-v3") for f in GEN_FLAGS).encode())
     for p in sorted([*(RUNTIME / "cpu").glob("*.h"), RUNTIME / "core/boot/gamelib.h"]):
         # without CRs: Git for Windows checks out with CRLF (core.autocrlf=true), and a runtime built from such a clone
-        # refused the release's mkwgame.dll of the same headers as "built for another version" (16/11/2026)
+        # refused the release's mtfgame.dll of the same headers as "built for another version" (16/11/2026)
         h.update(p.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:16]
 
@@ -211,7 +211,7 @@ def game_id() -> str:
 # its 3072dda4): the inliner, interprocedural constant propagation, globalopt and the function attributes, which LLVM
 # marks optional. 24 chunks (07/12/2026, clang 23, -j12): 27 % less compile CPU (323 → 234 s), 5 % less memory, 0.7 %
 # fewer instructions; the largest functions (1.6 MB of C) 8-30 % faster too. runtime/cpu/cpu.h's helpers are
-# always_inline, so they stay expanded without the inliner. MKW_LIGHT_PASSES=0 keeps every pass; only at -O1 (not with
+# always_inline, so they stay expanded without the inliner. MTF_LIGHT_PASSES=0 keeps every pass; only at -O1 (not with
 # a profile or --gen-opt). Out of game_id(): the code means the same, and the id must not change with the setting.
 LIGHT_PASSES = (
     "ipsccp", "called-value-propagation", "globalopt", "openmp-opt", "deadargelim", "globaldce", "elim-avail-extern",
@@ -222,9 +222,9 @@ LIGHT_FLAGS = ["-mllvm", "-opt-disable=" + ",".join(LIGHT_PASSES), "-mllvm", "-o
 
 
 def light_flags(cc: list[str]) -> list[str]:
-    """LIGHT_FLAGS when they apply (the game code at -O1, MKW_LIGHT_PASSES not 0) and cc takes them: -opt-disable is
+    """LIGHT_FLAGS when they apply (the game code at -O1, MTF_LIGHT_PASSES not 0) and cc takes them: -opt-disable is
     LLVM 22's, and a from-source build with an older clang would fail every chunk with it."""
-    if GEN_FLAGS[0] != "-O1" or os.environ.get("MKW_LIGHT_PASSES", "1") == "0":
+    if GEN_FLAGS[0] != "-O1" or os.environ.get("MTF_LIGHT_PASSES", "1") == "0":
         return []
     return list(LIGHT_FLAGS) if _takes_light(tuple(cc)) else []
 
@@ -248,10 +248,10 @@ def _takes_light(cc: tuple[str, ...]) -> bool:
 
 
 def profile_runtime(target: "Target") -> Path:
-    """clang's profile runtime: MKW_PROFILE_RT, else for Windows llvm-mingw's libclang_rt.profile-x86_64.a (build/win,
+    """clang's profile runtime: MTF_PROFILE_RT, else for Windows llvm-mingw's libclang_rt.profile-x86_64.a (build/win,
     windeps.py), else clang's resource directory, else build/toolchain/compiler-rt/lib (extracted from the
     distribution's compiler-rt package without installing it)."""
-    cands = [Path(os.environ["MKW_PROFILE_RT"])] if os.environ.get("MKW_PROFILE_RT") else []
+    cands = [Path(os.environ["MTF_PROFILE_RT"])] if os.environ.get("MTF_PROFILE_RT") else []
     if target is WINDOWS:
         cands += sorted((WIN / "llvm-mingw/lib/clang").glob("*/lib/windows/libclang_rt.profile-x86_64.a"))
     else:
@@ -264,30 +264,30 @@ def profile_runtime(target: "Target") -> Path:
     for c in cands:
         if c.is_file():
             return c
-    sys.exit("--pgo gen: no clang profile runtime (install compiler-rt, or set MKW_PROFILE_RT to it)")
+    sys.exit("--pgo gen: no clang profile runtime (install compiler-rt, or set MTF_PROFILE_RT to it)")
 
 
 def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[str]]:
     """--pgo: the game code's flags (GEN_FLAGS, in place, so game_id() follows), and the link flags and the libraries
     after the objects it needs. gen: instrumented (-fprofile-instr-generate), each run writing
-    build/pgo/raw/mkw-<pid>.profraw at exit (plat_exit calls __llvm_profile_write_file: it ends with _exit or
+    build/pgo/raw/mtf-<pid>.profraw at exit (plat_exit calls __llvm_profile_write_file: it ends with _exit or
     ExitProcess, which skip the atexit handler that would). The driver puts its own runtime path on the link line,
     absent without compiler-rt installed, so only the compiles carry the flag and the link names the runtime itself.
-    On Windows the runtime goes after the objects (the PE linker resolves in order) and MKW_PGO_GEN tells plat_exit to
-    call it (COFF has no weak symbol to test); only build/mkw.exe for now: with --dist the game code is mkwgame.dll and
-    its counts would be the DLL's own runtime's, which plat_exit in mkw.exe does not write. A profile: -O2 with it
+    On Windows the runtime goes after the objects (the PE linker resolves in order) and MTF_PGO_GEN tells plat_exit to
+    call it (COFF has no weak symbol to test); only build/mtf.exe for now: with --dist the game code is mtfgame.dll and
+    its counts would be the DLL's own runtime's, which plat_exit in mtf.exe does not write. A profile: -O2 with it
     (totk-pc-recomp docs/pgo.md: -O2 and a trained profile, 11-12 % a frame there), from a copy named after its
     digest, so a new profile changes the flags and Ninja rebuilds every chunk (a function whose code changed loses its
     counts silently: the warnings say so, and are off)."""
     if pgo == "gen":
         if target is WINDOWS and dist:
-            sys.exit("--pgo gen: Windows builds build/mkw.exe only for now (no --dist: the game code DLL's counts are "
+            sys.exit("--pgo gen: Windows builds build/mtf.exe only for now (no --dist: the game code DLL's counts are "
                      "not written at exit)")  # fmt: skip
         raw = ROOT / "build/pgo/raw"
         raw.mkdir(parents=True, exist_ok=True)
-        GEN_FLAGS.append(f"-fprofile-instr-generate={(raw / 'mkw-%p.profraw').as_posix()}")
+        GEN_FLAGS.append(f"-fprofile-instr-generate={(raw / 'mtf-%p.profraw').as_posix()}")
         if target is WINDOWS:
-            RT_FLAGS.append("-DMKW_PGO_GEN=1")
+            RT_FLAGS.append("-DMTF_PGO_GEN=1")
             return ["-Wl,-u,__llvm_profile_runtime"], [str(profile_runtime(target))]
         return ["-u", "__llvm_profile_runtime", str(profile_runtime(target))], []
     src = Path(pgo)
@@ -307,7 +307,7 @@ def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[s
 def module_glue(gen: Path, exefs: Path, library: bool) -> str:
     """modules.c: the game code's tables (runtime/core/boot/gamelib.h): layout, function tables, the SHA-256 of each ExeFS
     file read now from the game copy, the patch sets of the generated patches.h, and the data the generated code reads
-    on every call. library: the entry point of mkwgame.so / mkwgame.dll instead of rt_game_builtin."""
+    on every call. library: the entry point of mtfgame.so / mtfgame.dll instead of rt_game_builtin."""
     layout = [m["name"] for m in json.loads((gen / "layout.json").read_text())]
     out = ["// Game code tables written by tools/build/build.py; do not edit.", '#include "gamelib.h"',
            '#include "layout.h"', '#if __has_include("patches.h")', '#include "patches.h"', "#endif", ""]  # fmt: skip
@@ -343,11 +343,11 @@ def module_glue(gen: Path, exefs: Path, library: bool) -> str:
             "                            exefs_sha256, sizeof exefs_sha256 / sizeof *exefs_sha256, patch_sets,",
             f"                            RT_PATCH_COUNT, RT_PATCH_PAGE, {detect_version(exefs).number}, &g_fnprof, rt_patch_on,",
             "                            image_patches, RT_IMAGE_PATCH_COUNT, patch_slots, RT_PATCH_SLOT_COUNT};", "",
-            "RT_GAME_EXPORT const RtGame *mkwgame_tables(void) { return &game; }" if library
+            "RT_GAME_EXPORT const RtGame *mtfgame_tables(void) { return &game; }" if library
             else "const RtGame *rt_game_builtin(void) { return &game; }", "",
-            # mkwgame.dll: what it calls in the runtime, filled by the runtime when it loads it (cpu.h RtImports)
+            # mtfgame.dll: what it calls in the runtime, filled by the runtime when it loads it (cpu.h RtImports)
             "#ifdef RT_GAME_IMPORTS", "RtImports rt_imports;",
-            "RT_GAME_EXPORT RtImports *mkwgame_imports(void) { return &rt_imports; }", "#endif", ""]  # fmt: skip
+            "RT_GAME_EXPORT RtImports *mtfgame_imports(void) { return &rt_imports; }", "#endif", ""]  # fmt: skip
     return "\n".join(out)
 
 
@@ -372,8 +372,8 @@ def defaults_glue(exefs: Path, romfs: Path, dist: bool) -> str:
     return "\n".join(out)
 
 
-# What the game code library calls in the runtime (runtime/cpu/cpu.h RtImports): mkw exports them for mkwgame.so; mkw.exe
-# fills mkwgame.dll's table instead (core/boot/gamelib.c).
+# What the game code library calls in the runtime (runtime/cpu/cpu.h RtImports): mtf exports them for mtfgame.so; mtf.exe
+# fills mtfgame.dll's table instead (core/boot/gamelib.c).
 RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit",
               "rt_fpcr_directed")
 
@@ -381,8 +381,8 @@ RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_
 def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str], dist: Path | None,
                runtime_only: bool = False, ld_extra: list[str] | None = None,
                sys_flags: list[str] | None = None, ld_libs: list[str] | None = None) -> str:  # fmt: skip
-    """dist: the player's build into that folder, the runtime (mkw, mkw.exe) and the game code apart (mkwgame.so,
-    mkwgame.dll); else build/mkw with the game code linked in. runtime_only (with dist): the runtime alone, what a
+    """dist: the player's build into that folder, the runtime (mtf, mtf.exe) and the game code apart (mtfgame.so,
+    mtfgame.dll); else build/mtf with the game code linked in. runtime_only (with dist): the runtime alone, what a
     release ships and the CI builds, without the game's generated C. ld_libs: libraries the link names after the
     objects (the PE linker resolves in order: clang's profile runtime of --pgo gen on Windows)."""
     libs = " ".join([*(ld_libs or []), *target.link_libs])
@@ -396,19 +396,19 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     inc += "".join(f" -I{ffx / d}" for d in ("sdk/include", "sdk/src/shared", "sdk/src/backends/shared", "spirv"))
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
-    # the game code of the player's build: position-independent in mkwgame.so; in mkwgame.dll it calls the runtime
-    # through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
+    # the game code of the player's build: position-independent in mtfgame.so; in mtfgame.dll it calls the runtime
+    # through rt_imports (runtime/cpu/cpu.h), not an import of mtf.exe by name (#1283)
     gen_extra = (["-fPIC"] if target is LINUX else ["-DRT_GAME_IMPORTS"]) if dist else []
     link_flags = list(target.link_flags) + (ld_extra or [])
     if dist and target is LINUX:
         link_flags += [f"-Wl,--export-dynamic-symbol={s}" for s in RT_EXPORTS]
-    elif dist:  # nothing exported: mkwgame.dll gets the runtime's services through rt_imports (runtime/cpu/cpu.h)
+    elif dist:  # nothing exported: mtfgame.dll gets the runtime's services through rt_imports (runtime/cpu/cpu.h)
         # GUI subsystem: started from Explorer or a shortcut, no console window opens (main() stays the entry)
         link_flags += ["-Wl,--subsystem,windows"]
-    # ccache before the C compilers (MKW_CCACHE=0 leaves it out): a folder move changes every runtime command's -I list
+    # ccache before the C compilers (MTF_CCACHE=0 leaves it out): a folder move changes every runtime command's -I list
     # and a comment in runtime/cpu recompiles all the game code; ninja rebuilds both, ccache hands back the objects
     # (07/11/2026: ~12 min per step of a bisection). Not for C++: menu_look.cpp #embeds a file ccache may not track.
-    cc = f"ccache {target.cc}" if os.environ.get("MKW_CCACHE", "1") != "0" and shutil.which("ccache") else target.cc
+    cc = f"ccache {target.cc}" if os.environ.get("MTF_CCACHE", "1") != "0" and shutil.which("ccache") else target.cc
     light = light_flags(cc_argv(target.cc))
     lines = [
         f"builddir = {out}",
@@ -474,9 +474,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
             # The vendored encoder retains helpers for modes this implementation does not use.
             lines.append("  cxxflags = -Wno-unused-function")
     if target.windres:  # windres writes no depfile: the manifest and the icon it embeds are listed by hand
-        rc = RUNTIME / "platform/mkw.rc"
-        ico = out / "rt/platform/mkw.ico"  # drawn by tools/build/icon.py, never committed
-        rt_objs.append(str(out / "rt/platform/mkw_rc.o"))
+        rc = RUNTIME / "platform/mtf.rc"
+        ico = out / "rt/platform/mtf.ico"  # drawn by tools/build/icon.py, never committed
+        rt_objs.append(str(out / "rt/platform/mtf_rc.o"))
         lines.append(f"build {ico}: icon {ROOT / 'tools/build/icon.py'}")
         lines.append(f"build {rt_objs[-1]}: rc {rc} | {rc.with_suffix('.manifest')} {ico}")
     if not dist:
@@ -490,11 +490,11 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     lines.append(f"build {tab}: tabcc {out / 'rt/modules.c'}")
     if target is LINUX:
         lines.append(f"build {exe}: link {' '.join(rt_objs)}")
-        lines.append(f"build {dist / 'mkwgame.so'}: solink {tab} {' '.join(libs)}")
+        lines.append(f"build {dist / 'mtfgame.so'}: solink {tab} {' '.join(libs)}")
         lines.append("  solibs = -Wl,-z,noexecstack")
     else:
         lines.append(f"build {exe}: link {' '.join(rt_objs)}")
-        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)}")
+        lines.append(f"build {dist / 'mtfgame.dll'}: solink {tab} {' '.join(libs)}")
         lines.append("  solibs =")
     return "\n".join(lines) + "\n"
 
@@ -581,7 +581,7 @@ def main() -> None:
     if args.runtime_only and not args.dist:
         ap.error("--runtime-only needs --dist")
     if HOST_WINDOWS and args.target != "windows":
-        ap.error("on Windows only --target windows builds (mkw.exe)")
+        ap.error("on Windows only --target windows builds (mtf.exe)")
     target = WINDOWS if args.target == "windows" else LINUX
     if args.arch != "x86_64" and target is WINDOWS:
         ap.error("--target windows is x86_64 only")
@@ -628,7 +628,7 @@ def main() -> None:
     # which headers the library is built with, for the start screen (runtime/core/boot/gamelib.c rt_game_present)
     if dist:
         dist.mkdir(parents=True, exist_ok=True)
-        (dist / "mkwgame.id").write_text(game_id())
+        (dist / "mtfgame.id").write_text(game_id())
     fp = ["-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer"] if args.frame_pointers else []
     fp += ["-Werror"] if args.werror else []
     ninja = (

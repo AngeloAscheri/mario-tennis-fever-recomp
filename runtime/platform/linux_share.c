@@ -3,7 +3,7 @@
 // range. The pages stay pinned while the dma-buf lives, so page protections over the guest range (the write watch, read
 // traps, frozen regions) never reach the GPU, unlike a userptr import: amdgpu invalidates one at each change of
 // protection and refuses the submit when the range holds an inaccessible page ("The CS has been rejected (-1)", a
-// four-player race with MKW_SHADOW=0 on an RX 6700 XT, 21/11/2026).
+// four-player race with MTF_SHADOW=0 on an RX 6700 XT, 21/11/2026).
 // /dev/udmabuf is open to the user at the seat since systemd 257 (udev's uaccess tag); where it is not, nothing here works
 // and the caller keeps its copies.
 #ifndef _GNU_SOURCE
@@ -50,7 +50,7 @@ int plat_shared_open(uint64_t size, PlatShared *s, const char **why) {
         at = p;
     }
     *s = (PlatShared){.memfd = -1, .dmabuf = -1, .size = size};
-    s->memfd = (int)syscall(SYS_memfd_create, "mkw guest shared", (unsigned)(MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    s->memfd = (int)syscall(SYS_memfd_create, "mtf guest shared", (unsigned)(MFD_CLOEXEC | MFD_ALLOW_SEALING));
     if (s->memfd < 0 || ftruncate(s->memfd, (off_t)size) || fcntl(s->memfd, F_ADD_SEALS, F_SEAL_SHRINK)) {
         *why = "memfd refused";
         plat_shared_close(s);

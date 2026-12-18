@@ -44,7 +44,7 @@ static nvn_hmap64 cmd_pages;
 static nvn_hmap64 copy_live;    // handle -> copy_prefix of a live copy
 static uint32_t copy_pages_n, cmd_pages_n;   // atomic mirrors of copy_pages.n / cmd_pages.n (exclusive copy_lock writes)
 static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
-// MKW_COPY_CACHE (default 1; 0: as before; "ab"): the blocks of copies, clones and streams of BLOCK_MIN bytes or more
+// MTF_COPY_CACHE (default 1; 0: as before; "ab"): the blocks of copies, clones and streams of BLOCK_MIN bytes or more
 // are kept when they are freed and given to the next one that fits (a block up to half as large again), instead of
 // going back to the allocator. A four-player race frame ends ~76 recordings, the largest 7.3 MiB, and its queue order
 // makes a stream that size: Windows' heap gives a block that large pages of its own, paid one page fault each at the
@@ -208,19 +208,19 @@ static void zombie_add(copy_prefix *pf) {   // copy_lock held
     __atomic_store_n(&z_count, nzombies, __ATOMIC_RELEASE);
 }
 
-// MKW_COPY_KEEP=<submits> (diagnosis, default 0): released copies and clones are freed that many submits later than
+// MTF_COPY_KEEP=<submits> (diagnosis, default 0): released copies and clones are freed that many submits later than
 // the replay of their last use. A run that dies with "corrupt command record" without it and not with it frees a copy
-// something still reads (sim2-ahead-crit: with the game a frame ahead of the recording, MKW_FENCE_AHEAD).
+// something still reads (sim2-ahead-crit: with the game a frame ahead of the recording, MTF_FENCE_AHEAD).
 static uint64_t copy_keep(void) {
     static int64_t keep = -1;
     int64_t k = __atomic_load_n(&keep, __ATOMIC_ACQUIRE);
     if (k < 0) {
-        const char *e = cfg_get("MKW_COPY_KEEP");
+        const char *e = cfg_get("MTF_COPY_KEEP");
         int64_t v = e ? atoll(e) : 0;
         if (v < 0) v = 0;
         if (__atomic_compare_exchange_n(&keep, &k, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             k = v;
-            if (k) rt_log("nvn: released command copies are kept %lld submits longer (MKW_COPY_KEEP)", (long long)k);
+            if (k) rt_log("nvn: released command copies are kept %lld submits longer (MTF_COPY_KEEP)", (long long)k);
         }
     }
     return (uint64_t)k;
@@ -230,7 +230,7 @@ static inline int zombie_ready(uint64_t min_used, uint64_t replayed, uint64_t ke
     return min_used != UINT64_MAX && replayed >= keep && min_used <= replayed - keep;
 }
 
-// MKW_COPY_CHECK=1 (diagnosis): a freed copy is zeroed and kept in a ring of the last CHK_RING, so a replay that still
+// MTF_COPY_CHECK=1 (diagnosis): a freed copy is zeroed and kept in a ring of the last CHK_RING, so a replay that still
 // reads it stops at once on a corrupt record, and nvn_copy_explain (called before that fatal) says which copy it was,
 // the submit it was last used by and how far the replay was when it was freed.
 #define CHK_RING 4096
@@ -241,11 +241,11 @@ static int copy_check_on(void) {
     static int on = -1;
     int cur = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
     if (cur < 0) {
-        const char *e = cfg_get("MKW_COPY_CHECK");
+        const char *e = cfg_get("MTF_COPY_CHECK");
         int v = e && atoi(e) > 0;
         if (__atomic_compare_exchange_n(&on, &cur, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             cur = v;
-            if (cur) rt_log("nvn: freed command copies are zeroed and kept for a while (MKW_COPY_CHECK)");
+            if (cur) rt_log("nvn: freed command copies are zeroed and kept for a while (MTF_COPY_CHECK)");
         }
     }
     return cur;
@@ -287,7 +287,7 @@ void nvn_copy_explain(const void *addr) {   // before a fatal: no lock, the proc
                (unsigned long long)gfx_replayed_submits());
         return;
     }
-    rt_log("nvn: %p is in no command copy freed lately (MKW_COPY_CHECK): submit %llu, the replay has done %llu", addr,
+    rt_log("nvn: %p is in no command copy freed lately (MTF_COPY_CHECK): submit %llu, the replay has done %llu", addr,
            (unsigned long long)__atomic_load_n(&nsubmits, __ATOMIC_RELAXED), (unsigned long long)gfx_replayed_submits());
 }
 
@@ -318,7 +318,7 @@ int nvn_handle_live(uint64_t handle) {
     return live;
 }
 
-// MKW_PRIV_LOG (perf.c): what the recordings hold in the C heap, live copies, released ones a queued submission still
+// MTF_PRIV_LOG (perf.c): what the recordings hold in the C heap, live copies, released ones a queued submission still
 // reads (zombies, clones included) and texture pins (#961's leak grew the C heaps ~2 MB a frame, wcap2)
 static uint64_t n_clones;   // clones made for the asynchronous replay (cmd_copies_claim_async)
 static uint64_t n_noctl, noctl_bytes;   // copies with neither control nor command memory to key them: never released
@@ -333,7 +333,7 @@ size_t nvn_cmd_census(char *out, size_t cap) {
     plat_mutex_unlock(&block_lock);
     int k = snprintf(out, cap, "recording copies %llu live %.1f MiB (%llu made), released and still read %llu %.1f MiB, "
                      "clones made %llu, texture pins %llu (%.1f MiB), made with no memory to release them by %llu %.1f MiB, "
-                     "large blocks kept for reuse %llu %.1f MiB (%llu reused, %llu made; MKW_COPY_CACHE)",
+                     "large blocks kept for reuse %llu %.1f MiB (%llu reused, %llu made; MTF_COPY_CACHE)",
                      (unsigned long long)n, b / 1048576.0,
                      (unsigned long long)made, (unsigned long long)nz, zb / 1048576.0,
                      (unsigned long long)__atomic_load_n(&n_clones, __ATOMIC_RELAXED), (unsigned long long)np,
@@ -415,11 +415,11 @@ void cmd_seg_free(uint8_t *seg) {
     if (seg) block_put((copy_prefix *)(void *)seg - 1);
 }
 
-// MKW_REC_HANDOVER (default 1; 0: every recording is copied, as before; "ab"): whether a recording of n bytes hands
+// MTF_REC_HANDOVER (default 1; 0: every recording is copied, as before; "ab"): whether a recording of n bytes hands
 // its buffer over. A four-player race draws its frame in one recording of ~7 MiB, ended by the thread that builds it
 // just before that frame is submitted: the copy of those bytes was on the frame's critical path, and the buffer it
 // was made from was rewritten from its start by the next frame. Only blocks the cache keeps (BLOCK_MIN bytes or more,
-// MKW_COPY_CACHE on): the command buffer's next buffer then comes from the kept ones, with their pages mapped, and
+// MTF_COPY_CACHE on): the command buffer's next buffer then comes from the kept ones, with their pages mapped, and
 // not from the allocator with a page fault a page. Windows, Ryzen 7 3700X, RTX 2060 SUPER, a Grand Prix at a fixed
 // 60, in-run A/Bs and their inverted twins: four players -0.82 ms a frame (-0.37, -1.28, -0.81, -0.82; rh-s4-ab,
 // rh-s4-abi, rh-s4-ab2, rh-s4-ab2i), one player -0.58 (-0.00, -1.15; rh-gp-ab, rh-gp-abi; 02/12/2026).
@@ -430,7 +430,7 @@ int cmd_copy_takes(size_t n) {
         int v = rt_knob("REC_HANDOVER", "1");
         if (__atomic_compare_exchange_n(&mode, &m, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             m = v;
-            rt_log("nvn: a large recording's buffer becomes its copy%s (MKW_REC_HANDOVER)",
+            rt_log("nvn: a large recording's buffer becomes its copy%s (MTF_REC_HANDOVER)",
                    !m ? ": off" : m == 2 ? " in the B blocks" : "");
         }
     }

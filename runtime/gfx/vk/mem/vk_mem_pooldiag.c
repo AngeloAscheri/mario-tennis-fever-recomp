@@ -1,4 +1,4 @@
-// MKW_MEM_POOL_LABELS=1 (diagnosis, with the labels of nvn_api_core.c pool_label): which of the game's memory behind
+// MTF_MEM_POOL_LABELS=1 (diagnosis, with the labels of nvn_api_core.c pool_label): which of the game's memory behind
 // NVN pools sits in RAM twice. Where pools are shadowed (Linux), a pool's GPU storage is a host-visible copy of its
 // pages, so the bytes are in the game's pages and in the copy. A CPU_NO_ACCESS pool's pages are read by the runtime
 // only to fill that copy (shadow_pool), to upload a texture cut from it (vk_tex_upload.c) and to take the GPU's writes
@@ -19,7 +19,7 @@ static int64_t noacc[4][2];   // shadow fills, texture uploads, fence write-back
 
 int vk_pool_diag_on(void) {
     if (on < 0) {
-        const char *e = cfg_get("MKW_MEM_POOL_LABELS");
+        const char *e = cfg_get("MTF_MEM_POOL_LABELS");
         on = e && *e && *e != '0';
     }
     return on;

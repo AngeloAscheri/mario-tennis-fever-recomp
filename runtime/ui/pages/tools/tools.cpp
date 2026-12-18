@@ -33,7 +33,7 @@ enum { JOB_BACKUP = 1 };   // launcher.cpp's job ids: the Tools page's backup, t
 ToolsView g_view;
 bool g_tools;
 
-// The program the shortcuts start: the AppImage on Linux (its AppRun's copy of mkw needs the AppImage's libraries).
+// The program the shortcuts start: the AppImage on Linux (its AppRun's copy of mtf needs the AppImage's libraries).
 bool shortcut_target(char *exe, size_t cap) {
     const char *appimage = getenv("APPIMAGE");
     if (appimage && *appimage && strlen(appimage) < cap) return snprintf(exe, cap, "%s", appimage), true;

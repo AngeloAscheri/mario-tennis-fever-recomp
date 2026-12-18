@@ -22,10 +22,10 @@
   ],
   "start": {
     "program": [
-      "mkw.exe"
+      "mtf.exe"
     ],
     "env": {
-      "MKW_START_SCREEN": "skip"
+      "MTF_START_SCREEN": "skip"
     }
   },
   "prepare": {
@@ -47,8 +47,8 @@
       "{data}/recomplauncher-ready",
       "{data}/exefs/main",
       "{data}/romfs",
-      "{data}/mkwgame.dll",
-      "{data}/mkwgame.id",
+      "{data}/mtfgame.dll",
+      "{data}/mtfgame.id",
       "{data}/spirv/shaders.pack"
     ],
     "keeps_copy": true
@@ -59,7 +59,7 @@
       "format": "ini",
       "file": [
         {
-          "path": "{data}/mkw.ini"
+          "path": "{data}/mtf.ini"
         }
       ]
     }

@@ -110,22 +110,22 @@ typedef enum {
     UI_MENU_RUMBLE_STRENGTH, UI_MENU_RUMBLE_STRENGTH_DESC,
     UI_MENU_RUMBLE_CURVE, UI_MENU_RUMBLE_CURVE_DESC,
     UI_MENU_RUMBLE_TRIGGERS, UI_MENU_RUMBLE_TRIGGERS_DESC,
-    UI_MENU_RENHDRUM, UI_MENU_RENHDRUM_DESC,     // MKW_RENHDRUM (input/renhdrum_host_win.c), Windows only
+    UI_MENU_RENHDRUM, UI_MENU_RENHDRUM_DESC,     // MTF_RENHDRUM (input/renhdrum_host_win.c), Windows only
     UI_MENU_PAD_LAYOUT, UI_MENU_PAD_LAYOUT_DESC, UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO,
     UI_MENU_PAD_LAYOUT_XBOX, UI_MENU_PAD_LAYOUT_IN_USE,
     UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC,
-    UI_MENU_TOUCH, UI_MENU_TOUCH_DESC, UI_MENU_MOUSE_TOUCH, UI_MENU_MOUSE_TOUCH_DESC,   // MKW_TOUCH, MKW_MOUSE_TOUCH
+    UI_MENU_TOUCH, UI_MENU_TOUCH_DESC, UI_MENU_MOUSE_TOUCH, UI_MENU_MOUSE_TOUCH_DESC,   // MTF_TOUCH, MTF_MOUSE_TOUCH
     UI_MENU_MOUSE_SENS, UI_MENU_MOUSE_SENS_DESC,
     UI_MENU_STICK_DEADZONE, UI_MENU_STICK_DEADZONE_DESC,
     UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC,
     UI_MENU_DSU, UI_MENU_DSU_DESC,   // Cemuhook / DSU motion (input/dsu.c)
-    UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC,   // MKW_JOYCON_COMBINE (gfx_window_sdl.c), at the next start
-    UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC,   // MKW_PAD_P2 (input.c), live
+    UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC,   // MTF_JOYCON_COMBINE (gfx_window_sdl.c), at the next start
+    UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC,   // MTF_PAD_P2 (input.c), live
     UI_MENU_BUTTON_ICONS, UI_MENU_BUTTON_ICONS_DESC, UI_MENU_ICONS_NINTENDO, UI_MENU_ICONS_XBOX,
     UI_MENU_ICONS_PLAYSTATION, UI_MENU_ICONS_KEYBOARD, UI_MENU_ICONS_IN_USE,   // "in use: %s"
     UI_MENU_MENU_SHORTCUT, UI_MENU_MENU_SHORTCUT_DESC, UI_MENU_SHORTCUT_MINUS_PLUS, UI_MENU_SHORTCUT_GUIDE,
     UI_MENU_SHORTCUT_STEAM_NOTE, UI_MENU_MENU_TOUCHPAD, UI_MENU_MENU_TOUCHPAD_DESC,
-    UI_MENU_MENU_ESC, UI_MENU_MENU_ESC_DESC,   // MKW_MENU_ESC (ui/menu/menu_sdl.cpp), live
+    UI_MENU_MENU_ESC, UI_MENU_MENU_ESC_DESC,   // MTF_MENU_ESC (ui/menu/menu_sdl.cpp), live
     // Controls tab: racing wheels (ui/menu/wheel_page.cpp, input/wheel.c)
     UI_MENU_WHEEL, UI_MENU_WHEEL_DEVICE_DESC, UI_MENU_WHEEL_LIVE, UI_MENU_WHEEL_PEDALS_LIVE, UI_MENU_WHEEL_NOT_SET,
     UI_MENU_WHEEL_FFB_YES, UI_MENU_WHEEL_FFB_NO, UI_MENU_WHEEL_NO_FFB, UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC,
@@ -399,7 +399,7 @@ typedef enum {
     // a mod's details (ui/pages/mods/mods_view.cpp) from what GameBanana said of it when it was installed
     UI_MODS_VERSION, UI_MODS_CATEGORY, UI_MODS_INSTALLED_FILE, UI_MODS_INSTALLED_ON, UI_MODS_LIKES, UI_MODS_DOWNLOADS,
     UI_MODS_VIEWS,
-    // which start screen and menu (settings_tabs.cpp tab_general, mkw.ini [ui] shell: the classic one or the new one),
+    // which start screen and menu (settings_tabs.cpp tab_general, mtf.ini [ui] shell: the classic one or the new one),
     // the new one's theme and contrast, and the classic start screen's card that offers the new one (launcher.cpp)
     UI_MENU_SHELL, UI_MENU_SHELL_DESC, UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE, UI_MENU_UI_THEME,
     UI_MENU_UI_THEME_DESC, UI_MENU_THEME_LIGHT, UI_MENU_THEME_DARK, UI_MENU_UI_CONTRAST, UI_MENU_UI_CONTRAST_DESC,
@@ -423,7 +423,7 @@ int ui_text_defined(const char *lang, UiTextId id);
 // The catalog language for a Switch language code ("en-GB" -> "en", "zh-CN" -> "zh-Hans", ...).
 const char *ui_text_lang(const char *switch_code);
 
-// Menu text: ui_text_in(menu_lang(), id). The menu language is MKW_MENU_LANG (a catalog language); unset, the system
+// Menu text: ui_text_in(menu_lang(), id). The menu language is MTF_MENU_LANG (a catalog language); unset, the system
 // UI language when the catalog has it, else English. Follows a live change of the setting.
 const char *menu_text(UiTextId id);
 const char *menu_lang(void);

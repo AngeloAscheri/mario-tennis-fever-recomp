@@ -27,7 +27,7 @@
 #include "ui/menu/option_rows.h"
 #include "ui/menu/perf_lows.h"
 #include "ui/menu/text_entry.h"
-#include "ui/overlay/overlay.h"   // ui/overlay: the native overlay (MKW_UI=native) in the menu's place
+#include "ui/overlay/overlay.h"   // ui/overlay: the native overlay (MTF_UI=native) in the menu's place
 
 extern "C" {
 #include "cfg.h"
@@ -186,7 +186,7 @@ static void make_context(void) {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    io.BackendPlatformName = "mkw_menu";
+    io.BackendPlatformName = "mtf_menu";
     menu_look_style(g_base_style);
     ImGui::GetStyle() = g_base_style;
     ui_id_check_init();
@@ -264,33 +264,33 @@ extern "C" void menu_vk_release(void) {
 }
 
 // ---- test hooks
-// MKW_MENU_TEST=<frame>[:<frames per page>]: at that presented frame the menu opens on its first tab; each tab stays
-// <frames per page> frames (default 30) and its last frame's swapchain image goes to MKW_MENU_TEST_DIR (default: the
+// MTF_MENU_TEST=<frame>[:<frames per page>]: at that presented frame the menu opens on its first tab; each tab stays
+// <frames per page> frames (default 30) and its last frame's swapchain image goes to MTF_MENU_TEST_DIR (default: the
 // working directory) as menu-test-<frame>-<page>.png; after the last tab the menu closes.
-// MKW_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (MKW_ prefix
-// optional) at that presented frame; changes live settings with no input, menu open or not. mkw.ini is written only by
+// MTF_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (MTF_ prefix
+// optional) at that presented frame; changes live settings with no input, menu open or not. mtf.ini is written only by
 // the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
     int parsed;
-    uint64_t at;          // MKW_MENU_TEST frame; 0 none
+    uint64_t at;          // MTF_MENU_TEST frame; 0 none
     uint64_t per_page;
     uint64_t opened;      // the frame the hook opened the menu; 0 not yet
     int page;             // the tab being shot; -1 none
     TestSet sets[TEST_SETS];
-    int n_sets, next_set; // MKW_MENU_TEST_SET, in frame order
+    int n_sets, next_set; // MTF_MENU_TEST_SET, in frame order
 } g_test = {0, 0, 0, 0, -1, {}, 0, 0};
 
 static void test_parse(void) {
     g_test.parsed = 1;
-    if (const char *e = cfg_get("MKW_MENU_TEST")) {
+    if (const char *e = cfg_get("MTF_MENU_TEST")) {
         long long at = atoll(e), per = 0;
         if (const char *c = strchr(e, ':')) per = atoll(c + 1);
         g_test.at = at > 0 ? (uint64_t)at : 0;
         g_test.per_page = per > 0 ? (uint64_t)per : TEST_PAGE_FRAMES;
     }
-    const char *s = cfg_get("MKW_MENU_TEST_SET");
+    const char *s = cfg_get("MTF_MENU_TEST_SET");
     while (s && *s) {   // groups "<frame>:<key>=<value>,..." separated by ';'
         char *end;
         unsigned long long f = strtoull(s, &end, 10);
@@ -303,7 +303,7 @@ static void test_parse(void) {
                 TestSet &t = g_test.sets[g_test.n_sets++];
                 t.frame = f;
                 int kn = (int)(eq - s), vn = (int)(s + n - eq - 1);
-                snprintf(t.key, sizeof t.key, "%s%.*s", strncmp(s, "MKW_", 4) ? "MKW_" : "", kn, s);
+                snprintf(t.key, sizeof t.key, "%s%.*s", strncmp(s, "MTF_", 4) ? "MTF_" : "", kn, s);
                 snprintf(t.value, sizeof t.value, "%.*s", vn, eq + 1);
             }
             s += n;
@@ -330,7 +330,7 @@ static void test_apply_sets(uint64_t frame) {
     for (; g_test.next_set < g_test.n_sets && g_test.sets[g_test.next_set].frame <= frame; g_test.next_set++) {
         const TestSet &t = g_test.sets[g_test.next_set];
         rt_log("menu: test hook: frame %llu: %s=%s", (unsigned long long)frame, t.key, t.value);
-        if (!strcmp(t.key, "MKW_SAVE")) rt_log("menu: test hook: cfg_save %s", cfg_save() ? "wrote" : "failed");
+        if (!strcmp(t.key, "MTF_SAVE")) rt_log("menu: test hook: cfg_save %s", cfg_save() ? "wrote" : "failed");
         else cfg_set(t.key, t.value);
     }
 }
@@ -394,16 +394,16 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     ImGui::End();
 }
 
-static int g_save_pending;   // a changed setting still waits for its write to mkw.ini (opt_save_tick)
+static int g_save_pending;   // a changed setting still waits for its write to mtf.ini (opt_save_tick)
 
-// ---- the performance overlay (MKW_PERF_OVERLAY), in the top right corner. "fps": the frame rate over the presents of
-// the last half second; with frame generation on (MKW_FRAMEGEN), the game's frames and the presents, "60/240 fps" as
+// ---- the performance overlay (MTF_PERF_OVERLAY), in the top right corner. "fps": the frame rate over the presents of
+// the last half second; with frame generation on (MTF_FRAMEGEN), the game's frames and the presents, "60/240 fps" as
 // Lossless Scaling shows them. "full": a panel of perfmon.c's numbers, in the style of SavageWindRecomp's perf_overlay_draw
 // (menu.mm): the machine's load and temperatures, the frame rate and frame times with a graph, the render thread's waits.
 // Off, it costs a cfg_version load per present.
 static unsigned g_perf_ver = ~0u;
 static int g_perf_mode;                  // 0 off, 1 fps, 2 full
-static std::atomic<int> g_perf_save;     // F10 changed the mode: mkw.ini is written on the present thread
+static std::atomic<int> g_perf_save;     // F10 changed the mode: mtf.ini is written on the present thread
 static uint64_t g_perf_last_ns, g_perf_win_ns, g_perf_max_ns;
 static int g_perf_frames, g_perf_game;   // presents and game frames in the window
 static uint64_t g_perf_last_frame;
@@ -417,11 +417,11 @@ static int perf_mode_of(const char *s) { return !strcmp(s, "full") ? 2 : !strcmp
 
 extern "C" void menu_perf_cycle(void) {
     static const char *const modes[] = {"off", "fps", "full"};
-    cfg_set("MKW_PERF_OVERLAY", modes[(perf_mode_of(cfg_value("MKW_PERF_OVERLAY")) + 1) % 3]);
+    cfg_set("MTF_PERF_OVERLAY", modes[(perf_mode_of(cfg_value("MTF_PERF_OVERLAY")) + 1) % 3]);
     g_perf_save.store(1);
 }
 
-// A host action's setting flipped (MKW_MUTE, MKW_FPCAM: core/boot/fpcam.c, live), with the same deferred write as F10's
+// A host action's setting flipped (MTF_MUTE, MTF_FPCAM: core/boot/fpcam.c, live), with the same deferred write as F10's
 static void host_flip(const char *var) {
     cfg_set(var, cfg_int(var) ? "0" : "1");
     g_perf_save.store(1);
@@ -436,16 +436,16 @@ static bool key_bound(int action, int key) {
 }
 
 extern "C" void menu_mute_key(int key) {
-    if (key_bound(B_MUTE, key)) host_flip("MKW_MUTE");
+    if (key_bound(B_MUTE, key)) host_flip("MTF_MUTE");
 }
 
 extern "C" void menu_fpcam_key(int key) {
-    if (key_bound(B_FPCAM, key)) host_flip("MKW_FPCAM");
+    if (key_bound(B_FPCAM, key)) host_flip("MTF_FPCAM");
 }
 
 extern "C" void menu_host_press(uint64_t actions) {
-    if (actions & 1ull << B_MUTE) host_flip("MKW_MUTE");
-    if (actions & 1ull << B_FPCAM) host_flip("MKW_FPCAM");
+    if (actions & 1ull << B_MUTE) host_flip("MTF_MUTE");
+    if (actions & 1ull << B_FPCAM) host_flip("MTF_FPCAM");
 }
 
 // The device the game renders on, for perfmon's GPU counters (by LUID), NVML (by name) and ADL (by PCI bus, else
@@ -477,7 +477,7 @@ static void perf_gpu_once(const MenuTarget *t) {
 static void perf_tick(uint64_t now, uint64_t frame, const MenuTarget *t) {
     if (cfg_version() != g_perf_ver) {
         g_perf_ver = cfg_version();
-        int m = perf_mode_of(cfg_value("MKW_PERF_OVERLAY"));
+        int m = perf_mode_of(cfg_value("MTF_PERF_OVERLAY"));
         if (m != g_perf_mode) {
             g_perf_last_ns = 0, g_perf_text[0] = 0;
             g_perf_game_ns = 0, perf_lows_reset();
@@ -507,7 +507,7 @@ static void perf_tick(uint64_t now, uint64_t frame, const MenuTarget *t) {
         if (g_perf_win_ns >= 500000000ull) {
             double s = 1e9 / (double)g_perf_win_ns;
             g_perf_game_fps = (float)(g_perf_game * s), g_perf_shown_fps = (float)(g_perf_frames * s);
-            if (strcmp(cfg_value("MKW_FRAMEGEN"), "off"))
+            if (strcmp(cfg_value("MTF_FRAMEGEN"), "off"))
                 snprintf(g_perf_text, sizeof g_perf_text, menu_text(UI_PERF_LINE_FPS_FG), g_perf_game * s, g_perf_frames * s);
             else
                 snprintf(g_perf_text, sizeof g_perf_text, menu_text(UI_PERF_LINE_FPS), g_perf_frames * s);
@@ -564,7 +564,7 @@ static void perf_label(UiTextId label, const ImVec4 &c) {
 static float perf_gb(float mb) { return mb < 0 ? -1 : mb / 1024; }
 
 // The picture lines: the window, the game image the present shows, the resolution the game renders at inside it (the
-// MKW_RESOLUTION applied at start, sdk/fs/romfs_res.c: the scene at those lines, 16:9), how the present scales the image to
+// MTF_RESOLUTION applied at start, sdk/fs/romfs_res.c: the scene at those lines, 16:9), how the present scales the image to
 // the window (gfx_present.c, the last present) and the presentation mode in use.
 // The upscaler that made the frame, as vk_tmp_upscale_sizes gives it (vk_temporal.h's VK_TMP_DLSS 1, VK_TMP_FSR3 2,
 // VK_TMP_FSR4 3): the engine that ran, so FSR 3.1 where it ran in FSR 4's place.
@@ -593,7 +593,7 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     if (lines > 0) snprintf(v[2], sizeof v[2], menu_text(UI_MENU_OV_FMT_SIZE), (unsigned)(lines * 16 / 9), (unsigned)lines);
     else snprintf(v[2], sizeof v[2], "%s", menu_text(lines ? UI_MENU_OV_NONE : UI_MENU_RESOLUTION_ORIGINAL));
     if (t->scaler == 2) {
-        int s = cfg_int("MKW_SHARPNESS");
+        int s = cfg_int("MTF_SHARPNESS");
         snprintf(v[3], sizeof v[3], menu_text(UI_MENU_OV_FMT_FSR), s < 0 ? 0 : s > 100 ? 100 : s);
     } else {
         snprintf(v[3], sizeof v[3], "%s", menu_text(t->scaler ? UI_MENU_OV_SCALE_BILINEAR : UI_MENU_OV_SCALE_NONE));
@@ -639,7 +639,7 @@ static void perf_full_draw(const MenuTarget *t, float scale) {
         // (the frame-generation line's format is as wide as its widest text: "%.0f/%.0f fps" against "888/888 fps")
         static const UiTextId labels0[] = {UI_MENU_OV_GPU, UI_MENU_OV_VRAM, UI_MENU_OV_CPU, UI_MENU_OV_RAM,
                                            UI_PERF_LINE_FPS_FG};
-        bool fg = strcmp(cfg_value("MKW_FRAMEGEN"), "off") && g_perf_shown_fps > 0;
+        bool fg = strcmp(cfg_value("MTF_FRAMEGEN"), "off") && g_perf_shown_fps > 0;
         perf_column("##c0", c0, 1, labels0, fg ? 5 : 4);
         perf_column("##c1", c1, 3);
         perf_column("##c2", c2, 3);
@@ -764,7 +764,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     if (g_perf_save.exchange(0)) cfg_save();
     perf_tick(plat_now_ns(), frame, t);
     text_entry_test(frame);
-    classic_poll();   // MKW_CLASSIC_GP or _VS changed: the cups and routes in the game's memory (core/hacks/classic.c)
+    classic_poll();   // MTF_CLASSIC_GP or _VS changed: the cups and routes in the game's memory (core/hacks/classic.c)
     if (overlay_switch()) g_font_scale = 0, g_reset.store(1);   // the other interface chosen: its fonts, a fresh menu
     bool open = g_open.load(std::memory_order_relaxed);
     if (!open && !g_failed_flag() && overlay_popup_opens()) {   // a mod's popup while the game has the screen
@@ -772,7 +772,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         open = true;
     }
     if (!open) {
-        if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to mkw.ini now
+        if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to mtf.ini now
         if (g_test.at && !g_test.opened && frame >= g_test.at) {
             g_test.opened = frame;
             g_test.page = 0;
@@ -853,7 +853,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     g_cost_ns += plat_now_ns() - t0;
     if (g_test.page >= 0 && frame >= g_test.opened + g_test.per_page * (uint64_t)(g_test.page + 1)) {
         static char path[512];   // this frame's image goes to a file; then the next tab, or the menu closes
-        const char *dir = cfg_get("MKW_MENU_TEST_DIR");
+        const char *dir = cfg_get("MTF_MENU_TEST_DIR");
         snprintf(path, sizeof path, "%s/menu-test-%llu-%d.png", dir ? dir : ".", (unsigned long long)frame, g_test.page);
         *shot = path;
         if (++g_test.page == TAB_COUNT) {
@@ -938,7 +938,7 @@ extern "C" void menu_overlay_draw(VkCommandBuffer cb) {
 }
 
 extern "C" int menu_fps_target(void) {
-    const char *v = cfg_value("MKW_MENU_FPS");
+    const char *v = cfg_value("MTF_MENU_FPS");
     if (!strcmp(v, "60")) return 60;
     if (!strcmp(v, "30")) return 30;
     return 0;

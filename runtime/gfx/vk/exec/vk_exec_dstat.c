@@ -1,5 +1,5 @@
-// Diagnostics of the draw replay (vk_draw_internal.h): the last programs drawn (logged at a device loss), MKW_IND_TRACE,
-// MKW_BIND_STATS's repeat census and the MKW_TRACE=perf report of prepare_draw and bind_resources by stage.
+// Diagnostics of the draw replay (vk_draw_internal.h): the last programs drawn (logged at a device loss), MTF_IND_TRACE,
+// MTF_BIND_STATS's repeat census and the MTF_TRACE=perf report of prepare_draw and bind_resources by stage.
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -18,7 +18,7 @@
 
 DrawRecent recent[RECENT_N];   // recent_note (vk_draw_internal.h)
 volatile uint32_t recent_at;
-// MKW_COUNT_LOCAL: the recording threads' own rings, in the order of their first draw (the replay thread, then the
+// MTF_COUNT_LOCAL: the recording threads' own rings, in the order of their first draw (the replay thread, then the
 // chunk threads); never freed, a thread keeps its ring.
 #define RECENT_THREADS 32
 _Thread_local DrawRecentRing *recent_mine;
@@ -92,7 +92,7 @@ void vk_exec_recent_log(void) {
         rt_log("vk_exec: the last %u programs drawn or dispatched with (oldest first; prepared SPIR-V keys):", n - from);
         recent_print(recent, n);
     }
-    for (int t = 0; t < rings; t++) {   // MKW_COUNT_LOCAL: each recording thread's own
+    for (int t = 0; t < rings; t++) {   // MTF_COUNT_LOCAL: each recording thread's own
         uint32_t nt = __atomic_load_n(&recent_rings[t]->at, __ATOMIC_ACQUIRE);
         rt_log("vk_exec: the last %u programs recording thread %d of %d drew or dispatched with (oldest first; prepared "
                "SPIR-V keys):", nt > RECENT_N ? RECENT_N : nt, t + 1, rings);
@@ -100,7 +100,7 @@ void vk_exec_recent_log(void) {
     }
 }
 
-// The bound state a draw reads, compared with the previous draw's (MKW_BIND_STATS only).
+// The bound state a draw reads, compared with the previous draw's (MTF_BIND_STATS only).
 void repeat_stats(const VkExec *ex, const VkPipeInfo *info) {
     static struct {
         const prog_t *prog;
@@ -127,7 +127,7 @@ void repeat_stats(const VkExec *ex, const VkPipeInfo *info) {
     last = cur;
 }
 
-// MKW_IND_TRACE=<lines> (diagnosis, default 0): each indirect draw's VS (program key prefix), argument and count
+// MTF_IND_TRACE=<lines> (diagnosis, default 0): each indirect draw's VS (program key prefix), argument and count
 // addresses and, from guest memory when the arguments are host-backed, the count and the first four draws' instance
 // count and first instance as the CPU sees them while recording: GPU-written ones show the last completed write.
 // Found for the title's flickering trees (06/11/2026).
@@ -135,7 +135,7 @@ void ind_trace(VkExec *ex, const p_draw_idx_ind *d, const VkMemSpan *ip, const V
                       uint32_t stride) {
     static int left = -1;
     if (left < 0) {
-        const char *e = cfg_get("MKW_IND_TRACE");
+        const char *e = cfg_get("MTF_IND_TRACE");
         left = e ? atoi(e) : 0;
     }
     if (!left) return;
@@ -191,7 +191,7 @@ int vk_exec_draw_timing(char *buf, int size, double us_per_tick) {
     return k;
 }
 
-// MKW_REPLAY_PAR_DRAW_TIMES (vk_exec.c): the counters above are per thread, so a chunk thread adds its own here when its
+// MTF_REPLAY_PAR_DRAW_TIMES (vk_exec.c): the counters above are per thread, so a chunk thread adds its own here when its
 // chunk ends, and they are reported apart from the replay thread's: what a draw costs on the chunk threads, by stage.
 static PlatMutex ct_lock = PLAT_MUTEX_INIT;
 static uint64_t ct_pd[PD_N], ct_br[BR_N], ct_td[7], ct_n;

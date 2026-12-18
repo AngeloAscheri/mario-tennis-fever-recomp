@@ -4,11 +4,11 @@
 // and calls Frame on the present thread; a test calls it on a headless context.
 //
 // The tabs, left to right: Game (the picture, Continue, Restart game, Quit game), every tab a mod registered for the overlay
-// (mkw_ui.h MKW_UI_TAB_OVERLAY, in the registry's order; there while the registration is, so one comes and goes with
+// (mtf_ui.h MTF_UI_TAB_OVERLAY, in the registry's order; there while the registration is, so one comes and goes with
 // its mod), Settings (pages::settings, the start screen's page), Mods (what is installed, and a mod's Options page).
 // A mod's tab and page are drawn by the start screen's renderer of descriptors (shell_modpage.h); a page that says
-// MKW_UI_PRESENT_DRAWER opens as the start screen's drawer over whatever is shown (shell_modpage.h DrawModDrawer), one
-// that says MKW_UI_PRESENT_POPUP, or that a mod shows with MkwUiApi.popup, as its popup (DrawModPopup).
+// MTF_UI_PRESENT_DRAWER opens as the start screen's drawer over whatever is shown (shell_modpage.h DrawModDrawer), one
+// that says MTF_UI_PRESENT_POPUP, or that a mod shows with MkwUiApi.popup, as its popup (DrawModPopup).
 #pragma once
 
 #include <cstdint>
@@ -97,9 +97,9 @@ class View {
     void AskQuit();  // the question before Quit game
     void AskRestart(); // the question before Restart game
     size_t Depth() const { return over_.size(); } // pages over the tab
-    // The mod's page open as a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER) over the tab or the page over it:
+    // The mod's page open as a drawer (mtf_ui.h MTF_UI_PRESENT_DRAWER) over the tab or the page over it:
     // "mod:<mod folder>/<page>", "" none. Back closes it; a page or tab asked while it is up closes it first. A popup
-    // (MKW_UI_PRESENT_POPUP, MkwUiApi.popup) takes the same place, in a card centred over the stage: Popup() says so.
+    // (MTF_UI_PRESENT_POPUP, MkwUiApi.popup) takes the same place, in a card centred over the stage: Popup() says so.
     const std::string &Drawer() const { return drawer_; }
     bool Popup() const { return popup_; }
     // The host opens the menu for a mod's popup alone (MkwUiApi.popup while the game had the screen): said before the

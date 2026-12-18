@@ -1,12 +1,12 @@
-// MKW_CTL=<fifo>: commands to a running game, one per line, so a screen is inspected where it is instead of a new run
+// MTF_CTL=<fifo>: commands to a running game, one per line, so a screen is inspected where it is instead of a new run
 // replaying the boot and the menus to reach its frame again (60-90 s each). The FIFO is made if missing; answers are
 // "ctl:" lines in the log. tools/run/ctl.sh writes a command and waits for its answer.
 //   shot PATH            the next presented frame, full size, as PNG (save_shot)
 //   screen PATH          the next swapchain image as PNG: what the player sees, with the menu, notices and overlays
 //                        (sRGB at paper white on an HDR display; gfx_present.c save_capture)
-//   dump DIR [ubo|lut|log N]   the next frame as MKW_DUMP writes it (vk_dump_rearm; ubo: MKW_DUMP_UBO; lut: only 3D
-//                        volumes; log N: the N frames before it logged to passes.txt too, as MKW_DUMP_LOG)
-//   flight               a flight dump around now (MKW_FLIGHT=1), as F8
+//   dump DIR [ubo|lut|log N]   the next frame as MTF_DUMP writes it (vk_dump_rearm; ubo: MTF_DUMP_UBO; lut: only 3D
+//                        volumes; log N: the N frames before it logged to passes.txt too, as MTF_DUMP_LOG)
+//   flight               a flight dump around now (MTF_FLIGHT=1), as F8
 //   press <ticks> <button> [hold]  /  press <ticks> LSTICK|RSTICK x y [hold]   input, <ticks> 60 Hz ticks from now
 //   tex ADDR             textures whose storage or pool-bound Vulkan image covers ADDR (0: every image larger than its storage)
 //   mem ADDR SIZE PATH   SIZE bytes of guest memory at ADDR to PATH (what a CPU-written texture holds)
@@ -16,16 +16,16 @@
 //                        (vk_mem_relieve), with the vram line before and after
 //   heap                 the C heap (in use, free, mapped) and the process's resident memory, then the same after
 //                        plat_heap_trim: how much of the runtime's and the driver's malloc is free space kept
-//   vram                 the "mem: vram" line now: what holds device-local memory (vk_mem_log.c, MKW_VRAM_LOG), and
+//   vram                 the "mem: vram" line now: what holds device-local memory (vk_mem_log.c, MTF_VRAM_LOG), and
 //                        whether the driver counts it at or past its budget (vk_headroom.c vk_vram_full)
-//   menu [DIR]           the menu opens at the next frame and each tab's last frame goes to DIR as MKW_MENU_TEST's
+//   menu [DIR]           the menu opens at the next frame and each tab's last frame goes to DIR as MTF_MENU_TEST's
 //   focus 0|1            the window lost (0) or took (1) the focus, as the window system reports it
-//   seq                  the game's active sequence nodes (MKW_SEQ_WATCH, seqwatch.c)
-//   capture DIR [N]      the next N presented frames (2) as a capture for mkw --replay (runtime/gfx/cap; MKW_CAPTURE=1)
+//   seq                  the game's active sequence nodes (MTF_SEQ_WATCH, seqwatch.c)
+//   capture DIR [N]      the next N presented frames (2) as a capture for mtf --replay (runtime/gfx/cap; MTF_CAPTURE=1)
 //   pause | step [N] | resume   the game stops on its next frame, goes N frames on (1) and stops, runs again (freeze.c)
-//   set KEY VALUE        a live setting as the menu sets it (cfg_set, MKW_ prefixed), not saved to mkw.ini
+//   set KEY VALUE        a live setting as the menu sets it (cfg_set, MTF_ prefixed), not saved to mtf.ini
 //   drawstacks [N]       the draws of the next N frames (1) counted by guest call stack and depth target (nvn_dstk.c)
-//   exit                 the run ends at its next present as MKW_SEQ_EXIT ends it, logs and per-frame rows written
+//   exit                 the run ends at its next present as MTF_SEQ_EXIT ends it, logs and per-frame rows written
 //   restart              the menus' Restart game: the game ends as the window's close ends it and starts again
 #include <errno.h>
 #include <stdio.h>
@@ -56,7 +56,7 @@ void ctl_run(char *line) {
     if (!strcmp(cmd, "shot") && *arg) {
         rt_shot_request(arg);
         rt_log("ctl: shot %s queued at frame %llu", arg, (unsigned long long)frame);
-    } else if (!strcmp(cmd, "set") && *arg) {   // a live setting, as the menu sets it (not saved to mkw.ini)
+    } else if (!strcmp(cmd, "set") && *arg) {   // a live setting, as the menu sets it (not saved to mtf.ini)
         char *sp = strchr(arg, ' ');
         if (sp) *sp = 0;
         cfg_set(arg, sp ? sp + 1 : "");
@@ -76,7 +76,7 @@ void ctl_run(char *line) {
     } else if (!strcmp(cmd, "threads")) {
         kern_dump_threads();
     } else if (!strcmp(cmd, "flight")) {
-        if (!flight_on) rt_log("ctl: flight refused: MKW_FLIGHT is off");
+        if (!flight_on) rt_log("ctl: flight refused: MTF_FLIGHT is off");
         else flight_request(), rt_log("ctl: flight queued at frame %llu", (unsigned long long)frame);
     } else if (!strcmp(cmd, "press")) {
         rt_log(input_script_inject(arg) ? "ctl: press %s queued at frame %llu" : "ctl: press %s: bad line (frame %llu)", arg,
@@ -99,7 +99,7 @@ void ctl_run(char *line) {
         char dir[400];
         int frames = 2;
         if (sscanf(arg, "%399s %d", dir, &frames) < 1) frames = 2;
-        if (!cap_request(dir, frames)) rt_log("ctl: capture refused: the run needs MKW_CAPTURE=1");
+        if (!cap_request(dir, frames)) rt_log("ctl: capture refused: the run needs MTF_CAPTURE=1");
         else rt_log("ctl: capture %s (%d frames) queued at frame %llu", dir, frames, (unsigned long long)frame);
     } else if (!strcmp(cmd, "drawstacks")) {
         nvn_dstk_request(*arg ? atoi(arg) : 1);
@@ -110,11 +110,11 @@ void ctl_run(char *line) {
     } else if (!strcmp(cmd, "step")) {
         freeze_set(1, *arg ? atoll(arg) : 1);
     } else if (!strcmp(cmd, "vram")) {
-        vram_log_now();   // vk_mem_log.c: what holds device-local memory, as MKW_VRAM_LOG's periodic line
+        vram_log_now();   // vk_mem_log.c: what holds device-local memory, as MTF_VRAM_LOG's periodic line
         rt_log("ctl: vram at frame %llu%s", (unsigned long long)frame,
                vk_vram_full() ? ": full, at or past the driver's budget (the menu's note under the resolution)" : "");
     } else if (!strcmp(cmd, "menu")) {
-        if (*arg) cfg_set("MKW_MENU_TEST_DIR", arg);
+        if (*arg) cfg_set("MTF_MENU_TEST_DIR", arg);
         menu_test_now();
         rt_log("ctl: menu walk from frame %llu", (unsigned long long)frame);
     } else if (!strcmp(cmd, "trim")) {
@@ -175,7 +175,7 @@ static void ctl_main(void *arg) {
 }
 
 void ctl_init(void) {
-    const char *path = cfg_get("MKW_CTL");
+    const char *path = cfg_get("MTF_CTL");
     if (!path || !*path) return;
     struct stat st;
     if (stat(path, &st) ? mkfifo(path, 0600) != 0 : !S_ISFIFO(st.st_mode)) {
@@ -222,7 +222,7 @@ static void ctl_main(void *arg) {
 }
 
 void ctl_init(void) {
-    const char *v = cfg_get("MKW_CTL");
+    const char *v = cfg_get("MTF_CTL");
     if (!v || !*v) return;
     static char path[300];
     const char *b = strrchr(v, '\\'), *b2 = strrchr(v, '/');

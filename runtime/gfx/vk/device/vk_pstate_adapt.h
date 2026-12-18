@@ -1,4 +1,4 @@
-// MKW_GPU_CLOCKS=adaptive (vk_pstate.c): the rule that moves an AMD GPU between its standard and peak stable pstate,
+// MTF_GPU_CLOCKS=adaptive (vk_pstate.c): the rule that moves an AMD GPU between its standard and peak stable pstate,
 // from how much of the render thread's time goes waiting for the GPU. Idea from Longshot's RX_VK_GPU_CLOCK=adaptive
 // (Team MagicBean, GPL-3.0, gpu/vk/gpu_clock.h; no code taken): at the standard pstate, two looks in a row (a look is
 // four ticks of half a second, each tick's share counted up to 15 %) above 10 % waiting for the GPU ask for the peak;

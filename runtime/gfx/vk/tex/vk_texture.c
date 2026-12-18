@@ -50,7 +50,7 @@ Tex *rel_head, *rel_tail;   // released entries in release order (sweep_released
 uint64_t n_uploads, n_reuploads;
 // Re-uploads since the last perf line (tex_lock): all, and those of textures a WriteTexels wrote since their last upload.
 uint64_t ru_n, ru_bytes, ru_ns, ru_wt_n, ru_wt_bytes, ru_wt_ns;
-// MKW_TEX_ALIAS (default on; =0: a new image over live storage starts empty): a new descriptor over the storage of a
+// MTF_TEX_ALIAS (default on; =0: a new image over live storage starts empty): a new descriptor over the storage of a
 // live image that the GPU wrote gets that image's content (alias_copy). Counts since the last log line.
 int tex_alias = -1;
 uint64_t n_alias_copied, n_alias_upload, n_alias_uninit;
@@ -100,7 +100,7 @@ int tex_tt_on;
 int64_t tex_lead_n[TT_LEADS], tex_lead_bytes[TT_LEADS];
 uint64_t *tex_reg_ns;
 
-// MKW_TEX_TIMING: the game thread's registration time of a slot (vk_backend.c), for the lead before its first upload
+// MTF_TEX_TIMING: the game thread's registration time of a slot (vk_backend.c), for the lead before its first upload
 void vk_tex_reg_note(int id) {
     if (!tex_tt_on || id < 0 || id >= (1 << 20)) return;
     if (!tex_reg_ns && !(tex_reg_ns = calloc(1 << 20, sizeof *tex_reg_ns))) return;
@@ -316,7 +316,7 @@ void vk_texture_shutdown(void) {
     unlock();
 }
 
-// MKW_TEX_TIMING: the frame's texture creation and upload time by part (vk_tex_internal.h TT_*), once the frame is
+// MTF_TEX_TIMING: the frame's texture creation and upload time by part (vk_tex_internal.h TT_*), once the frame is
 // presented; logged past 5 ms, then started over.
 void vk_tex_timing_frame(uint64_t frame) {
     if (!tex_tt_on) return;

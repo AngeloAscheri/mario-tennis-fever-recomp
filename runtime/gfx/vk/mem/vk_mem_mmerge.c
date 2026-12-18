@@ -12,16 +12,16 @@
 #include "platform/platform.h"
 
 // ---------------------------------------------------------------- the mirror's write-back merged
-// MKW_MIRROR_MERGE (default 1; 0 the whole-range copy; "ab"). What a submission's GPU work writes into a VRAM mirror
+// MTF_MIRROR_MERGE (default 1; 0 the whole-range copy; "ab"). What a submission's GPU work writes into a VRAM mirror
 // (vk_mem_mirror.c) goes back to the pool at the submission's end, and a range bound writable is the whole binding, not
 // the bytes the shaders store. The CPU keeps writing other bytes of such a range while the GPU runs (each frame's
 // indirect draw arguments around the instance counts a culling dispatch adds to, vk_mem_merge.c, lf1 06/11/2026), so
 // the copy of the whole range put the mirror's older bytes over them: the game read back, and the next sync uploaded,
-// values it had already replaced. The shadow had that fixed by bytes (MKW_SHADOW_MERGE); a pool without a shadow, which
-// is every pool in mirror mode on Windows (MKW_SHADOW off there), got the copy: draws with stale arguments, the
+// values it had already replaced. The shadow had that fixed by bytes (MTF_SHADOW_MERGE); a pool without a shadow, which
+// is every pool in mirror mode on Windows (MTF_SHADOW off there), got the copy: draws with stale arguments, the
 // suspected cause of the stretched triangles of #731 #679 #694 #646 (NVIDIA and AMD, all in mirror mode; #279 and
 // #595: gone with memory = import, where the GPU writes the pool itself). Shadowed pools keep the copy (merged() in
-// vk_mem_mirror.c; MKW_MIRROR_MERGE_ALL=1 merges them too).
+// vk_mem_mirror.c; MTF_MIRROR_MERGE_ALL=1 merges them too).
 // Each range the GPU writes gets a base, a copy of its mirror words taken in the prologue of the part that first writes
 // it (after that part's uploads, before any of its commands: runtime/shaders/mem/mirror_base.comp), and at the
 // submission's end a compute pass (mirror_merge.comp) writes into the pool only the words where the mirror differs from
@@ -29,13 +29,13 @@
 // descriptor set: a dispatch and a copy per pool (~120 a frame in a race) cost +1.0 ms of GPU and +0.8 ms of replay a
 // frame (wab2, in-run A/B, RX 6700 XT, 20/11/2026). Over PCIe go only the words the GPU changed (0.004-0.14 of 0.3-16
 // MiB a frame, wm1 and the tt8/gp397/bridge58 replays), where the copy sent the whole range; GPU time of the write-back
-// (MKW_MIRROR_MERGE_TIME): replays 0.28-0.33 ms against the copy's 0.55-0.64, a 1.8.0 race 0.63-0.80 against 0.43-0.45;
+// (MTF_MIRROR_MERGE_TIME): replays 0.28-0.33 ms against the copy's 0.55-0.64, a 1.8.0 race 0.63-0.80 against 0.43-0.45;
 // the frame unchanged (in-run A/B and its inverted twin, +0.12 ms mean, -0.03 median, wab5/wab5i; all with every pool
 // merged). As with the copy, the GPU writes stamp no page, so the next sync does not upload them again.
 // The ranges of one submission are kept disjoint per pool (a new range takes a base only where no earlier one covers
 // it: that base is older, taken before the GPU wrote those bytes), so no two jobs write the same byte, and no base copy
 // reads bytes an earlier part of the submission wrote: a base-only prologue needs no barrier before its copies.
-// MKW_MIRROR_MERGE_CENSUS=1 (diagnosis): the jobs also count the bytes the GPU changed and the bytes the CPU wrote
+// MTF_MIRROR_MERGE_CENSUS=1 (diagnosis): the jobs also count the bytes the GPU changed and the bytes the CPU wrote
 // during the submission that the GPU left alone, which the whole-range copy reverted (each job reads the pool: PCIe).
 
 #define MAXP 512                   // pools a submission's merges bind (mirror_*.comp MAXP)
@@ -72,8 +72,8 @@ typedef struct {
 // ci (-1: none, the range is copied whole).
 typedef struct { PoolRec *r; uint64_t lo, hi, boff; int ci, next, early; } MJob;   // early: merged at a part (mmerge_early)
 
-int mmerge_mode = -1;              // MKW_MIRROR_MERGE (rt_knob)
-int mmerge_all;                    // MKW_MIRROR_MERGE_ALL=1: shadowed pools too (vk_mem_mirror.c merged)
+int mmerge_mode = -1;              // MTF_MIRROR_MERGE (rt_knob)
+int mmerge_all;                    // MTF_MIRROR_MERGE_ALL=1: shadowed pools too (vk_mem_mirror.c merged)
 static int ready, census_on, align_ = 4;
 static uint64_t max_range;
 static VkDescriptorSetLayout dsl;
@@ -90,15 +90,15 @@ static volatile int32_t npending;             // base copies of cur and ended, r
 static uint32_t sub_id = 1;
 static MJob *jobs;
 static int njobs, cjobs, *order, corder;
-// MKW_MMERGE_SORTED (default 1; "ab"; fixed for each submission at its first note): the submission's jobs also in an
+// MTF_MMERGE_SORTED (default 1; "ab"; fixed for each submission at its first note): the submission's jobs also in an
 // array sorted by pool and start (disjoint within a pool), so a note finds the jobs it overlaps by bisection. Before,
 // each note walked every earlier job of its pool (PoolRec.mm_head's chain): ~14 ms of CPU a frame on the replay and
-// chunk threads with MKW_EARLY_READ=3 (wcpu-mea, GTX 1050 Ti and i5-8400: mmerge_note 6.3 % of the process's CPU),
+// chunk threads with MTF_EARLY_READ=3 (wcpu-mea, GTX 1050 Ti and i5-8400: mmerge_note 6.3 % of the process's CPU),
 // and past 64 pieces a note left a piece whole over a job.
 static int sorted_mode = -1, sorted_now, *srt, nsrt, csrt;
 static uint64_t *gap_lo, *gap_hi;
 static int cgap;
-static int mm_based;   // mm_lock: jobs of cur whose bases the last prologue recorded (MKW_EARLY_PART)
+static int mm_based;   // mm_lock: jobs of cur whose bases the last prologue recorded (MTF_EARLY_PART)
 static MChunk spare[3][SPARE];                // by kind: base, table, device table
 static int nspare[3];
 static VkDescriptorPool dspare[SPARE];
@@ -258,7 +258,7 @@ int mmerge_ready(void) { return ready && RT_KNOB_ON(mmerge_mode); }
 
 void mmerge_init(VkCtx *c) {
     mmerge_mode = rt_knob("MIRROR_MERGE", "1");
-    if (!mmerge_mode) return rt_log("mem: mirror write-backs copy whole ranges (MKW_MIRROR_MERGE=0)");
+    if (!mmerge_mode) return rt_log("mem: mirror write-backs copy whole ranges (MTF_MIRROR_MERGE=0)");
     const char *why = NULL;
     const VkPhysicalDeviceLimits *l = &c->props.limits;
     if (!c->has_8bit_storage) why = "no storageBuffer8BitAccess";
@@ -300,13 +300,13 @@ void mmerge_init(VkCtx *c) {
     if (why) return rt_log("mem: mirror write-backs copy whole ranges: the merge by bytes is off (%s)", why);
     align_ = l->minStorageBufferOffsetAlignment > 4 ? (int)l->minStorageBufferOffsetAlignment : 4;
     max_range = l->maxStorageBufferRange;
-    const char *e = cfg_get("MKW_MIRROR_MERGE_CENSUS");
+    const char *e = cfg_get("MTF_MIRROR_MERGE_CENSUS");
     census_on = e && *e && strcmp(e, "0") != 0;
-    e = cfg_get("MKW_MIRROR_MERGE_ALL");
+    e = cfg_get("MTF_MIRROR_MERGE_ALL");
     mmerge_all = e && *e && strcmp(e, "0") != 0;
     ready = 1;
     rt_log("mem: mirror write-backs of %s merged on the GPU: only what the GPU changed reaches the pool "
-           "(MKW_MIRROR_MERGE%s)%s", mmerge_all ? "every pool (MKW_MIRROR_MERGE_ALL)" : "pools without a shadow",
+           "(MTF_MIRROR_MERGE%s)%s", mmerge_all ? "every pool (MTF_MIRROR_MERGE_ALL)" : "pools without a shadow",
            mmerge_mode == 2 ? "=ab" : "", census_on ? ", with the census" : "");
 }
 
@@ -370,7 +370,7 @@ static void job_add(PoolRec *r, uint64_t lo, uint64_t hi) {
     s_base_bytes += hi - lo;
 }
 
-// mm_lock held, MKW_MMERGE_SORTED: mmerge_note's pieces from the sorted jobs. The first job of r ending past lo, by
+// mm_lock held, MTF_MMERGE_SORTED: mmerge_note's pieces from the sorted jobs. The first job of r ending past lo, by
 // bisection (r's jobs are disjoint, so their ends rise with their starts), then each job of r starting before hi: the
 // gaps between them become jobs, at most one more than the jobs crossed.
 static void gap_push(int *ng, uint64_t lo, uint64_t hi) {
@@ -383,7 +383,7 @@ static void gap_push(int *ng, uint64_t lo, uint64_t hi) {
 
 static void note_sorted(PoolRec *r, uint64_t lo, uint64_t hi, int mine) {
     if (mine && jobs[r->mm_hit].lo <= lo && jobs[r->mm_hit].hi >= hi) {   // most notes repeat a range
-        static int late;   // MKW_EARLY_PART: covered by a job its part already merged (not expected)
+        static int late;   // MTF_EARLY_PART: covered by a job its part already merged (not expected)
         if (jobs[r->mm_hit].early && late++ < 40)
             rt_log("mem: mirror merge: a write into %#llx-%#llx inside a job merged at its part, fence %llu op %llu",
                    (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
@@ -400,7 +400,7 @@ static void note_sorted(PoolRec *r, uint64_t lo, uint64_t hi, int mine) {
     uint64_t at = lo;
     for (int k = a; mine && k < nsrt && jobs[srt[k]].r == r && jobs[srt[k]].lo < hi; k++) {
         const MJob *x = &jobs[srt[k]];
-        static int late;   // MKW_EARLY_PART: a write after its part into bytes already merged there (not expected)
+        static int late;   // MTF_EARLY_PART: a write after its part into bytes already merged there (not expected)
         if (x->early && late++ < 40)
             rt_log("mem: mirror merge: a write into %#llx-%#llx after its part's write-back (job %#llx-%#llx), fence "
                    "%llu op %llu", (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
@@ -467,7 +467,7 @@ void mmerge_note(PoolRec *r, uint64_t off, uint64_t size) {
     }
     // Most notes repeat a range of the submission (a binding used by draw after draw): the job that covered the last.
     if (mine && jobs[r->mm_hit].lo <= lo && jobs[r->mm_hit].hi >= hi) {
-        static int late;   // MKW_EARLY_PART: covered by a job its part already merged (not expected)
+        static int late;   // MTF_EARLY_PART: covered by a job its part already merged (not expected)
         if (jobs[r->mm_hit].early && late++ < 40)
             rt_log("mem: mirror merge: a write into %#llx-%#llx inside a job merged at its part, fence %llu op %llu",
                    (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
@@ -481,7 +481,7 @@ void mmerge_note(PoolRec *r, uint64_t off, uint64_t size) {
     pl[0] = lo, ph[0] = hi;
     for (int j = mine ? r->mm_head : -1; j >= 0 && np; j = jobs[j].next) {
         uint64_t a = jobs[j].lo, b = jobs[j].hi;
-        static int late;   // MKW_EARLY_PART: a write after its part into bytes already merged there (not expected)
+        static int late;   // MTF_EARLY_PART: a write after its part into bytes already merged there (not expected)
         if (jobs[j].early && b > lo && a < hi && late++ < 40)
             rt_log("mem: mirror merge: a write into %#llx-%#llx after its part's write-back (job %#llx-%#llx), fence "
                    "%llu op %llu", (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
@@ -567,7 +567,7 @@ int mmerge_prologue(VkCommandBuffer cb, int after_uploads) {
         if (!s || !s->nbp) continue;
         uint64_t f = s->fence ? s->fence : vk_exec_recording_fence();   // ended: its own; cur: being recorded
         int tq = f ? mmerge_time_begin(cb) : -1;
-        if (!bases_record(cb, s)) rt_fatal("vk: the mirror merge could not record its bases (MKW_MIRROR_MERGE=0 avoids it)");
+        if (!bases_record(cb, s)) rt_fatal("vk: the mirror merge could not record its bases (MTF_MIRROR_MERGE=0 avoids it)");
         mmerge_time_end(cb, tq, f, 2);
         rec += 6;
         __atomic_sub_fetch(&npending, s->nbp, __ATOMIC_RELEASE);
@@ -609,7 +609,7 @@ static int job_cmp(const void *x, const void *y) {   // pools in order, then by 
 static int merge_jobs(VkCommandBuffer cb, MSub *s, const int *idx, int n, uint32_t slot, int census) {
     MTable tb;
     VkDescriptorSet ds = table_alloc(s, (uint64_t)n * sizeof(MEntry), &tb) ? set_alloc(s) : VK_NULL_HANDLE;
-    if (!ds) rt_fatal("vk: the mirror merge could not record its merges (MKW_MIRROR_MERGE=0 avoids it)");
+    if (!ds) rt_fatal("vk: the mirror merge could not record its merges (MTF_MIRROR_MERGE=0 avoids it)");
     MEntry *t = tb.map;
     uint32_t words = 0;
     for (int i = 0; i < n; i++) {
@@ -630,7 +630,7 @@ static int merge_jobs(VkCommandBuffer cb, MSub *s, const int *idx, int n, uint32
     return 6;
 }
 
-// MKW_EARLY_PART (memory_early_sub.c), sending a part of fence whose commands hold its first ops ops: of the guest
+// MTF_EARLY_PART (memory_early_sub.c), sending a part of fence whose commands hold its first ops ops: of the guest
 // pages[0..n), those whose bytes are final there are kept (moved to the front, their number returned), and the jobs
 // writing them merged into the pool in cb, after every command before it; the end of the submission skips them. A page
 // is final when every job writing it has its base recorded (the prologue sent with this part, or before) and its whole
@@ -753,14 +753,14 @@ void mmerge_log(char *out, size_t n, double f) {
     int k = snprintf(out, n, "; merged write-back: %.1f jobs in %.1f dispatches from %.1f notes, %.3f MiB, bases %.3f MiB, "
                      "%.1f copied whole", jb / f, nd / f, nn / f, by / f / M, bb / f / M, fb / f);
     if ((ej || ep) && k > 0 && (size_t)k < n)
-        k += snprintf(out + k, n - (size_t)k, ", at a part %.2f jobs for %.2f pages read early (MKW_EARLY_PART)", ej / f, ep / f);
+        k += snprintf(out + k, n - (size_t)k, ", at a part %.2f jobs for %.2f pages read early (MTF_EARLY_PART)", ej / f, ep / f);
     if (census_on && k > 0 && (size_t)k < n)
-        k += snprintf(out + k, n - (size_t)k, ", census: GPU changed %.3f MiB, CPU bytes kept %.1f KiB (MKW_MIRROR_MERGE_CENSUS)",
+        k += snprintf(out + k, n - (size_t)k, ", census: GPU changed %.3f MiB, CPU bytes kept %.1f KiB (MTF_MIRROR_MERGE_CENSUS)",
                  plat_xchg64(&s_changed, 0) / f / M, plat_xchg64(&s_kept, 0) / f / 1024.0);
     tq_log(out, n, f);
 }
 
-// ---- MKW_MIRROR_MERGE_TIME=1 (diagnosis): the GPU time of the mirror's write-back at each submission's end, the
+// ---- MTF_MIRROR_MERGE_TIME=1 (diagnosis): the GPU time of the mirror's write-back at each submission's end, the
 // whole-range copy or the merge, and of the merges' bases in the prologues, kept apart so an "ab" run compares them
 // without the scene (the frame A/B of a race moved by +-1 ms from its blocks alone, wab4/wab4i 20/11/2026).
 #define TQ_SLOTS 128
@@ -788,12 +788,12 @@ static void tq_cb(void *arg) {   // completion thread: the pair's timestamps are
 
 int mmerge_time_begin(VkCommandBuffer cb) {
     if (tq_on < 0) {
-        const char *e = cfg_get("MKW_MIRROR_MERGE_TIME");
+        const char *e = cfg_get("MTF_MIRROR_MERGE_TIME");
         tq_on = e && *e && strcmp(e, "0");
         VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
                                     .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 2 * TQ_SLOTS};
         if (tq_on && vkCreateQueryPool(vk_ctx()->device, &qi, NULL, &tq_pool) != VK_SUCCESS) tq_on = 0;
-        if (tq_on) rt_log("mem: MKW_MIRROR_MERGE_TIME: GPU time of the mirror write-backs and the merges' bases");
+        if (tq_on) rt_log("mem: MTF_MIRROR_MERGE_TIME: GPU time of the mirror write-backs and the merges' bases");
     }
     if (!tq_on) return -1;
     plat_mutex_lock(&tq_lock);

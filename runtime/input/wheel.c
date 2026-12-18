@@ -6,7 +6,7 @@
 // from model to model, so a guess could hold the accelerator down. A gamecontrollerdb.txt in the game folder (SDL's
 // format, one line per device) maps them and overrides this.
 //
-// A wheel is then read as a wheel (MKW_WHEEL, wheel_read): the steering axis as an angle over the steering lock, the
+// A wheel is then read as a wheel (MTF_WHEEL, wheel_read): the steering axis as an angle over the steering lock, the
 // pedals once the menu's calibration (Controls, Wheel) has stored each one's axis and its rest and full values, the
 // clutch and the paddles to the actions they are set to. Every curve is in wheel_math.h; force feedback in wheel_ffb.c.
 #include <stdio.h>
@@ -136,27 +136,27 @@ static PedalCal pedal_cfg(const char *axis, const char *rest, const char *full) 
 static void settings(void) {
     if (W.seen == cfg_version()) return;
     W.seen = cfg_version();
-    W.on = cfg_bool("MKW_WHEEL");
-    W.range = (float)cfg_int_in("MKW_WHEEL_RANGE", 90, 2520);
-    W.lock = (float)cfg_int_in("MKW_WHEEL_LOCK", 40, 1080);
-    W.dz_in = (float)cfg_int_in("MKW_WHEEL_DZ_IN", 0, 30) / 100;
-    W.dz_out = (float)cfg_int_in("MKW_WHEEL_DZ_OUT", 0, 30) / 100;
-    W.linearity = (float)wheel_clamp((float)cfg_double("MKW_WHEEL_LINEARITY"), 0.3f, 3);
-    W.steer_axis = cfg_int_in("MKW_WHEEL_STEER_AXIS", 0, WHEEL_AXES - 1);
-    W.invert = cfg_bool("MKW_WHEEL_INVERT");
-    W.throttle = pedal_cfg("MKW_WHEEL_THROTTLE_AXIS", "MKW_WHEEL_THROTTLE_REST", "MKW_WHEEL_THROTTLE_FULL");
-    W.brake = pedal_cfg("MKW_WHEEL_BRAKE_AXIS", "MKW_WHEEL_BRAKE_REST", "MKW_WHEEL_BRAKE_FULL");
-    W.clutch = pedal_cfg("MKW_WHEEL_CLUTCH_AXIS", "MKW_WHEEL_CLUTCH_REST", "MKW_WHEEL_CLUTCH_FULL");
-    W.pedal_in = (float)cfg_int_in("MKW_WHEEL_PEDAL_DZ_IN", 0, 30) / 100;
-    W.pedal_out = (float)cfg_int_in("MKW_WHEEL_PEDAL_DZ_OUT", 0, 30) / 100;
-    W.throttle_on = (float)cfg_int_in("MKW_WHEEL_THROTTLE_ON", 5, 95) / 100;
-    W.brake_on = (float)cfg_int_in("MKW_WHEEL_BRAKE_ON", 5, 95) / 100;
-    W.pulse = cfg_bool("MKW_WHEEL_THROTTLE_PULSE");
-    W.clutch_act = act_parse("MKW_WHEEL_CLUTCH");
-    W.paddle[0] = cfg_int_in("MKW_WHEEL_PADDLE_LEFT", -1, 127), W.paddle[1] = cfg_int_in("MKW_WHEEL_PADDLE_RIGHT", -1, 127);
-    W.paddle_act[0] = act_parse("MKW_WHEEL_PADDLE_LEFT_ACTION");
-    W.paddle_act[1] = act_parse("MKW_WHEEL_PADDLE_RIGHT_ACTION");
-    static const char *const btn_keys[WHEEL_BTN_COUNT] = {"MKW_WHEEL_BTN_A", "MKW_WHEEL_BTN_B", "MKW_WHEEL_BTN_PLUS"};
+    W.on = cfg_bool("MTF_WHEEL");
+    W.range = (float)cfg_int_in("MTF_WHEEL_RANGE", 90, 2520);
+    W.lock = (float)cfg_int_in("MTF_WHEEL_LOCK", 40, 1080);
+    W.dz_in = (float)cfg_int_in("MTF_WHEEL_DZ_IN", 0, 30) / 100;
+    W.dz_out = (float)cfg_int_in("MTF_WHEEL_DZ_OUT", 0, 30) / 100;
+    W.linearity = (float)wheel_clamp((float)cfg_double("MTF_WHEEL_LINEARITY"), 0.3f, 3);
+    W.steer_axis = cfg_int_in("MTF_WHEEL_STEER_AXIS", 0, WHEEL_AXES - 1);
+    W.invert = cfg_bool("MTF_WHEEL_INVERT");
+    W.throttle = pedal_cfg("MTF_WHEEL_THROTTLE_AXIS", "MTF_WHEEL_THROTTLE_REST", "MTF_WHEEL_THROTTLE_FULL");
+    W.brake = pedal_cfg("MTF_WHEEL_BRAKE_AXIS", "MTF_WHEEL_BRAKE_REST", "MTF_WHEEL_BRAKE_FULL");
+    W.clutch = pedal_cfg("MTF_WHEEL_CLUTCH_AXIS", "MTF_WHEEL_CLUTCH_REST", "MTF_WHEEL_CLUTCH_FULL");
+    W.pedal_in = (float)cfg_int_in("MTF_WHEEL_PEDAL_DZ_IN", 0, 30) / 100;
+    W.pedal_out = (float)cfg_int_in("MTF_WHEEL_PEDAL_DZ_OUT", 0, 30) / 100;
+    W.throttle_on = (float)cfg_int_in("MTF_WHEEL_THROTTLE_ON", 5, 95) / 100;
+    W.brake_on = (float)cfg_int_in("MTF_WHEEL_BRAKE_ON", 5, 95) / 100;
+    W.pulse = cfg_bool("MTF_WHEEL_THROTTLE_PULSE");
+    W.clutch_act = act_parse("MTF_WHEEL_CLUTCH");
+    W.paddle[0] = cfg_int_in("MTF_WHEEL_PADDLE_LEFT", -1, 127), W.paddle[1] = cfg_int_in("MTF_WHEEL_PADDLE_RIGHT", -1, 127);
+    W.paddle_act[0] = act_parse("MTF_WHEEL_PADDLE_LEFT_ACTION");
+    W.paddle_act[1] = act_parse("MTF_WHEEL_PADDLE_RIGHT_ACTION");
+    static const char *const btn_keys[WHEEL_BTN_COUNT] = {"MTF_WHEEL_BTN_A", "MTF_WHEEL_BTN_B", "MTF_WHEEL_BTN_PLUS"};
     for (int k = 0; k < WHEEL_BTN_COUNT; k++) W.btn[k] = cfg_int_in(btn_keys[k], -1, 127);
 }
 
@@ -295,8 +295,8 @@ void wheel_read(SDL_Gamepad *g, int player, uint64_t *buttons, int32_t sl[2]) {
     plat_mutex_unlock(&slock);
 }
 
-// The page went away with MKW_WHEEL=0, and with it the switch to turn the mode back on: a PXN VD6 owner with wheel = 0
-// in mkw.ini found no wheel page and no pedal calibration (#1225).
+// The page went away with MTF_WHEEL=0, and with it the switch to turn the mode back on: a PXN VD6 owner with wheel = 0
+// in mtf.ini found no wheel page and no pedal calibration (#1225).
 void wheel_seen_off(SDL_Gamepad *g, int player) {
     if (player < 0 || !g || SDL_GetJoystickTypeForID(SDL_GetGamepadID(g)) != SDL_JOYSTICK_TYPE_WHEEL) return;
     settings();

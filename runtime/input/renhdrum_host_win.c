@@ -1,5 +1,5 @@
 // The host side of renhdrum_recomp_bridge_win.c (renhdrum_host.h says what it is for): the three functions the bridge
-// expects of its host, and the switch that keeps it all off unless MKW_RENHDRUM=1. The bridge loads renhdrum.dll from the
+// expects of its host, and the switch that keeps it all off unless MTF_RENHDRUM=1. The bridge loads renhdrum.dll from the
 // exe's folder with LoadLibraryExW and SDL3.dll's functions by name, so nothing is linked.
 #include <stdarg.h>
 #include <stdint.h>
@@ -30,14 +30,14 @@ int64_t hos_now_ns(void) { return (int64_t)plat_now_ns(); }
 int hos_sdl_init(uint32_t subsystems) { return SDL_InitSubSystem(subsystems) ? 0 : -1; }
 
 void renhdrum_start(void) {
-    if (!cfg_bool("MKW_RENHDRUM")) return;
+    if (!cfg_bool("MTF_RENHDRUM")) return;
     rh_set_switch_gen(2);   // a Switch 2 game: its rumble curves
     if (!rh_load()) {
         rt_log("renhdrum: not used, normal rumble (%s)", rh_status_line());
         return;
     }
     plat_xchg32(&loaded, 1);
-    rt_log("renhdrum: renhdrum.dll loaded (MKW_RENHDRUM=1), player 1's gamepad");
+    rt_log("renhdrum: renhdrum.dll loaded (MTF_RENHDRUM=1), player 1's gamepad");
 }
 
 void renhdrum_attach(void *gamepad) {

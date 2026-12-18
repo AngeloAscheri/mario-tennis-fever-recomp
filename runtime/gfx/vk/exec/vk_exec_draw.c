@@ -49,7 +49,7 @@ void warn_once(int key, const char *fmt, ...) {
 
 // ---- the recording thread's state
 // What belongs to the command buffer a thread records (bound pipeline and sets, memos of the last draw, the inline
-// updates seen) lives per thread: MKW_REPLAY_PAR records one submission's chunks on several threads (vk_exec_par.c).
+// updates seen) lives per thread: MTF_REPLAY_PAR records one submission's chunks on several threads (vk_exec_par.c).
 // The large blocks are allocated on a thread's first recording (vk_exec_draw_thread), not as _Thread_local storage,
 // which every thread of the process would carry: B, DS, RS, UPD, SM, PM and BRA name this thread's, each through a
 // pointer set there.
@@ -63,7 +63,7 @@ void vk_exec_draw_new_cb(void) {
     memset(&B, 0, sizeof B);
 }
 
-// What is bound is not known any more (MKW_REUSE emitted packets of its own); the memos of this command buffer's
+// What is bound is not known any more (MTF_REUSE emitted packets of its own); the memos of this command buffer's
 // transient buffers (c0, support) still hold.
 void vk_exec_draw_forget(void) {
     vk_exec_draw_thread();
@@ -124,7 +124,7 @@ int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_
         }
         uint32_t present = 0;
         for (int s = 0; s < 8; s++) present |= (uint32_t)(m->idx[s] >= 0) << s;
-        nvn_progw_present(p->serial, present);   // MKW_EARLY_SUBMASK (nvn_subw.c)
+        nvn_progw_present(p->serial, present);   // MTF_EARLY_SUBMASK (nvn_subw.c)
     }
     int i = m->idx[nvn_stage];
     if (i < 0) return 0;
@@ -135,10 +135,10 @@ int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_
 // Which TEX/IMG bindings of a compute program have an integer-format view bound: the translator reads them as float
 // and takes the bits (floatBitsToUint), as SM86 does; in Vulkan a float image over an integer view is undefined
 // (format-07753): AMD and NVIDIA return the bits, Intel Arc drew the race black (issue #64). Array and buffer
-// bindings are left as they are. MKW_INT_IMAGES=0 keeps the float images (to compare). s: the program's base shader.
+// bindings are left as they are. MTF_INT_IMAGES=0 keeps the float images (to compare). s: the program's base shader.
 static void cs_answers(VkExec *ex, const GfxShader *s, GfxShaderAnswers *a) {
     static int on = -1;
-    if (on < 0) on = !cfg_get("MKW_INT_IMAGES") || strcmp(cfg_get("MKW_INT_IMAGES"), "0") != 0;
+    if (on < 0) on = !cfg_get("MTF_INT_IMAGES") || strcmp(cfg_get("MTF_INT_IMAGES"), "0") != 0;
     if (!on) return;
     for (int img = 0; s && img < 2; img++) {
         const GfxShaderRes *res;
@@ -176,7 +176,7 @@ static const GfxShader *cached_shader(VkExec *ex, int st, const uint8_t *ctl, co
         }
     }
     const GfxShader *s = gfx_shader_get(ctl, code, &a);
-    if (serial) nvn_progw_stage(serial, st, s ? vk_exec_ssbo_wbits(s, st) : 0);   // MKW_EARLY_SUBMASK (nvn_subw.c)
+    if (serial) nvn_progw_stage(serial, st, s ? vk_exec_ssbo_wbits(s, st) : 0);   // MTF_EARLY_SUBMASK (nvn_subw.c)
     if (!s) warn_once(W_SHADER, "a stage %d shader of program %llu has no prepared SPIR-V: draws with it are skipped", st,
                       (unsigned long long)serial);
     // in front, the least recently used way drops out. A program without prepared SPIR-V is kept too (s NULL): each of
@@ -259,7 +259,7 @@ void spec_census(VkExec *ex, const GfxShader *s, int st) {
     vk_spec_observe(s, val, known);
 }
 
-// MKW_SPEC: s or its specialized variant (vk_spec.c).
+// MTF_SPEC: s or its specialized variant (vk_spec.c).
 static const GfxShader *spec_pick(VkExec *ex, const GfxShader *s, int st) {
     if (!s || gfx_shader_mesh_kind(s) != GFX_MESH_NONE) return s;
     SpecCtx c = {ex, s, st};
@@ -376,7 +376,7 @@ static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
     return m;
 }
 
-// MKW_PASS_HAZARDS: 1 when a texture the draw's shader s (stage st) samples was rendered without a barrier since.
+// MTF_PASS_HAZARDS: 1 when a texture the draw's shader s (stage st) samples was rendered without a barrier since.
 static int ph_textures(VkExec *ex, const GfxShader *s, int st) {
     const GfxShaderRes *res;
     int n = gfx_shader_resources(s, GFX_RES_TEX, &res), hit = 0;
@@ -463,7 +463,7 @@ static uint32_t feedback_prepare(VkExec *ex, const GfxShader *fs) {
     return mode == VK_FEEDBACK_LAYOUT ? m & ex->fbl_mask : 0;
 }
 
-// MKW_PIPE_SKIP: which draws are skipped, rather than waited for, while their shaders or pipeline build.
+// MTF_PIPE_SKIP: which draws are skipped, rather than waited for, while their shaders or pipeline build.
 // strict (0): only draws whose pass targets were all rendered in the last frames (RECENT_FRAMES); a pass with a target
 //   that was not counts as one-shot and waits.
 // any (1): also draws in a pass with at least one target rendered in the last frames (a per-frame depth
@@ -476,17 +476,17 @@ static uint32_t feedback_prepare(VkExec *ex, const GfxShader *fs) {
 static int pipe_skip_mode(void) {
     static int mode = -1;
     if (mode < 0) {
-        const char *e = cfg_value("MKW_PIPE_SKIP");
+        const char *e = cfg_value("MTF_PIPE_SKIP");
         mode = !strcmp(e, "strict") || !strcmp(e, "0") ? 0 : !strcmp(e, "fullscreen") || !strcmp(e, "2") ? 2 : 1;
-        static const char *const what[3] = {"only draws into per-frame passes (MKW_PIPE_SKIP=strict)",
+        static const char *const what[3] = {"only draws into per-frame passes (MTF_PIPE_SKIP=strict)",
                                             "draws into passes with a target the previous frame rendered",
-                                            "those and full-screen draws (MKW_PIPE_SKIP=fullscreen)"};
+                                            "those and full-screen draws (MTF_PIPE_SKIP=fullscreen)"};
         rt_log("vk_exec: draws skipped while their pipeline builds: %s", what[mode]);
     }
     return mode;
 }
 
-// MKW_SKIP_PROGRAMS=<hex>[,<hex>...] (diagnosis): draws whose vertex or fragment program key (the 64 hex digits of
+// MTF_SKIP_PROGRAMS=<hex>[,<hex>...] (diagnosis): draws whose vertex or fragment program key (the 64 hex digits of
 // the breadcrumb and "last programs" lines) starts with one of these are left out, each one logged the first time.
 // Why: issue #22's NVIDIA faults ("instruction pointer invalid") were each narrowed to one program by skipping it on a
 // reporter's debug branch (c74a0d4e at Star High Sundae, 1c7a765b in the Shell Cup); in the release every reporter can.
@@ -497,7 +497,7 @@ static int hexval(char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 
 static int skip_listed(const GfxShader *vs, const GfxShader *fs) {
     if (SP.n < 0) {
         int n = 0;
-        for (const char *p = cfg_get("MKW_SKIP_PROGRAMS"); p && *p && n < SKIP_PROGS;) {
+        for (const char *p = cfg_get("MTF_SKIP_PROGRAMS"); p && *p && n < SKIP_PROGS;) {
             int len = 0;
             memset(SP.key[n], 0, 32);
             for (; hexval(*p) >= 0 && len < 64; p++, len++) SP.key[n][len / 2] |= (uint8_t)(hexval(*p) << (len & 1 ? 0 : 4));
@@ -505,7 +505,7 @@ static int skip_listed(const GfxShader *vs, const GfxShader *fs) {
             while (*p && hexval(*p) < 0) p++;
         }
         __atomic_store_n(&SP.n, n, __ATOMIC_RELEASE);
-        if (n) rt_log("vk_exec: draws with %d listed programs are skipped (MKW_SKIP_PROGRAMS, a diagnosis)", n);
+        if (n) rt_log("vk_exec: draws with %d listed programs are skipped (MTF_SKIP_PROGRAMS, a diagnosis)", n);
     }
     for (int i = 0; i < SP.n; i++)
         for (int s = 0; s < 2; s++) {
@@ -516,7 +516,7 @@ static int skip_listed(const GfxShader *vs, const GfxShader *fs) {
             if (ok && len & 1) ok = (k[len / 2] >> 4) == (SP.key[i][len / 2] >> 4);
             if (!ok) continue;
             if (!__atomic_exchange_n(&SP.logged[i], 1, __ATOMIC_RELAXED))
-                rt_log("vk_exec: frame %llu: first draw skipped by MKW_SKIP_PROGRAMS entry %d (%s program)",
+                rt_log("vk_exec: frame %llu: first draw skipped by MTF_SKIP_PROGRAMS entry %d (%s program)",
                        (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, i + 1,
                        s ? "fragment" : "vertex");
             return 1;
@@ -525,7 +525,7 @@ static int skip_listed(const GfxShader *vs, const GfxShader *fs) {
 }
 
 // The previous draw's shaders, kept while its program and bound pipeline state stay the same: shader_for reads nothing
-// else (the vertex attribute formats are in the state), so it would return the same shaders. MKW_SHADER_MEMO=0 turns
+// else (the vertex attribute formats are in the state), so it would return the same shaders. MTF_SHADER_MEMO=0 turns
 // it off; =check looks the shaders up on every hit too and stops on a difference.
 typedef struct {
     const prog_t *prog;
@@ -547,7 +547,7 @@ static int memo_match(const VkExec *ex, const MemoKey *k) {
 
 static int shader_memo_on(void) {
     if (SM.on < 0) {
-        const char *e = cfg_value("MKW_SHADER_MEMO");
+        const char *e = cfg_value("MTF_SHADER_MEMO");
         SM.on = !strcmp(e, "check") ? 2 : strcmp(e, "0") != 0;
     }
     return SM.on;
@@ -558,16 +558,16 @@ static _Thread_local DrawPM *dtl_pm;
 #define PM (*dtl_pm)
 
 static int pipe_memo_on(void) {
-    if (PM.on < 0) PM.on = cfg_bool("MKW_PIPE_MEMO");
+    if (PM.on < 0) PM.on = cfg_bool("MTF_PIPE_MEMO");
     return PM.on;
 }
 
-// MKW_SHADOW_DRAWS (default 1; auto, 0: none, "ab"): draws into the cascaded shadow map (D16, 3 layers, no colour
+// MTF_SHADOW_DRAWS (default 1; auto, 0: none, "ab"): draws into the cascaded shadow map (D16, 3 layers, no colour
 // target) skipped, which its clear leaves empty: no shadows. mp4_pdraws (Steam Deck, 4 players): 22 % of the ~11,000
 // draws of a frame went there, 17 % with 2. "auto": skipped when the previous frame drew the shadow map in
-// MKW_SHADOW_AUTO_RUNS (default 3) or more runs (one per player's view: 3-4 player split screen).
+// MTF_SHADOW_AUTO_RUNS (default 3) or more runs (one per player's view: 3-4 player split screen).
 // Each frame's runs (stretches of shadow-map draws between other draws) and distinct shadow maps are counted, and
-// logged every 600 frames with MKW_TRACE=perf: mp2_sa/mp4_sa (Steam Deck) exactly 2 runs and 2 maps a race frame with
+// logged every 600 frames with MTF_TRACE=perf: mp2_sa/mp4_sa (Steam Deck) exactly 2 runs and 2 maps a race frame with
 // 2 players, 4 and 4 with 4.
 // The census is written by the replay thread only, in op order: by the serial replay at each draw and, for a
 // submission in chunks, by the walk (vk_exec_par.c plan, vk_exec_shadow_walk); the chunk threads only read the decision
@@ -576,7 +576,7 @@ static int pipe_memo_on(void) {
 static int shadow_mode = -1, auto_runs = 3;
 static uint64_t sh_hist[10], sh_frames;
 static int sh_prev_maps;
-static int qo_few;            // same sticky view census for MKW_QUEUE_WAITS=auto
+static int qo_few;            // same sticky view census for MTF_QUEUE_WAITS=auto
 static int sh_many, sh_few;   // auto: 3+ views seen (sticky), and frames since with 1 to auto_runs-1 runs
 // The players' views logged when their count holds 60 frames in a row: a report's log then says it was split screen
 // (#1094 had no line that told, and the bot could not send it to #600). Frames without the shadow map leave it as is.
@@ -585,12 +585,12 @@ static VkExecShadow SH;       // this frame's census so far
 
 static void shadow_init(void) {
     if (shadow_mode >= 0) return;
-    const char *e = cfg_get("MKW_SHADOW_DRAWS");
-    const char *r = cfg_get("MKW_SHADOW_AUTO_RUNS");
+    const char *e = cfg_get("MTF_SHADOW_DRAWS");
+    const char *r = cfg_get("MTF_SHADOW_AUTO_RUNS");
     if (r && atoi(r) > 0) auto_runs = atoi(r);
     int m = e && !strcmp(e, "auto") ? 3 : rt_knob("SHADOW_DRAWS", "1");
     if (m != 1)
-        rt_log("vk_exec: draws into the shadow map %s (MKW_SHADOW_DRAWS)",
+        rt_log("vk_exec: draws into the shadow map %s (MTF_SHADOW_DRAWS)",
                m == 3 ? "skipped with 3 or more views (auto)" : m == 2 ? "skipped in the A blocks" : "skipped");
     shadow_mode = m;
 }
@@ -629,7 +629,7 @@ static void shadow_frame(void) {
         sh_hist[runs < 9 ? runs : 9]++;
         if (++sh_frames % 600 == 0 && (rt_trace & RT_TRACE_PERF)) {
             rt_log("vk_exec: shadow map runs per frame over 600 frames: 0:%llu 1:%llu 2:%llu 3:%llu 4:%llu 5:%llu 6:%llu "
-                   "7:%llu 8:%llu 9+:%llu; last frame %d distinct maps (MKW_SHADOW_DRAWS)",
+                   "7:%llu 8:%llu 9+:%llu; last frame %d distinct maps (MTF_SHADOW_DRAWS)",
                    (unsigned long long)sh_hist[0], (unsigned long long)sh_hist[1], (unsigned long long)sh_hist[2],
                    (unsigned long long)sh_hist[3], (unsigned long long)sh_hist[4], (unsigned long long)sh_hist[5],
                    (unsigned long long)sh_hist[6], (unsigned long long)sh_hist[7], (unsigned long long)sh_hist[8],
@@ -779,7 +779,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
         if (!(s.vs = gfx_shader_mesh_cs_vs())) return 0;
         s.mesh = NULL;
     }
-    int spec = 0;   // s holds a specialized variant (MKW_SPEC): the generic shaders while its pipeline is built
+    int spec = 0;   // s holds a specialized variant (MTF_SPEC): the generic shaders while its pipeline is built
     if (vk_spec_mode() && !msh) {
         s.vs = spec_pick(ex, vs, NVN_STAGE_VS), s.fs = spec_pick(ex, fs, NVN_STAGE_FS);
         spec = s.vs != vs || s.fs != fs;
@@ -793,7 +793,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     int pending;
     // A draw of at most 6 vertices over half the render area or more (a full-screen triangle or quad, a tile) waits for
     // its pipeline: skipping it can leave a black tile. The waits share 50 ms per presented frame
-    // (MKW_PIPE_SKIP=fullscreen skips them instead). A one-shot draw waits without that budget. Everything else is
+    // (MTF_PIPE_SKIP=fullscreen skips them instead). A one-shot draw waits without that budget. Everything else is
     // skipped while its pipeline is built.
     static _Thread_local uint64_t wait_frame;
     static _Thread_local uint64_t wait_left_ns;
@@ -808,7 +808,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
         wait_ms = (uint32_t)(wait_left_ns / 1000000);
         if (wait_ms) t0 = kern_now_ns();
     }
-    // The previous draw's pipeline while its state repeats (PM, MKW_PIPE_MEMO=0 turns it off): the cache key is made
+    // The previous draw's pipeline while its state repeats (PM, MTF_PIPE_MEMO=0 turns it off): the cache key is made
     // from the state alone, and a pipeline once found only changes from its fast link to its optimised build, read
     // from the info the cache entry keeps.
     VkPipeline p;
@@ -848,14 +848,14 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
                (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, waited / 1e6, why,
                pending ? ", skipped after all" : "", count, ex->pass_w, ex->pass_h, tg);
     }
-    // A full-screen draw skipped (MKW_PIPE_SKIP=fullscreen) leaves its target as the last frame left it: named, so a
+    // A full-screen draw skipped (MTF_PIPE_SKIP=fullscreen) leaves its target as the last frame left it: named, so a
     // picture with the previous screen's UI still on it can be matched to one (#1070, gone with strict, which waits)
     static int full_logs;
     if (pending && full && skip == 2 && !why && full_logs < 64) {
         char tg[512];
         full_logs++;
         vk_exec_targets_describe(ex, tg, sizeof tg);
-        rt_log("vk_exec: frame %llu: a full-screen draw skipped while its pipeline builds (MKW_PIPE_SKIP=fullscreen; "
+        rt_log("vk_exec: frame %llu: a full-screen draw skipped while its pipeline builds (MTF_PIPE_SKIP=fullscreen; "
                "strict waits for it): %u vertices, pass %ux%u, %s",
                (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
                ex->pass_h, tg);
@@ -880,7 +880,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     recent_note(vs, fs);
     vk_crumb_draw(ex->cb, gfx_shader_key(vs), fs ? gfx_shader_key(fs) : NULL, (uint32_t)count);
     if (!B.st_valid || memcmp(&B.st, &s, sizeof s)) {
-        // MKW_DYN_DIFF (default 1; "ab": in the B blocks): only the dynamic states whose value changed since they were
+        // MTF_DYN_DIFF (default 1; "ab": in the B blocks): only the dynamic states whose value changed since they were
         // set in this command buffer, pipeline binds between them or not; 0: all of them after a bind or a change
         static int diff = -1;
         if (diff < 0) diff = rt_knob("DYN_DIFF", "1");
@@ -900,12 +900,12 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     vk_exec_oq_draw(ex);
     if (vk_pt_enabled() && vk_pt_draw_mode()) vk_pt_draw(ex->cb, s.vs, s.fs);
     if (vk_spec_census_on()) spec_census(ex, vs, NVN_STAGE_VS), spec_census(ex, fs, NVN_STAGE_FS);
-    if (seg_cap) seg_cap_draw(ex, info, p, vs, has_fs ? fs : NULL, fbl, feedback_wmask(ex, &s));   // MKW_SEG
+    if (seg_cap) seg_cap_draw(ex, info, p, vs, has_fs ? fs : NULL, fbl, feedback_wmask(ex, &s));   // MTF_SEG
     PD_MARK(PD_VB);
     return 1;
 }
 
-// MKW_SEG (vk_exec_seg.c): what prepare_draw_ex and op_draw / op_draw_idx do for a draw of a segment replayed from its
+// MTF_SEG (vk_exec_seg.c): what prepare_draw_ex and op_draw / op_draw_idx do for a draw of a segment replayed from its
 // secondary, which recorded everything else: the census and memos the draw feeds, the feedback state, its rows.
 int vk_exec_seg_fill(VkExec *ex, const SegDraw *d, uint32_t op, const void *payload, uint8_t *rows) {
     if (op == OP_DRAW) {

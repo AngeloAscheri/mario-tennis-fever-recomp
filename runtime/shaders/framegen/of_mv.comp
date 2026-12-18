@@ -3,7 +3,7 @@
 // FSR's render pixels without reintroducing jitter from the resolved source images. The hardware baseline uses the
 // cell directly; interpolating vectors across an object boundary would mix the driver's and the road's motion.
 //
-// MKW_FG_NVOF_GEOMETRY keeps the stored depth of static geometry on the camera's reprojected motion. Image optical
+// MTF_FG_NVOF_GEOMETRY keeps the stored depth of static geometry on the camera's reprojected motion. Image optical
 // flow follows a moving shadow over the road even though both frames' depth describe the road. The reprojection matrix
 // and the current/previous R32 depth copies are already free of temporal viewport jitter. A current depth sample agrees
 // with the previous world point only when the camera predicts the previous depth there within the relative tolerance;

@@ -1,8 +1,8 @@
-// MKW_REPLAY_PAR (default 1 with 4 or more physical cores, 0 below; "ab": in the B blocks): one submission's replay
+// MTF_REPLAY_PAR (default 1 with 4 or more physical cores, 0 below; "ab": in the B blocks): one submission's replay
 // recorded on several threads. The game
 // sends a race frame as one NVN command buffer of 2,500-3,100 draws, and one thread records it in 16-23 ms
 //. Here a light walk follows the replay state through the submission's ops
-// without recording (0.5 ms a race frame, walk1) and cuts them into chunks of MKW_REPLAY_PAR_DRAWS draws and
+// without recording (0.5 ms a race frame, walk1) and cuts them into chunks of MTF_REPLAY_PAR_DRAWS draws and
 // dispatches, keeping a copy of the state (VkExec) at each cut. The chunks are recorded at once, each on a thread with
 // its copy into a command buffer of its own (vk_exec_chunk_begin starts it as a split does: nothing bound), the
 // replay thread taking chunks too. The replay thread sends the chunks to the queue in order as they are ready
@@ -23,18 +23,18 @@
 //   their replay position (vk_usnap.c), and the join records again, in order, each chunk that bound a copy at a
 //   position after a drop (fix_order). Dropping the recently written regions ahead instead made the draws before the
 //   write read guest memory: black as well (img-rev2).
-// - The walk hands each chunk out as soon as it is past its end (MKW_REPLAY_PAR_PIPE): walking the whole submission
+// - The walk hands each chunk out as soon as it is past its end (MTF_REPLAY_PAR_PIPE): walking the whole submission
 //   first left the GPU idle for the walk (2.1 ms a race submission on the i5-8400) and the frame +0.8 ms with chunks
-//   although the GPU was busy 1.6-4.5 ms less (tl60a/tl60b, GTX 1050 Ti with MKW_FPS=60). A prescan rules out first
+//   although the GPU was busy 1.6-4.5 ms less (tl60a/tl60b, GTX 1050 Ti with MTF_FPS=60). A prescan rules out first
 //   the ops the walk could not leave once chunks are out (samples-passed reports and resets), keeps cuts for the
-//   queue switches and lists the texture slots, all checked before the walk (MKW_REPLAY_PAR_PRECHECK).
-// - A serial head (MKW_REPLAY_PAR_HEAD, 256 draws; 0 off): the replay thread records the submission's start itself,
-//   as the serial replay does (its first part sent after MKW_SPLIT_US), up to the first target change after that many
+//   queue switches and lists the texture slots, all checked before the walk (MTF_REPLAY_PAR_PRECHECK).
+// - A serial head (MTF_REPLAY_PAR_HEAD, 256 draws; 0 off): the replay thread records the submission's start itself,
+//   as the serial replay does (its first part sent after MTF_SPLIT_US), up to the first target change after that many
 //   draws; the prescan and the slot check then run while the GPU works on it. Before them, the GPU waited for both
 //   and for chunk 0 on another thread: it began 5.4-6.3 ms after the game's last submit against ~2.4 serial, and the
-//   frame was +3.8 ms with chunks (pp63a/pp63b, GTX 1050 Ti, 1 player, MKW_FPS=60). With the head it begins 1.5-2.4
+//   frame was +3.8 ms with chunks (pp63a/pp63b, GTX 1050 Ti, 1 player, MTF_FPS=60). With the head it begins 1.5-2.4
 //   ms after, as serial, and the frame is +0.28 ms with the scene balanced, within noise (hd3a/hd3b).
-// MKW_REPLAY_WALK=1 (diagnosis): the walk alone, timed, without chunks.
+// MTF_REPLAY_WALK=1 (diagnosis): the walk alone, timed, without chunks.
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +55,7 @@
 #define MAX_CHUNKS VK_SPLIT_EXTRA
 #define MAX_THREADS 16
 #define DIMG_MAX 128
-#define COST_CB 32       // MKW_REPLAY_PAR_COST: draws a bucket of the cost profile
+#define COST_CB 32       // MTF_REPLAY_PAR_COST: draws a bucket of the cost profile
 #define COST_NB 512      // buckets (16,384 draws; a race submission has 2,100-3,100, ~10,500 with 4 players)
 #define COST_SLOTS 4     // profiles, for submissions of different sizes in one frame
 
@@ -70,15 +70,15 @@ typedef struct {
     VkExec *ex;           // replay state at that op (the chunk's own copy, changed by its recording)
     VkExec *ex0;          // the same, kept for a second recording
     uint64_t op0;         // ops of the submission before it (its replay positions follow, vk_exec_op_pos)
-    int d0;               // the walk's draws before it (MKW_TRACE=perf: draws per chunk)
+    int d0;               // the walk's draws before it (MTF_TRACE=perf: draws per chunk)
     int upd0, cond0;      // inline uniform updates and conditions of the submission before it
     int dimg0;            // depth images bound before it (P.dimg; -1: more than DIMG_MAX)
     VkCommandBuffer cb;
-    uint64_t ns;          // its first recording's time (MKW_REPLAY_PAR_COST learns from it)
-    double pred0;         // the walk's predicted cost at its start (MKW_REPLAY_PAR_COST, P.cost_run)
+    uint64_t ns;          // its first recording's time (MTF_REPLAY_PAR_COST learns from it)
+    double pred0;         // the walk's predicted cost at its start (MTF_REPLAY_PAR_COST, P.cost_run)
     uint64_t drops;       // uniform snapshot drops it made
     VkCompletionList done; // its completion callbacks, added in chunk order once every chunk is recorded
-    VkExecFrame counters;  // its MKW_TRACE=gfx frame counters, summed into vk_exec_frame_all at the join
+    VkExecFrame counters;  // its MTF_TRACE=gfx frame counters, summed into vk_exec_frame_all at the join
     VkUsnapLog ulog;       // the uniform snapshot regions it bound from the copy and those it dropped
 } Chunk;
 
@@ -95,9 +95,9 @@ enum { WHY_REPORT, WHY_RESET, WHY_COND, WHY_QUEUE, WHY_FEW, WHY_BUSY, WHY_TEMPOR
 
 static struct {
     int mode, walk_diag, threads, chunk_draws, first_draws, reverse, warm, depth_off;
-    int order[MAX_CHUNKS], norder;   // MKW_REPLAY_PAR_ORDER=a,b,c...: the first chunks taken in that order
-    int cut, cut_op;                 // MKW_REPLAY_PAR_CUT, MKW_REPLAY_PAR_CUT_OP
-    int oplog[2];                    // MKW_REPLAY_PAR_OPLOG
+    int order[MAX_CHUNKS], norder;   // MTF_REPLAY_PAR_ORDER=a,b,c...: the first chunks taken in that order
+    int cut, cut_op;                 // MTF_REPLAY_PAR_CUT, MTF_REPLAY_PAR_CUT_OP
+    int oplog[2];                    // MTF_REPLAY_PAR_OPLOG
     uint64_t subs;
     // the plan of the submission being recorded
     Chunk ch[MAX_CHUNKS];
@@ -137,7 +137,7 @@ static struct {
     uint64_t n_inpass;    // chunks cut inside a pass (at twice their draws without a target change)
     uint64_t n_qcut;      // chunks cut at a queue switch
     uint64_t n_pre, pre_ns;   // slots checked ahead, and the time (precheck)
-    uint64_t prescan_ns, plan_ns, chunk_add_ns, set_rt_ns, usnap_join_ns;   // MKW_TRACE=perf walk breakdown
+    uint64_t prescan_ns, plan_ns, chunk_add_ns, set_rt_ns, usnap_join_ns;   // MTF_TRACE=perf walk breakdown
     uint64_t work_ns, max_work_ns;   // chunk_record on every thread, summed (atomic), and the longest chunk
     // per chunk index (atomic): recording time, time from the job's start to its end, chunks; and its draws (walk).
     // A Grand Prix submission's longest chunk took 4.5-6.7 ms of ~20 summed over 13 (tl-gp-1080, 27/11/2026): which
@@ -148,26 +148,26 @@ static struct {
     // where the first send waits (summed over submissions): chunk 0's draws, walk start to its hand-out, to its record
     uint64_t t_walk, ch0_draws, ch0_pub_ns, ch0_rdy_ns;
     int wdraws;           // the walk's draws so far
-    int precheck;         // MKW_REPLAY_PAR_PRECHECK (default 1)
-    int inpass;           // MKW_REPLAY_PAR_INPASS (default 1): those cuts made
-    int threads_a, threads_now;   // MKW_REPLAY_PAR_THREADS_B: chunk threads in the A blocks, and this job's
-    int inpass_one;       // MKW_REPLAY_PAR_INPASS_ONE: a pass cut at the chunk's draws, not twice them (knob)
-    // MKW_REPLAY_PAR_PIPE: chunks handed out while the walk goes on (pipe_now: in this submission)
+    int precheck;         // MTF_REPLAY_PAR_PRECHECK (default 1)
+    int inpass;           // MTF_REPLAY_PAR_INPASS (default 1): those cuts made
+    int threads_a, threads_now;   // MTF_REPLAY_PAR_THREADS_B: chunk threads in the A blocks, and this job's
+    int inpass_one;       // MTF_REPLAY_PAR_INPASS_ONE: a pass cut at the chunk's draws, not twice them (knob)
+    // MTF_REPLAY_PAR_PIPE: chunks handed out while the walk goes on (pipe_now: in this submission)
     int pipe, pipe_now;
-    int ew, ew_now;   // MKW_EARLY_WALK
+    int ew, ew_now;   // MTF_EARLY_WALK
     int avail;            // chunks handed out (the walk is past their end); the others wait for it
     int walking;          // the walk of the job is not done: chunks past avail may still come
     int pre_from;         // tids[] checked ahead up to here
     int qleft;            // the submission's OP_QUEUE ops the walk has not reached: cuts kept for them
     uint64_t n_pipe;      // submissions whose first chunk was handed out before the walk ended
-    int head_draws;       // MKW_REPLAY_PAR_HEAD
-    int head_ab;          // MKW_REPLAY_PAR_HEAD=ab[:N]: N (256) draws in the A blocks, no head in the B blocks
+    int head_draws;       // MTF_REPLAY_PAR_HEAD
+    int head_ab;          // MTF_REPLAY_PAR_HEAD=ab[:N]: N (256) draws in the A blocks, no head in the B blocks
     int head_now;         // the walk is still in the serial head (the replay thread records each op)
     int head_at;          // the walk's draws where the head ended (chunk 0 starts there); -1: no head ended
     uint64_t n_head, head_ndraws, head_ns;   // heads ended, their draws and time
-    VkExecShadow shc;     // MKW_SHADOW_DRAWS census of the walk past the head (vk_exec_shadow_walk), applied with chunks
+    VkExecShadow shc;     // MTF_SHADOW_DRAWS census of the walk past the head (vk_exec_shadow_walk), applied with chunks
     int pre_draws;        // the draws prescan passed (from where it began)
-    // MKW_REPLAY_PAR_COST (cost_begin): the knob; this walk cuts by cost too; its profile, the predicted ns of the walk
+    // MTF_REPLAY_PAR_COST (cost_begin): the knob; this walk cuts by cost too; its profile, the predicted ns of the walk
     // past the head and a chunk's cap; ns a draw where the profile has none
     int cost, cost_now, cost_slot;
     double cost_run, cost_cap;
@@ -233,9 +233,9 @@ static inline int settle_trusted(Pos *p, const uint64_t *handles, int n) {
     return settle(p, handles, n);
 }
 
-// MKW_EARLY_WALK (default 1; "ab"): MKW_EARLY_PART's walk of what the submission writes (vk_exec_early.c) on its own
+// MTF_EARLY_WALK (default 1; "ab"): MTF_EARLY_PART's walk of what the submission writes (vk_exec_early.c) on its own
 // thread, begun with the submission, instead of inside plan. In plan it ended with plan's walk, and every part sent
-// before that (MKW_REPLAY_PAR_PIPE hands chunks out during the walk) could make no page final: the shadow cascades'
+// before that (MTF_REPLAY_PAR_PIPE hands chunks out during the walk) could make no page final: the shadow cascades'
 // block, written by dispatches at ops 1 142-1 394 of ~52 000 (chunk 0, ready ~1 ms in), was final only with the last
 // part, plan's walk taking 8-20 ms a frame (wcasc4, GTX 1050 Ti). The writes alone take 0.74 ms a submission.
 // Positions: the op's ordinal in settle's order from the first, as plan's (plan_ops + 1) and vk_exec_op_pos.
@@ -270,8 +270,8 @@ static void early_walk(void *u) {
 
 static void early_walk_start(uint64_t fence, const uint64_t *handles, int n) {
     static int started;
-    if (!started && !(started = plat_thread_spawn(early_walk, NULL, "mkw-early-walk", 0)))
-        rt_fatal("vk: cannot start the early part's walk thread (MKW_EARLY_WALK=0 runs it in the replay's walk)");
+    if (!started && !(started = plat_thread_spawn(early_walk, NULL, "mtf-early-walk", 0)))
+        rt_fatal("vk: cannot start the early part's walk thread (MTF_EARLY_WALK=0 runs it in the replay's walk)");
     vk_exec_early_begin(fence);   // the list emptied here, on the replay thread, before the thread fills it
     plat_mutex_lock(&EW.m);
     EW.handles = handles, EW.n = n, EW.go = 1, EW.busy = 1;
@@ -319,8 +319,8 @@ static void tid_note(const uint64_t *hs, int n, const void *tex_pool, const void
 // each slot's first binding on a chunk's thread, where all of them took the lock (lpc1: 142 ms a second of waits on
 // tex_lock with chunks, 5.5 serial). The check answers from the submission's write-watch snapshot, so making it
 // earlier in the submission changes nothing; a slot bound and never sampled is checked as well. The chunks then find
-// each slot checked (vk_texture_checked) and skip the lock. MKW_REPLAY_PAR_PRECHECK=0: as before, to measure.
-// With MKW_REPLAY_PAR_PIPE, the slots noted since the last call, before the chunks holding them are handed out.
+// each slot checked (vk_texture_checked) and skip the lock. MTF_REPLAY_PAR_PRECHECK=0: as before, to measure.
+// With MTF_REPLAY_PAR_PIPE, the slots noted since the last call, before the chunks holding them are handed out.
 static void precheck(void) {
     if (P.pre_from >= P.ntid) return;
     uint64_t t0 = kern_now_ns();
@@ -335,7 +335,7 @@ static void send_ready(int wait);
 // The job: its chunks become takeable as they are handed out (P.avail), by the threads woken here.
 static void job_start(void) {
     uint64_t u0 = kern_now_ns();
-    vk_usnap_join();   // MKW_USNAP_SPLIT: the chunks bind from the whole snapshot
+    vk_usnap_join();   // MTF_USNAP_SPLIT: the chunks bind from the whole snapshot
     P.usnap_join_ns += kern_now_ns() - u0;
     P.t_job = kern_now_ns();
     for (int k = 0; k < MAX_CHUNKS; k++) __atomic_store_n(&P.ready[k], 0, __ATOMIC_RELEASE);
@@ -348,7 +348,7 @@ static void job_start(void) {
     plat_mutex_unlock(&P.lock);
 }
 
-// MKW_REPLAY_PAR_PIPE: chunks before `upto` are complete (the walk added the one after them): checked ahead, handed
+// MTF_REPLAY_PAR_PIPE: chunks before `upto` are complete (the walk added the one after them): checked ahead, handed
 // out to the threads, and the ready ones sent. The walk went first in full and the GPU got nothing until it ended:
 // 2.1 ms a race submission on the i5-8400, the GPU idle 4.3 ms more a frame than serial (tl60a, 16/11/2026).
 static void publish(int upto) {
@@ -431,7 +431,7 @@ static void chunk_add(const Pos *p, const VkExec *st) {
     P.chunk_add_ns += kern_now_ns() - ca0;
 }
 
-// Draws of chunk k: the first ones grow from MKW_REPLAY_PAR_FIRST (64, doubling) up to C, so the GPU starts about as
+// Draws of chunk k: the first ones grow from MTF_REPLAY_PAR_FIRST (64, doubling) up to C, so the GPU starts about as
 // early as with the serial replay's 64-draw parts. With C draws from the first chunk the GPU waited for the whole
 // first chunk, ~3-4 ms with every thread recording (pab2/pab2i: fence wait +3.5 ms, GPU busy +0.8).
 // The rest of the submission from chunk 0's start, recorded serially on the replay thread: after a serial head, when
@@ -454,7 +454,7 @@ static int head_stop(const op_hdr *h, const void *a) {
     return 0;
 }
 
-static void cost_begin(int draws, int from);   // MKW_REPLAY_PAR_COST (below)
+static void cost_begin(int draws, int from);   // MTF_REPLAY_PAR_COST (below)
 
 // The serial head ends at op `at` (the replay state there is w's): chunk 0 starts there, and the prescan and slot
 // check cover the rest. 0: the rest stays serial (vk_exec_par records it, serial_rest).
@@ -466,16 +466,16 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     P.head_now = 0, P.head_at = draws;
     vk_exec_shadow_walk(&P.shc, NULL, VK_SHADOW_BEGIN);   // the head's draws were counted as recorded
     P.n_head++, P.head_ndraws += (uint64_t)draws, P.head_ns += kern_now_ns() - P.t_walk;
-    simtrace("he", P.fence, (uint64_t)draws, 0);   // MKW_SIMTRACE: the serial head ends (prescan and slot check next)
+    simtrace("he", P.fence, (uint64_t)draws, 0);   // MTF_SIMTRACE: the serial head ends (prescan and slot check next)
     int nupd, ncond, nq;
     tid_reset();
     if (P.precheck)
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(w->tex[s], 128, NULL, NULL);   // bound: slot ids already
     if (!prescan(w, at, P.handles, P.n, &nupd, &ncond, &nq)) return 0;
-    cost_begin(draws + P.pre_draws, draws);   // MKW_REPLAY_PAR_COST: the chunks start here
+    cost_begin(draws + P.pre_draws, draws);   // MTF_REPLAY_PAR_COST: the chunks start here
     c->pred0 = P.cost_run;
     if (P.precheck) precheck();
-    simtrace("pk", P.fence, 0, 0);   // MKW_SIMTRACE: prescan and slot check done
+    simtrace("pk", P.fence, 0, 0);   // MTF_SIMTRACE: prescan and slot check done
     nupd += P.nupd, ncond += P.ncond;
     if (nupd > P.cupd && !(P.upd = realloc(P.upd, sizeof *P.upd * (size_t)(P.cupd = nupd + 1024))))
         rt_fatal("vk: out of memory (replay chunks)");
@@ -492,7 +492,7 @@ static int chunk_size(int k, int C) {
     return s < C ? s : C;
 }
 
-// MKW_REPLAY_PAR_COST (off by default; "ab"): chunks cut by what their draws cost as well as by their count. A
+// MTF_REPLAY_PAR_COST (off by default; "ab"): chunks cut by what their draws cost as well as by their count. A
 // race submission's draws do not cost alike: in a 1-player Grand Prix after 54431c7e, chunk 6 recorded 370 draws in
 // 1.68 ms and chunk 3 324 in 0.79 (0.29 against 0.15 us an op), and chunk 6 was ready last in 66 of 181 windows,
 // 0.41 ms after the one before it (median, p90 0.85; 5900X, 5 threads, ch-base-2, 08/12/2026). The submission is about
@@ -500,7 +500,7 @@ static int chunk_size(int k, int C) {
 // that stretch costs; the next walk adds up that cost draw by draw and also cuts, where the draw count allows a cut,
 // once a chunk would cost more than an even share of the whole over the threads and one (cost_begin). It adds cuts
 // only where a chunk is long, so the cheap chunks stay as they are. In-race A/B, a plain and an inverted run paired by
-// world clock (ch-cost-60a/60b, 139 pairs, 1 player, 1440p, MKW_FPS=60, 3080 Ti): replay -0.74 ms a frame (median
+// world clock (ch-cost-60a/60b, 139 pairs, 1 player, 1440p, MTF_FPS=60, 3080 Ti): replay -0.74 ms a frame (median
 // -0.80, better in 83 % of the pairs), the wait for chunks after the walk -0.69, GPU +0.03 (median -0.01), 1.3 more
 // chunks a submission, the frame unchanged (held at 60). With 4 players no chunk comes near the cap (~1 ms against ~5)
 // and cost_begin leaves the walk as it was (sp4-cost-a). Off by default: each chunk more ends its pass behind a full
@@ -555,7 +555,7 @@ static void cost_begin(int draws, int from) {
         if (b - b0 >= wb) win -= cost_bucket(b - wb, from, draws);
         if (win > top) top = win;
     }
-    // Target cap when MKW_REPLAY_PAR_COST is enabled: for large submissions (>= 2200 draws), heavy tail chunks
+    // Target cap when MTF_REPLAY_PAR_COST is enabled: for large submissions (>= 2200 draws), heavy tail chunks
     // (~2.5-3.3 ms) started late in the walk delay job completion past every other worker. Using 2.6x (threads + 1)
     // with a 1.2 ms floor splits those multi-millisecond tail chunks in parallel (paired A/B p7-ab-costcap, Ryzen 5
     // 5600 6C/12T 2P 1080p: replay -1.29 ms, frame -0.77 ms mean / -0.99 ms median, speed +0.030x, gpu +0.07 ms).
@@ -620,7 +620,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     *w = *ex0;
     P.nch = P.nupd = P.ncond = P.cplan.n = 0;
     P.plan_ops = 0;
-    if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
+    if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MTF_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
     P.wq.n = 0, P.wq.cur = 0;   // as the serial replay's, per submission (vk_exec_record)
     if (!P.pipe_now) tid_reset();   // (with it, prescan noted and checked them all)
@@ -789,7 +789,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 ((w->rt.depth && (!w->rt.n || !w->rt.color[0])) || P.shc.was))
                 vk_exec_shadow_walk(&P.shc, w, VK_SHADOW_DRAW);
             if (pipe && !(draws & 31) && P.sent < P.avail) send_ready(0);   // the chunks done meanwhile
-            if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
+            if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MTF_REPLAY_PAR_COST (past the head only)
             int due = 0, by_cost = 0;
             if (!head && !cut_op && !cut) {
                 due = ++in_chunk >= inpass_mult * chunk_size(P.nch - 1, C);
@@ -826,7 +826,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 w->rt = *(const p_set_rt *)a, w->rt_resolved = 0;
                 // The targets' images, made now as the pass would make them (vk_texture_get): a chunk recorded before
                 // the one rendering a target samples it, and a target the game registers anew each frame had no image
-                // yet: the title's shadow map bound as a 32x32 stand-in, Mario lit wrong (dp01/dp10, MKW_DUMP).
+                // yet: the title's shadow map bound as a 32x32 stand-in, Mario lit wrong (dp01/dp10, MTF_DUMP).
                 uint64_t rt1 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
                 for (int i = 0; i < w->rt.n && i < 8; i++)
                     if (w->rt.color[i]) vk_texture_get(w->rt.color[i]);
@@ -933,7 +933,7 @@ static VkCommandBuffer chunk_cb(int t, uint64_t fence) {
     return s->cb;
 }
 
-// MKW_SEG: segments are cut by content, as recseq.py --keyed --cdc: before an anchor draw (its payload's hash is 0
+// MTF_SEG: segments are cut by content, as recseq.py --keyed --cdc: before an anchor draw (its payload's hash is 0
 // modulo SEG_ANCHOR) once SEG_MIN_CUT draws are in, or at SEG_DRAWS. Cut by count from a chunk's first draw they moved
 // with every chunk boundary and their ops were never seen again (race2pl, 28/11/2026: 7 % hits, 8459 of 13924 misses
 // with ops never seen; by content sim2-keyed found 91.1 %).
@@ -966,7 +966,7 @@ static int seg_gather(Pos p, uint64_t left, const op_hdr **ops, int *ndraws, Pos
 static void chunk_record(int k, int t, int again) {
     Chunk *c = &P.ch[k];
     VkExec *ex = c->ex;
-    if (t) cpuctr_tick(CPUCTR_CHUNKS_OUT);   // MKW_CPU_COUNTERS: a chunk thread between its chunks
+    if (t) cpuctr_tick(CPUCTR_CHUNKS_OUT);   // MTF_CPU_COUNTERS: a chunk thread between its chunks
     uint64_t w0 = kern_now_ns();
     if (again) *ex = *c->ex0, memset(&c->counters, 0, sizeof c->counters);   // the first recording is not submitted
     else *c->ex0 = *ex;
@@ -987,8 +987,8 @@ static void chunk_record(int k, int t, int again) {
     uint64_t d0 = vk_usnap_thread_drops();
     uint64_t ops = last ? UINT64_MAX : P.ch[k + 1].op0 - c->op0;   // up to the next chunk's first op
     Pos p = c->pos;
-    int seg = vk_exec_seg_mode(), seg_wait = 0;   // MKW_SEG: ops left of a stretch found not to be a segment
-    const op_hdr *seg_next = NULL;                // MKW_SEG: where the last segment ended: the next one may begin there
+    int seg = vk_exec_seg_mode(), seg_wait = 0;   // MTF_SEG: ops left of a stretch found not to be a segment
+    const op_hdr *seg_next = NULL;                // MTF_SEG: where the last segment ended: the next one may begin there
     while (ops-- && settle(&p, P.handles, P.n)) {
         const op_hdr *h = p.h;
         if (seg_wait) {
@@ -1014,15 +1014,15 @@ static void chunk_record(int k, int t, int again) {
             seg_wait = n ? n - 1 : 0;
         }
         p.h = nvn_op_next(h);
-        if (is_draw(h->op)) vk_exec_sec_draw(ex);   // MKW_SEC_DRAWS (vk_exec_sec.c)
+        if (is_draw(h->op)) vk_exec_sec_draw(ex);   // MTF_SEC_DRAWS (vk_exec_sec.c)
         if (h->op != OP_QUEUE) vk_exec_op(ex, h);   // the walk made the switch (plan): it ends this chunk
     }
     vk_exec_chunk_end(ex);
     // Ended here, on the thread whose pool it comes from: the replay thread that submits it must not touch it, as this
     // thread may then be recording its next chunk from the same pool (vk_sync_split_with).
     vkEndCommandBuffer(c->cb);
-    if (t) vk_exec_draw_timing_chunk();   // MKW_REPLAY_PAR_DRAW_TIMES: its stage times, apart from the replay thread's
-    vk_mem_count_flush();   // MKW_COUNT_LOCAL: this chunk's census counts
+    if (t) vk_exec_draw_timing_chunk();   // MTF_REPLAY_PAR_DRAW_TIMES: its stage times, apart from the replay thread's
+    vk_mem_count_flush();   // MTF_COUNT_LOCAL: this chunk's census counts
     vk_exec_cond_use(NULL, 0);
     vk_completion_defer(NULL);
     vk_exec_frame_cur = &vk_exec_frame_all;
@@ -1033,7 +1033,7 @@ static void chunk_record(int k, int t, int again) {
     uint64_t w = kern_now_ns() - w0, m = __atomic_load_n(&P.max_work_ns, __ATOMIC_RELAXED);
     if (!again) c->ns = w;   // (read by the replay thread once P.ready[k] says it is recorded: cost_learn)
     __atomic_fetch_add(&P.work_ns, w, __ATOMIC_RELAXED);
-    if (k < CH_STAT && !again) {   // MKW_TRACE=perf: which chunk of the submission is the long one, and when it is ready
+    if (k < CH_STAT && !again) {   // MTF_TRACE=perf: which chunk of the submission is the long one, and when it is ready
         __atomic_fetch_add(&P.ch_ns[k], w, __ATOMIC_RELAXED);
         __atomic_fetch_add(&P.ch_rdy[k], kern_now_ns() - P.t_job, __ATOMIC_RELAXED);
         __atomic_fetch_add(&P.ch_n[k], 1, __ATOMIC_RELAXED);
@@ -1045,7 +1045,7 @@ static void chunk_record(int k, int t, int again) {
 
 static void send_ready(int wait);
 
-// Chunk k once handed out (MKW_REPLAY_PAR_PIPE: the walk may still be before its end); 0 when the job has no chunk k.
+// Chunk k once handed out (MTF_REPLAY_PAR_PIPE: the walk may still be before its end); 0 when the job has no chunk k.
 static int chunk_wait(int k, uint32_t gen) {
     // (avail first: a later job bumps gen before it hands out anything, so a late thread sees the new gen here)
     if (k < __atomic_load_n(&P.avail, __ATOMIC_ACQUIRE) && __atomic_load_n(&P.gen, __ATOMIC_ACQUIRE) == gen) return 1;
@@ -1073,7 +1073,7 @@ int vk_exec_par_threads(void) { return P.subs ? P.threads : 0; }
 // A thread late from the previous job takes nothing of the next one: its generation no longer matches.
 static void take_chunks(int t, uint32_t gen) {
     int active = __atomic_load_n(&place_active, __ATOMIC_RELAXED);
-    if (t && active && t > active) return;   // MKW_REPLAY_L3: more threads than it has cores for
+    if (t && active && t > active) return;   // MTF_REPLAY_L3: more threads than it has cores for
     for (;;) {
         uint64_t v = __atomic_fetch_add(&P.next, 1, __ATOMIC_ACQ_REL);
         int k = (int)(uint32_t)v;
@@ -1111,7 +1111,7 @@ static void setup(void) {
     // On by default with 4+ physical cores: with the serial head it is neutral where the GPU sets the frame, with 1
     // player (hd3a/hd3b: +0.28 ms) and 2 (hd4a/hd4b: +0.50 ms, the recording 34 -> 30 ms), i5-8400 with 6 cores and
     // a GTX 1050 Ti; it gains where the recording sets it, as in split screen on 4 cores: a Ryzen 9 5900X held to
-    // cores 0-3 by its affinity, RTX 3080 Ti, 1440p, MKW_REPLAY_PAR=ab and its inverted twin, windows paired by world
+    // cores 0-3 by its affinity, RTX 3080 Ti, 1440p, MTF_REPLAY_PAR=ab and its inverted twin, windows paired by world
     // clock (08/12/2026). With their SMT siblings (3 chunk threads) 4 players -8.97 ms a frame (33.9 -> 25.0, game
     // speed 0.45x -> 0.63x), 2 players -1.24 and -1.74 in two pairs (18.8 -> 17.6, at the 60 fps cap), 1 player at
     // the cap either way but at full speed (0.97-0.99x -> 1.00x; the replay -2.30 ms, the GPU +0.23); without them
@@ -1120,38 +1120,38 @@ static void setup(void) {
     // APU's CPU and GPU share one power budget that a desktop CPU cannot show. 0 when the core count is unknown.
     uint64_t all, first;
     P.mode = rt_knob("REPLAY_PAR", plat_cpu_cores(&all, &first) >= 4 ? "1" : "0");
-    const char *e = cfg_get("MKW_REPLAY_WALK");
+    const char *e = cfg_get("MTF_REPLAY_WALK");
     P.walk_diag = e && atoi(e) > 0;
-    e = cfg_get("MKW_REPLAY_PAR_DRAWS");
+    e = cfg_get("MTF_REPLAY_PAR_DRAWS");
     P.chunk_draws = e && atoi(e) > 0 ? atoi(e) : 384;
-    // MKW_REPLAY_PAR_WARM (120): submissions replayed serially first, so the lazily set up switches and caches settle.
-    // mkw --replay sets 0: a capture holds 12-16 submissions, and with 120 none was ever recorded in chunks.
-    e = cfg_get("MKW_REPLAY_PAR_WARM");
+    // MTF_REPLAY_PAR_WARM (120): submissions replayed serially first, so the lazily set up switches and caches settle.
+    // mtf --replay sets 0: a capture holds 12-16 submissions, and with 120 none was ever recorded in chunks.
+    e = cfg_get("MTF_REPLAY_PAR_WARM");
     P.warm = e ? atoi(e) : 120;
-    e = cfg_get("MKW_REPLAY_PAR_FIRST");   // the first chunk's draws, doubling up to MKW_REPLAY_PAR_DRAWS; 0: all equal
+    e = cfg_get("MTF_REPLAY_PAR_FIRST");   // the first chunk's draws, doubling up to MTF_REPLAY_PAR_DRAWS; 0: all equal
     P.first_draws = e ? atoi(e) : 64;
-    // MKW_REPLAY_PAR_INPASS=0 (a measurement): no cut inside a pass, only where the target changes. Those cuts store
+    // MTF_REPLAY_PAR_INPASS=0 (a measurement): no cut inside a pass, only where the target changes. Those cuts store
     // and load the pass's targets again behind a full barrier (pab3); with them the GPU went +1.6-1.9 ms a frame on the
     // 660M (cut2) and +3 on the GTX 1050 Ti (wpar1).
     P.inpass = rt_knob("REPLAY_PAR_INPASS", "1") != 0;
-    // MKW_REPLAY_PAR_INPASS_ONE ("ab" in the B blocks): a long pass is cut once it has the chunk's draws, not twice
-    // them. Why (w60b, GTX 1050 Ti, 1 player, MKW_FPS=60): the race submission's long pass made a 768-draw chunk of
+    // MTF_REPLAY_PAR_INPASS_ONE ("ab" in the B blocks): a long pass is cut once it has the chunk's draws, not twice
+    // them. Why (w60b, GTX 1050 Ti, 1 player, MTF_FPS=60): the race submission's long pass made a 768-draw chunk of
     // ~9 us a draw, 6.7-7.1 ms recording against 0.2-1.9 for every other chunk, ready 9-9.4 ms after the job began
     // while the rest were by 5.6: the replay's tail after the game's last submit waited for it alone. A/B w60ab (same
     // card, 120 pairs of 1 s blocks): frame -0.89 ms +-0.29, replay -0.96 +-0.20, fence wait unchanged. On by default.
     P.inpass_one = rt_knob("REPLAY_PAR_INPASS_ONE", "1");
     P.cost = rt_knob("REPLAY_PAR_COST", "0");   // ("ab": by cost in the B blocks; the profile is learned in both)
     P.precheck = rt_knob("REPLAY_PAR_PRECHECK", "1") != 0;
-    // MKW_REPLAY_PAR_PIPE (default 1; "ab"; 0: the walk in full first, as before 16/11/2026): each chunk handed out
+    // MTF_REPLAY_PAR_PIPE (default 1; "ab"; 0: the walk in full first, as before 16/11/2026): each chunk handed out
     // to the threads, and sent when ready, as soon as the walk is past its end (publish).
     P.pipe = rt_knob("REPLAY_PAR_PIPE", "1");
     P.ew = rt_knob("EARLY_WALK", "1");   // (early_walk)
     // draws of the serial head (with PIPE and threads); 0: none; "ab[:N]": N in the A blocks, none in the B blocks
-    e = cfg_get("MKW_REPLAY_PAR_HEAD");
+    e = cfg_get("MTF_REPLAY_PAR_HEAD");
     P.head_ab = e && !strncmp(e, "ab", 2);
     if (P.head_ab) e = e[2] == ':' ? e + 3 : NULL;
     P.head_draws = e ? atoi(e) : 256;
-    e = cfg_get("MKW_REPLAY_PAR_THREADS");   // threads besides the replay thread
+    e = cfg_get("MTF_REPLAY_PAR_THREADS");   // threads besides the replay thread
     uint32_t cpus = plat_cpu_count();
     // 5 from 12 logical CPUs: in a 2-player race the replay waited 6.3 ms a frame for its chunks with the 3 threads
     // busy 6.4 ms each (off-CPU profile, sim2-off2); with 5 its median went from 15.4-15.9 ms to 13.9 and the frame
@@ -1159,46 +1159,46 @@ static void setup(void) {
     // sim2-tr and sim2-notr).
     P.threads = e ? atoi(e) : cpus >= 12 ? 5 : cpus >= 8 ? 3 : cpus >= 4 ? 2 : 1;
     if (P.threads < 0) P.threads = 0;   // 0: the chunks in order on the replay thread (a check of the chunking alone)
-    // MKW_REPLAY_PAR_DEPTH=0 (a measurement): as before 07/11/2026, chunks after the first clear depth layer by layer
+    // MTF_REPLAY_PAR_DEPTH=0 (a measurement): as before 07/11/2026, chunks after the first clear depth layer by layer
     // and are cut between the layers of one depth image.
-    e = cfg_get("MKW_REPLAY_PAR_DEPTH");
+    e = cfg_get("MTF_REPLAY_PAR_DEPTH");
     P.depth_off = e && !atoi(e);
-    // MKW_REPLAY_PAR_ORDER=reverse (diagnosis): chunks taken last first; with no threads, out of order without any
+    // MTF_REPLAY_PAR_ORDER=reverse (diagnosis): chunks taken last first; with no threads, out of order without any
     // concurrency: whether a fault comes from the order chunks are recorded in or from threads racing.
-    e = cfg_get("MKW_REPLAY_PAR_ORDER");
+    e = cfg_get("MTF_REPLAY_PAR_ORDER");
     P.reverse = e && !strcmp(e, "reverse");
-    // MKW_REPLAY_PAR_CUT=X (diagnosis): two chunks, cut after the submission's X-th draw. With ORDER=1,0 and no threads
+    // MTF_REPLAY_PAR_CUT=X (diagnosis): two chunks, cut after the submission's X-th draw. With ORDER=1,0 and no threads
     // a fault from the recording order shows for X between the op that changes some state and the one reading it:
     // two searches over X find both.
-    // MKW_REPLAY_PAR_OPLOG=from,to (diagnosis): the walk logs every op after draw `from` up to draw `to`.
-    e = cfg_get("MKW_REPLAY_PAR_OPLOG");
+    // MTF_REPLAY_PAR_OPLOG=from,to (diagnosis): the walk logs every op after draw `from` up to draw `to`.
+    e = cfg_get("MTF_REPLAY_PAR_OPLOG");
     if (e) P.oplog[0] = atoi(e), P.oplog[1] = strchr(e, ',') ? atoi(strchr(e, ',') + 1) : P.oplog[0];
-    e = cfg_get("MKW_REPLAY_PAR_CUT");
+    e = cfg_get("MTF_REPLAY_PAR_CUT");
     P.cut = e ? atoi(e) : 0;
-    // MKW_REPLAY_PAR_CUT_OP=X (diagnosis): as CUT, cut before the submission's X-th op (OPLOG numbers them): the op that
+    // MTF_REPLAY_PAR_CUT_OP=X (diagnosis): as CUT, cut before the submission's X-th op (OPLOG numbers them): the op that
     // changes some state and the one that reads it, not just their draws.
-    e = cfg_get("MKW_REPLAY_PAR_CUT_OP");
+    e = cfg_get("MTF_REPLAY_PAR_CUT_OP");
     P.cut_op = e ? atoi(e) : 0;
-    e = cfg_get("MKW_REPLAY_PAR_ORDER");
-    // MKW_REPLAY_PAR_ORDER=1,0,2 (diagnosis): the first chunks of each submission taken in that order, the rest in
+    e = cfg_get("MTF_REPLAY_PAR_ORDER");
+    // MTF_REPLAY_PAR_ORDER=1,0,2 (diagnosis): the first chunks of each submission taken in that order, the rest in
     // order; with no threads it tells which pair of chunks a fault from the recording order lies in.
     for (const char *s = e; s && !P.reverse && *s && P.norder < MAX_CHUNKS; s += strcspn(s, ","), s += *s == ',')
         P.order[P.norder++] = atoi(s);
-    // MKW_REPLAY_PAR_THREADS_B=N (with MKW_AB, a measurement): N chunk threads in the B blocks, the default in the A
+    // MTF_REPLAY_PAR_THREADS_B=N (with MTF_AB, a measurement): N chunk threads in the B blocks, the default in the A
     // blocks; all N are made and placed, the extra ones idle in A.
-    e = cfg_get("MKW_REPLAY_PAR_THREADS_B");
+    e = cfg_get("MTF_REPLAY_PAR_THREADS_B");
     P.threads_a = P.threads;
     if (e && atoi(e) > P.threads) P.threads = atoi(e);
     if (P.threads > MAX_THREADS) P.threads = MAX_THREADS;
     if (P.threads_a > P.threads) P.threads_a = P.threads;
     P.threads_now = P.threads;
-    if (P.threads_a < P.threads) rt_log("vk: replay chunks: %d threads in the A blocks, %d in the B blocks (MKW_REPLAY_PAR_THREADS_B)", P.threads_a, P.threads);
-    if (P.walk_diag) rt_log("vk: light walk of each submission before its replay (MKW_REPLAY_WALK, a measurement)");
+    if (P.threads_a < P.threads) rt_log("vk: replay chunks: %d threads in the A blocks, %d in the B blocks (MTF_REPLAY_PAR_THREADS_B)", P.threads_a, P.threads);
+    if (P.walk_diag) rt_log("vk: light walk of each submission before its replay (MTF_REPLAY_WALK, a measurement)");
     if (!P.mode) return;
     plat_cond_init(&P.work), plat_cond_init(&P.finished);
     for (int t = 1; t <= P.threads; t++)
         if (!plat_thread_spawn(worker_main, (void *)(intptr_t)t, "vk chunks", 0)) rt_fatal("vk: cannot start a replay chunk thread");
-    rt_log("vk: replay in chunks of %d draws on %d threads besides the replay thread%s (MKW_REPLAY_PAR)", P.chunk_draws,
+    rt_log("vk: replay in chunks of %d draws on %d threads besides the replay thread%s (MTF_REPLAY_PAR)", P.chunk_draws,
            P.threads, P.mode == 2 ? ", in the B blocks" : "");
 }
 
@@ -1225,7 +1225,7 @@ static void send_ready(int wait) {
                 plat_mutex_lock(&P.lock);
                 while (!__atomic_load_n(&P.ready[k], __ATOMIC_ACQUIRE)) plat_cond_wait(&P.finished, &P.lock);
                 plat_mutex_unlock(&P.lock);
-                cpuctr_add(CPUCTR_REPLAY, CPUCTR_WAIT, kern_now_ns() - q0);   // MKW_CPU_COUNTERS: waiting for a chunk
+                cpuctr_add(CPUCTR_REPLAY, CPUCTR_WAIT, kern_now_ns() - q0);   // MTF_CPU_COUNTERS: waiting for a chunk
             }
             Chunk *c = &P.ch[k];
             // the first recording was ended by its thread (chunk_record); the second is on this thread's pool
@@ -1247,7 +1247,7 @@ static void send_ready(int wait) {
             else vk_exec_pass_end(P.ex);
             P.first_ns += kern_now_ns() - P.t_job;
         }
-        // MKW_EARLY_PART: the ops before the next chunk are in the part (its start is known once it is handed out; one
+        // MTF_EARLY_PART: the ops before the next chunk are in the part (its start is known once it is handed out; one
         // less: an op cut at a chunk's start counts in it)
         int nx = P.sent < __atomic_load_n(&P.avail, __ATOMIC_ACQUIRE);
         vk_sync_split_cover(nx && P.ch[P.sent].op0 ? P.ch[P.sent].op0 - 1 : 0);
@@ -1267,8 +1267,8 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         if (d > P.max_rec_ns) P.max_rec_ns = d;
         return 0;
     }
-    // A frame dump (MKW_DUMP) records its copies into the command buffer being recorded: with chunk threads that is
-    // several at once, so it stays serial; with none (MKW_REPLAY_PAR_THREADS=0) the chunks may be dumped, in their order
+    // A frame dump (MTF_DUMP) records its copies into the command buffer being recorded: with chunk threads that is
+    // several at once, so it stays serial; with none (MTF_REPLAY_PAR_THREADS=0) the chunks may be dumped, in their order
     // (diag, which a dump also sets, still keeps them serial: the next step for the title's order fault).
     if (!P.mode || !RT_KNOB_ON(P.mode) || diag || (vk_dump_armed && P.threads) || P.subs <= (uint64_t)P.warm) return 0;
     if (vk_exec_oq_busy()) return P.n_serial[WHY_BUSY]++, 0;
@@ -1277,11 +1277,11 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     // last pass), which chunks recorded out of order on other threads would mix up: serial while it is on.
     if (vk_tmp_in_order()) return P.n_serial[WHY_TEMPORAL]++, 0;
     uint64_t t0 = kern_now_ns();
-    P.cost_now = 0, P.cost_run = 0;   // MKW_REPLAY_PAR_COST: set by cost_begin once a prescan knows the draws
+    P.cost_now = 0, P.cost_run = 0;   // MTF_REPLAY_PAR_COST: set by cost_begin once a prescan knows the draws
     if ((P.ew_now = RT_KNOB_ON(P.ew) && vk_exec_early_wanted())) early_walk_start(ex->fence, handles, n);
     P.handles = handles, P.n = n, P.fence = ex->fence, P.ex = ex, P.sent = 0, P.avail = 0, P.qleft = 0;
     vk_exec_written_share(ex);   // before the head: the chunk threads and this one note at the same fence
-    // MKW_REPLAY_PAR_PIPE: chunks handed out from the walk (publish) once prescan rules out an op it could not leave;
+    // MTF_REPLAY_PAR_PIPE: chunks handed out from the walk (publish) once prescan rules out an op it could not leave;
     // the diagnoses that pick the chunks' order need them all first
     P.pipe_now = RT_KNOB_ON(P.pipe) && !P.reverse && !P.norder;
     P.head_now = P.pipe_now && P.threads && P.head_draws > 0 && !(P.head_ab && rt_ab()), P.head_at = -1;
@@ -1294,7 +1294,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         Pos p0 = {0, 0, nvn_op_first(handles[0]), {0}};
         if (!prescan(ex, &p0, handles, n, &nupd, &ncond, &nq)) return 0;
         P.prescan_ns += kern_now_ns() - ps0;
-        cost_begin(P.pre_draws, 0);   // MKW_REPLAY_PAR_COST (without a head the chunks start at the first op)
+        cost_begin(P.pre_draws, 0);   // MTF_REPLAY_PAR_COST (without a head the chunks start at the first op)
         // Every slot checked here in one batch before plan() hands out chunk 0 (at ~0.05 ms), so workers start
         // recording immediately during plan() without contending on tex_lock.
         if (P.precheck) precheck();
@@ -1338,7 +1338,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         P.ch_draws[k] += (last ? P.plan_ops : P.ch[k + 1].op0) - P.ch[k].op0;
         P.ch_dr[k] += (uint64_t)((last ? P.plan_draws : P.ch[k + 1].d0) - P.ch[k].d0);
     }
-    if (P.cost) cost_learn();   // MKW_REPLAY_PAR_COST: every chunk is recorded (send_ready waited for them)
+    if (P.cost) cost_learn();   // MTF_REPLAY_PAR_COST: every chunk is recorded (send_ready waited for them)
     // The rest of the submission continues from the state after its last op, in the command buffer of the last send.
     VkExec keep = *ex;
     *ex = P.end;
@@ -1361,10 +1361,10 @@ int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
 }
 
 void vk_exec_par_log(void) {
-    vk_exec_sec_log();   // MKW_SEC_DRAWS (vk_exec_sec.c)
-    vk_exec_seg_log();   // MKW_SEG (vk_exec_seg.c)
+    vk_exec_sec_log();   // MTF_SEC_DRAWS (vk_exec_sec.c)
+    vk_exec_seg_log();   // MTF_SEG (vk_exec_seg.c)
     uint64_t frames = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), nf = frames - P.w_frames0;
-    if (!nf && P.n_par) nf = 1;   // mkw --replay's closing line: its presents may not count as frames
+    if (!nf && P.n_par) nf = 1;   // mtf --replay's closing line: its presents may not count as frames
     P.w_frames0 = frames;
     if (P.walk_diag && !P.mode && P.w_subs && nf)
         rt_log("perf: light walk %.3f ms per frame (%llu frames, %llu submissions, max %.3f ms each; %.0f draws per frame)",
@@ -1375,11 +1375,11 @@ void vk_exec_par_log(void) {
                "(under 2 chunks) %llu (counting on) %llu (temporal upscaler); in-order ops: report %llu reset %llu cond %llu queues %llu; per frame walk %.3f ms, chunks %.3f ms (max %.3f a submission); "
                "first send %.2f ms after the chunks start (a submission); "
                "uniform snapshot drops before the last chunk %llu, chunks recorded again for them %llu; conditions decided by the walk %llu; "
-               "cuts inside a pass %.1f, at a queue switch %.1f a submission (MKW_REPLAY_PAR_INPASS); "
-               "slots checked ahead %.0f per frame in %.3f ms (MKW_REPLAY_PAR_PRECHECK); "
-               "chunks handed out during the walk in %llu submissions (MKW_REPLAY_PAR_PIPE); first chunk %.0f draws, "
+               "cuts inside a pass %.1f, at a queue switch %.1f a submission (MTF_REPLAY_PAR_INPASS); "
+               "slots checked ahead %.0f per frame in %.3f ms (MTF_REPLAY_PAR_PRECHECK); "
+               "chunks handed out during the walk in %llu submissions (MTF_REPLAY_PAR_PIPE); first chunk %.0f draws, "
                "handed out %.2f ms after the walk began and recorded %.2f ms after that; "
-               "serial heads %llu of %.0f draws in %.2f ms (MKW_REPLAY_PAR_HEAD); "
+               "serial heads %llu of %.0f draws in %.2f ms (MTF_REPLAY_PAR_HEAD); "
                "the chunks' recording %.3f ms per frame summed over the threads, the longest chunk %.2f ms",
                (unsigned long long)P.n_par,
                P.n_par ? (double)P.n_chunks / (double)P.n_par : 0, P.n_par ? (double)P.n_draws / (double)P.n_par : 0,
@@ -1425,7 +1425,7 @@ void vk_exec_par_log(void) {
     P.n_head = P.head_ndraws = P.head_ns = 0;
     memset(P.n_serial, 0, sizeof P.n_serial);
     if (P.cost && nf)
-        rt_log("perf: replay chunks by cost (MKW_REPLAY_PAR_COST): %llu submissions walked with a profile, %.2f cuts "
+        rt_log("perf: replay chunks by cost (MTF_REPLAY_PAR_COST): %llu submissions walked with a profile, %.2f cuts "
                "by cost in each, their chunks' predicted cost off the recorded one by %.0f%%; %llu where no chunk "
                "could reach the cap",
                (unsigned long long)P.n_costsub, P.n_costsub ? (double)P.n_costcut / (double)P.n_costsub : 0.0,

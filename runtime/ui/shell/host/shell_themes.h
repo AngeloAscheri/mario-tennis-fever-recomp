@@ -1,6 +1,6 @@
 // The themes a player can pick for the native UI (shell_themes.cpp): the built-in light and dark, and every mod with a
 // theme of its own (mods/<folder>/theme.ini, our format, or theme.yaml, a Base16 scheme; ui/kit/theme/kit_theme_file.h).
-// mkw.ini's [ui] theme holds "light", "dark" or "mod:<folder>"; shell_look.cpp ReadTheme draws with it.
+// mtf.ini's [ui] theme holds "light", "dark" or "mod:<folder>"; shell_look.cpp ReadTheme draws with it.
 #pragma once
 
 #include <string>
@@ -11,7 +11,7 @@
 namespace shell {
 
 struct ThemeChoice {
-    std::string value; // what MKW_UI_THEME holds
+    std::string value; // what MTF_UI_THEME holds
     std::string name;  // what the settings row shows: the theme's own name, else its mod's folder
 };
 

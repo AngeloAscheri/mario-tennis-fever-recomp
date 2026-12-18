@@ -49,9 +49,9 @@ typedef struct Tex {
     uint8_t sparse;               // a Vulkan sparse image whose tiles follow the game's MapVirtual (vk_sparse.c)
     uint8_t st_bound;             // bound as a storage image at least once (vk_texture_storage_bound_locked's census)
     VkSparseTail sparse_tail;      // privately backed small mips; zeroed at image initialization, without touching shared tiles
-    uint64_t use;                 // MKW_GPU_GUARD: newest submission part that looked it up (vk_guard_note)
+    uint64_t use;                 // MTF_GPU_GUARD: newest submission part that looked it up (vk_guard_note)
     uint8_t pf;                   // made by vk_tex_prefetch.c and not looked up by a draw yet
-    uint8_t pf_init;              // made ahead without its first barrier (MKW_TEX_PREFETCH=create): the first use
+    uint8_t pf_init;              // made ahead without its first barrier (MTF_TEX_PREFETCH=create): the first use
                                   // records it (tex_pf_init_first), so the prefetch thread never takes the upload lock
     VkTexImage dtwin;             // vk_tex_twin.c: its D32_SFLOAT copy for depth-compare sampling (image NULL: none)
     VmaAllocation dtwin_alloc;
@@ -112,7 +112,7 @@ void tex_gen_bump(uint64_t addr);
 void make_key(const tex_t *t, TexKey *k);
 int same_but_swizzle(const TexKey *a, const TexKey *b);
 int tex_mirrored(const tex_t *t);
-void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage, for MKW_TEX_DUP
+void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage, for MTF_TEX_DUP
 void log_limited(volatile int32_t *n, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFlags2 sa, VkPipelineStageFlags2 dst,
              VkAccessFlags2 da);
@@ -171,13 +171,13 @@ extern _Thread_local int tex_pf_thread, tex_pf_failed;
 void tex_pf_first_use(Tex *e, uint32_t uploads_before);   // a draw's first lookup of a prefetched entry (counted)
 void tex_pf_init_first(Tex *e);   // under tex_lock, before anything records GPU work on a =create entry: its first barrier
 
-// MKW_TEX_TIMING=1 (diagnosis): where a frame's texture creation and upload time goes, one line per frame past 5 ms
+// MTF_TEX_TIMING=1 (diagnosis): where a frame's texture creation and upload time goes, one line per frame past 5 ms
 enum { TT_CREATE, TT_ALPHA, TT_IMAGE, TT_UPLOAD, TT_STAGE, TT_DESW, TT_ASTC, TT_FLUSH, TT_ASTC_CPU, TT_ASTC_REC, TT_ASTC_REG, TT_ASTC_CALLS, TT_AX_IN, TT_AX_DEC, TT_AX_ENC, TT_AX_IMG, TT_AX_SLICES, TT_AX_TEXELS, TT_N };
 extern int64_t tex_tt[TT_N];
 extern int tex_tt_on;
 #define TT_LEADS 6
 extern int64_t tex_lead_n[TT_LEADS], tex_lead_bytes[TT_LEADS];
-extern uint64_t *tex_reg_ns;   // per slot: when the game registered it (MKW_TEX_TIMING)
+extern uint64_t *tex_reg_ns;   // per slot: when the game registered it (MTF_TEX_TIMING)
 static inline uint64_t tt_begin(void) { return tex_tt_on && !tex_pf_thread ? plat_now_ns() : 0; }   // the replay's only
 static inline void tt_end(int k, uint64_t t0) {
     if (t0) __atomic_add_fetch(&tex_tt[k], (int64_t)(plat_now_ns() - t0), __ATOMIC_RELAXED);
@@ -202,7 +202,7 @@ void rel_unlink(Tex *e);
 int tex_recreatable(const Tex *e);
 void sweep_released(void);
 
-// vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MKW_TEX_PRESSURE)
+// vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MTF_TEX_PRESSURE)
 void tex_pressure(void);   // each submit, the texture lock held
 
 // vk_tex_upload.c: uploads and the freshness checks
@@ -227,7 +227,7 @@ static inline void tex_twin_touched(Tex *e) {
     if (e->dtwin.image) e->dtwin_gen++;
 }
 
-// vk_tex_alias.c: aliases (MKW_TEX_ALIAS) and GPU writes into mirrored storage
+// vk_tex_alias.c: aliases (MTF_TEX_ALIAS) and GPU writes into mirrored storage
 enum { WB_SMALL = 64 << 10 };
 // What goes back to its storage when the CPU waits for a fence (vk_texture_write_back_small): targets up to WB_SMALL
 // bytes, and pitch (LINEAR, LINEAR_RENDER_TARGET) textures of any size: that layout is asked for so that the CPU reads

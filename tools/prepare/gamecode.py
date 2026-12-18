@@ -1,4 +1,4 @@
-"""The compile step of prepare.py: the generated C into mkwgame.so / mkwgame.dll with the package's zig (or clang), its
+"""The compile step of prepare.py: the generated C into mtfgame.so / mtfgame.dll with the package's zig (or clang), its
 chunks on LLVM's own clang when the package has it (fastcc.py).
 
 Why apart: prepare.py holds the order of the steps and their keys; this step is the largest and has its own reuse of
@@ -68,14 +68,14 @@ def write_link_response(rsp: Path, objects: list[Path], windows_quoting: bool) -
 
 def cpu_level() -> str:
     """The x86-64 level the game code is built for: v3 (AVX2, FMA, BMI2: build.py ARCH_FLAGS) or v2 (SSE4.2), for CPUs
-    without AVX2 (an AMD FX, an Intel Core before Haswell): MKW_SETUP_CPU=v2, or the package's own `setup/cpu-level`
+    without AVX2 (an AMD FX, an Intel Core before Haswell): MTF_SETUP_CPU=v2, or the package's own `setup/cpu-level`
     file (the -noavx2 package, release.py), which the environment overrides. Each level has its own object keys (the
     flags are in them)."""
     marker = Path(__file__).resolve().parents[3] / "cpu-level"
     packaged = marker.read_text().strip() if marker.is_file() else "v3"
-    level = os.environ.get("MKW_SETUP_CPU", packaged)
+    level = os.environ.get("MTF_SETUP_CPU", packaged)
     if level not in ("v2", "v3"):
-        sys.exit(f"MKW_SETUP_CPU={level}: v2 or v3")
+        sys.exit(f"MTF_SETUP_CPU={level}: v2 or v3")
     return level
 
 
@@ -87,7 +87,7 @@ def compile_game(
     gen, obj = work / "generated", work / "obj"
     windows = target == "windows"
     # -O1 without its module passes (build.LIGHT_PASSES: 27 % less compile CPU); in each object's key with the flags
-    # mkwgame.dll calls the runtime through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
+    # mtfgame.dll calls the runtime through rt_imports (runtime/cpu/cpu.h), not an import of mtf.exe by name (#1283)
     flags = [*build.GEN_FLAGS, *build.light_flags(cc), *(["-DRT_GAME_IMPORTS"] if windows else ["-fPIC"])]
     v2 = cpu_level() == "v2"
     if v2:
@@ -96,7 +96,7 @@ def compile_game(
         # zig cc turns -O1 into -O2 with both vectorizers, keeps frame pointers, adds debug info and UBSan, and spells
         # the CPU its own way: 182 126 instructions on a chunk clang -O1 makes in 150 969. With these, 150 745 (the
         # rest is LLVM 22 against 23), as SavageWindRecomp's GAMELIB_ZIGFLAGS (runtime/gamebuild.c, MIT).
-        # AArch64: zig ignores -ffixed-x18 without a word (mkwgame.so used x18 73 079 times and crashed at the first
+        # AArch64: zig ignores -ffixed-x18 without a word (mtfgame.so used x18 73 079 times and crashed at the first
         # preemption, Odin 2, 10/11/2026); its CPU feature reserve_x18 keeps the register out.
         flags = [f.replace("-march=x86-64-v3", "-mcpu=x86_64_v3").replace("-march=x86-64-v2", "-mcpu=x86_64_v2")
                  .replace("-march=armv8.2-a+fp16+rcpc+dotprod+crc",
@@ -151,7 +151,7 @@ def compile_game(
         stamp.unlink(missing_ok=True)
         return compile_one(cc, f, src, out, stamp, key, cc1.cmd(f, src, out) if cc1 else None)
 
-    lib = dest / ("mkwgame.dll" if windows else "mkwgame.so")
+    lib = dest / ("mtfgame.dll" if windows else "mtfgame.so")
     part = lib.with_name(lib.name + ".part")
     rsp = obj / "link.rsp"  # ~360 objects: past the Windows command line limit
     link = crt_link(game, cc, lib, part, obj, [f"@{rsp}", *extra]) if windows else None
@@ -185,7 +185,7 @@ def compile_game(
         raise Failed(f"linking the game code failed: {r.stderr.strip()[-300:]}")
     part.replace(lib)
     emit("progress", total, total)
-    (dest / "mkwgame.id").write_text(build.game_id())  # runtime/core/boot/gamelib.c rt_game_present
+    (dest / "mtfgame.id").write_text(build.game_id())  # runtime/core/boot/gamelib.c rt_game_present
 
 
 def compile_one(
@@ -266,7 +266,7 @@ def common_key(cc: list[str], headers: list[Path], base: str = "", compiler: str
 
 def object_key(base: str, src: Path, flags: list[str], gen: Path) -> str:
     """An object is reused while this matches: kept across setups (cleanup leaves obj/), an update that changes a few
-    functions (a patch in patches-mkw.txt) compiles their chunks only, not all ~360 (8 min Linux, 12 Windows,
+    functions (a patch in patches-mtf.txt) compiles their chunks only, not all ~360 (8 min Linux, 12 Windows,
     11/11/2026). Paths leave the key: the AppImage mounts the package at a new /tmp/.mount_* each run."""
     h = hashlib.sha256(base.encode())
     for f in flags:

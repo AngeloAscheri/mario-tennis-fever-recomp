@@ -1,14 +1,14 @@
-// MKW_MEM_SPILL (on by default on Linux, 0 turns it off): which game memory leaves RAM for a file (core/memory/memory_spill.c does the moving). A pool the
+// MTF_MEM_SPILL (on by default on Linux, 0 turns it off): which game memory leaves RAM for a file (core/memory/memory_spill.c does the moving). A pool the
 // game made without CPU access (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) and the GPU has never resolved (still lazy, no GPU
 // storage made from its pages) holds bytes only the runtime reads: texture uploads cut from it, which take the bytes
-// back on their first touch. A thread looks every MKW_MEM_SPILL_SWEEP_MS (5000) for such pools older than
-// MKW_MEM_SPILL_AGE_MS (10000: the game's first frames with them upload their textures; a capture's replay lasts ~12 s)
+// back on their first touch. A thread looks every MTF_MEM_SPILL_SWEEP_MS (5000) for such pools older than
+// MTF_MEM_SPILL_AGE_MS (10000: the game's first frames with them upload their textures; a capture's replay lasts ~12 s)
 // and spills their read-write pages, pages filled back since included. Each 2 MiB
 // goes under pool_lock shared, so lazy_back (pool_lock exclusive, which thaws the pool before importing it) never
 // imports a pool half spilled; the order pool_lock then frz_lock is lazy_back's own. Each step first hands the write
 // watch's marks of its pages to the generation table (vk_mem_changed), outside pool_lock: a page still marked written
 // is not spilled (memory_spill.c), and dropping it would lose a write the texture checks have not seen.
-// MKW_MEM_SPILL_MIB_S (default 32; 0 no limit): the sweep spills at most that many MiB a second. At a race's
+// MTF_MEM_SPILL_MIB_S (default 32; 0 no limit): the sweep spills at most that many MiB a second. At a race's
 // start it found 40-120 MiB at once, and spilling them in one go held frz_lock and pool_lock through the game's first
 // race frames: a 58-108 ms frame, growing with the amount (Steam Machine, 4 players). Spread out, each step waits its turn.
 #include <stdlib.h>
@@ -29,7 +29,7 @@ static uint32_t knob_ms(const char *name, uint32_t def) {
     return e && *e ? (uint32_t)strtoul(e, NULL, 10) : def;
 }
 
-// MKW_MEM_SPILL_ANY=1 (diagnosis): every lazy pool, CPU-accessible ones too, to measure what the game reads back.
+// MTF_MEM_SPILL_ANY=1 (diagnosis): every lazy pool, CPU-accessible ones too, to measure what the game reads back.
 static int spill_any;
 
 static int eligible(const PoolRec *r) {
@@ -54,9 +54,9 @@ static void sweep_main(void *arg) {
     Cand *c = NULL;
     int cap = 0;
     int64_t last[5] = {0};
-    uint32_t sweep_ms = knob_ms("MKW_MEM_SPILL_SWEEP_MS", 5000), age_ms = knob_ms("MKW_MEM_SPILL_AGE_MS", 10000);
-    uint32_t mib_s = knob_ms("MKW_MEM_SPILL_MIB_S", 32);
-    __atomic_store_n(&spill_any, (int)knob_ms("MKW_MEM_SPILL_ANY", 0) != 0, __ATOMIC_RELAXED);
+    uint32_t sweep_ms = knob_ms("MTF_MEM_SPILL_SWEEP_MS", 5000), age_ms = knob_ms("MTF_MEM_SPILL_AGE_MS", 10000);
+    uint32_t mib_s = knob_ms("MTF_MEM_SPILL_MIB_S", 32);
+    __atomic_store_n(&spill_any, (int)knob_ms("MTF_MEM_SPILL_ANY", 0) != 0, __ATOMIC_RELAXED);
     for (;;) {
         plat_sleep_ms(sweep_ms);
         uint32_t now = plat_now_ms();
@@ -96,5 +96,5 @@ static void sweep_main(void *arg) {
 void vk_mem_spill_start(void) {
     static volatile int32_t started;
     if (__atomic_exchange_n(&started, 1, __ATOMIC_ACQ_REL) || !mem_spill_on()) return;
-    if (!plat_thread_spawn(sweep_main, NULL, "mem spill", 0)) rt_log("mem: MKW_MEM_SPILL: no sweep thread, nothing spilled");
+    if (!plat_thread_spawn(sweep_main, NULL, "mem spill", 0)) rt_log("mem: MTF_MEM_SPILL: no sweep thread, nothing spilled");
 }

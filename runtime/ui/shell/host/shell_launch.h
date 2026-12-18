@@ -14,7 +14,7 @@ enum class Play : unsigned char {
 
 // Once, first: the executable's folder, whether the previous run installed an update (its files are removed in the
 // background) and whether the game files were set up by another version. shot: a screenshot run
-// (MKW_LAUNCHER_SHOT): no start skipped, no update check, no last run, as in the classic one.
+// (MTF_LAUNCHER_SHOT): no start skipped, no update check, no last run, as in the classic one.
 void LaunchInit(bool shot);
 const char *LaunchExeDir();
 bool LaunchTools();              // the setup's tools are beside the executable
@@ -27,7 +27,7 @@ void LaunchSetExefs(const char *exefs);
 const char *LaunchFilesGone();
 bool LaunchReady(); // set up and where the setup left them: Play can go
 
-// Before the window: MKW_START_SCREEN says to skip the start screen (always, or started by Steam's Big Picture or
+// Before the window: MTF_START_SCREEN says to skip the start screen (always, or started by Steam's Big Picture or
 // Gaming Mode) and nothing needs the player (files missing or gone, a setup to run again, a code mod to build, the
 // last run's fatal error, View / Select held): Play's work is done here and true means "start the game".
 // wants_page: something asked for a page at start (a 1-Click link): never skipped.

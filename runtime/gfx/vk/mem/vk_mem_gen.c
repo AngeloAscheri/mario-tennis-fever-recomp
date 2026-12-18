@@ -34,7 +34,7 @@ uint32_t reg_max[RT_ADDRESS_LIMIT >> REG_SHIFT];
 uint64_t ww_bytes, ww_pages;
 static uint64_t ww_calls, ww_ticks, ww_dirty_calls, ww_dirty_ticks;
 
-int ww_peek;   // gen_lock: ww_query leaves the written pages unprotected (a hot shadow pool, MKW_SHADOW_HOT)
+int ww_peek;   // gen_lock: ww_query leaves the written pages unprotected (a hot shadow pool, MTF_SHADOW_HOT)
 
 // Which consumer made each query (gen_lock: the caller sets ww_who before), for ww_log's split: on Windows a query that
 // finds written pages resets their bits, ~15 us against ~5 for a clean one, and ~150 of them a frame cost the replay
@@ -56,8 +56,8 @@ static uint64_t ww_c[WW_N], ww_dc[WW_N], ww_t[WW_N], ww_b[WW_N];
 // stamped by the next snapshot at the latest: a peek leaves the bits, and every reset stamps what it returns. A/B in
 // two 24-kart races on Windows (152 paired windows, 02/12/2026): write watch 1.40 -> 0.67 ms a frame, replay -0.69 ms,
 // mirror upload +0.17 MiB a frame, as many textures uploaded again.
-int ww_vol_mode;                           // MKW_WW_VOLATILE (rt_knob; 1 on Windows, else 0): 0 off, 1 on, 2 ab, 3 ba
-int ww_vol_run = 4, ww_vol_reset = 30;     // MKW_WW_VOLATILE_RUN, MKW_WW_VOLATILE_RESET
+int ww_vol_mode;                           // MTF_WW_VOLATILE (rt_knob; 1 on Windows, else 0): 0 off, 1 on, 2 ab, 3 ba
+int ww_vol_run = 4, ww_vol_reset = 30;     // MTF_WW_VOLATILE_RUN, MTF_WW_VOLATILE_RESET
 static uint8_t reg_drun[RT_ADDRESS_LIMIT >> REG_SHIFT];    // gen_lock: reset snapshots in a row that found pages
 static uint8_t reg_vol[RT_ADDRESS_LIMIT >> REG_SHIFT];     // gen_lock: 1 volatile
 static uint32_t reg_rst[RT_ADDRESS_LIMIT >> REG_SHIFT];    // gen_lock: ww_ep of its last reset snapshot
@@ -138,7 +138,7 @@ static void stamp_range(uint64_t lo, uint64_t hi, uint32_t g, int cpu) {
 
 // Stamps that found gen_lock taken wait here (gstamp_lock) and go in before anyone reads stamps: every taker of gen_lock
 // goes through gen_lock_x or gen_lock_s. The completion thread stamped each GPU write under gen_lock at the fence and
-// waited ~1.3 ms there while a shadow sync queried the write watch, 1.47 s in a 12 s race (rt-n3, MKW_LOCK_PROF), so
+// waited ~1.3 ms there while a shadow sync queried the write watch, 1.47 s in a 12 s race (rt-n3, MTF_LOCK_PROF), so
 // the fence was done that much later. A stamp applied later is one made after the wait the lock would have cost.
 typedef struct { uint64_t lo, hi; int cpu; } GStamp;
 static GStamp *gstamp, *gdrain;
@@ -475,7 +475,7 @@ void freeze_pass(void) {
     }
 }
 
-// With MKW_TRACE=perf, beside the mirror summary (vk_mem_census): what every write-watch consumer cost since the last.
+// With MTF_TRACE=perf, beside the mirror summary (vk_mem_census): what every write-watch consumer cost since the last.
 void ww_log(uint64_t frame) {
     static uint64_t ww_last;
     gen_lock_x();
@@ -514,7 +514,7 @@ void ww_log(uint64_t frame) {
                "or mapping change %llu, refused %llu",
                (unsigned long long)frame, wc / wf, wb / wf / 1048576.0, qpc_ms(wt) / wf, dc / wf, wp / wf, qpc_ms(dt) / wf,
                fz * 2.0, (unsigned long long)ff, (unsigned long long)ft, (unsigned long long)fo, (unsigned long long)nr);
-    mem_marks_log();   // MKW_PAGE_MARKS=check: the pages written with no mark
+    mem_marks_log();   // MTF_PAGE_MARKS=check: the pages written with no mark
 }
 
 // --probe-vkexec: volatile peeks, peeks that went on past a full answer, promotions since the start; regions volatile

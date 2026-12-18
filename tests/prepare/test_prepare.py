@@ -78,7 +78,7 @@ def test_moved_source_event_uses_utf8(tmp_path: Path, name: str) -> None:
 @pytest.mark.parametrize("state", [[], {"done": None}, {"done": {"exefs": 42}}])
 @pytest.mark.parametrize("location", ["live", "resume", "promote"])
 def test_malformed_setup_state(tmp_path: Path, state, location: str) -> None:
-    live = tmp_path / "mkwgame.dll"
+    live = tmp_path / "mtfgame.dll"
     live.write_bytes(b"played library")
     staged = tmp_path / "setup-next"
     staged.mkdir()
@@ -227,7 +227,7 @@ def test_fetch_update_package(
     source = tmp_path / "download"
     if os_name == "windows":
         with zipfile.ZipFile(source, "w") as archive:
-            archive.writestr("mkw-recomp/mkw.exe", payload)
+            archive.writestr("mkw-recomp/mtf.exe", payload)
     else:
         source.write_bytes(payload)
     data = source.read_bytes()
@@ -266,7 +266,7 @@ def test_fetch_update_package(
         assert not output.err
         return
     update.main()
-    out = dest / "new/mkw-recomp/mkw.exe" if os_name == "windows" else dest / asset["name"]
+    out = dest / "new/mkw-recomp/mtf.exe" if os_name == "windows" else dest / asset["name"]
     assert out.read_bytes() == payload and not part.exists()
     ready = out.parent if os_name == "windows" else out
     assert f"ready {ready}\n" in capsys.readouterr().out
@@ -347,9 +347,9 @@ def test_clean_removes_old(tmp_path: Path, name: str) -> None:
     (game / "update").mkdir(parents=True)
     old = game / name
     old.mkdir() if name == "setup.old" else old.write_text("x")
-    (game / "mkw.exe").write_text("keep")
+    (game / "mtf.exe").write_text("keep")
     update.clean(type("A", (), {"game": game, "previous": None})())
-    assert not old.exists() and not (game / "update").exists() and (game / "mkw.exe").exists()
+    assert not old.exists() and not (game / "update").exists() and (game / "mtf.exe").exists()
 
 
 def test_clean_keeps_previous(tmp_path: Path) -> None:
@@ -357,11 +357,11 @@ def test_clean_keeps_previous(tmp_path: Path) -> None:
     game = tmp_path / ODD
     (game / "update-previous").mkdir(parents=True)
     (game / "update-previous/gone.dll").write_text("older still")
-    (game / "mkw.exe.old").write_text("0.1.10")
+    (game / "mtf.exe.old").write_text("0.1.10")
     (game / "lang.old").mkdir()
     update.clean(type("A", (), {"game": game, "previous": "0.1.10"})())
     keep = game / "update-previous"
-    assert (keep / "mkw.exe").read_text() == "0.1.10" and (keep / "lang").is_dir()
+    assert (keep / "mtf.exe").read_text() == "0.1.10" and (keep / "lang").is_dir()
     assert (keep / "version").read_text().strip() == "0.1.10" and not (keep / "gone.dll").exists()
     assert not list(game.glob("*.old"))
 
@@ -408,8 +408,8 @@ def test_warm_uses_launcher_with_selected_installation(tmp_path: Path, monkeypat
     monkeypatch.setattr(subprocess, "run", start)
     prepare.warm(game, game / "setup-work", runtime)
     argv, kwargs = calls[0]
-    assert argv == [str(runtime / ("mkw.exe" if os.name == "nt" else "mkw")), "--prewarm"]
-    assert kwargs["env"]["MKW_GAME_DIR"] == str(game)
+    assert argv == [str(runtime / ("mtf.exe" if os.name == "nt" else "mtf")), "--prewarm"]
+    assert kwargs["env"]["MTF_GAME_DIR"] == str(game)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="creating directory symlinks requires Windows privileges")
@@ -449,9 +449,9 @@ def test_setup_preserves_short_alias_for_warmup(tmp_path: Path, monkeypatch: pyt
         if sys.stderr is not original_stderr:
             sys.stderr.close()
     assert [c[0][1] for c in calls] == ["--gpu-key", "--prewarm"]
-    for argv, kwargs in calls:  # both pick the GPU by the game folder's mkw.ini
-        assert argv[0] == str(runtime / "mkw")
-        assert kwargs["env"]["MKW_GAME_DIR"] == str(alias)
+    for argv, kwargs in calls:  # both pick the GPU by the game folder's mtf.ini
+        assert argv[0] == str(runtime / "mtf")
+        assert kwargs["env"]["MTF_GAME_DIR"] == str(alias)
 
 
 GPU = "10de:2208:" + "ab" * 16
@@ -571,7 +571,7 @@ def test_fastcc_falls_back_when_probe_line_is_incomplete(tmp_path: Path, monkeyp
     clang = tmp_path / "clang" / ("clang.exe" if os.name == "nt" else "clang")
     clang.parent.mkdir()
     clang.touch()
-    monkeypatch.delenv("MKW_SETUP_CC", raising=False)
+    monkeypatch.delenv("MTF_SETUP_CC", raising=False)
     monkeypatch.setattr(fastcc, "version", lambda _: "clang version 22.1.8")
     monkeypatch.setattr(fastcc.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(
         returncode=0, stderr='"-cc1"\n'))

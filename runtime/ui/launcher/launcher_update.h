@@ -19,7 +19,7 @@ typedef struct {
 
 // RecompLauncher owns updates when it starts the game.
 bool updates_managed_externally(void);
-// At start, respect MKW_UPDATE_CHECK. An explicit check reports the result on the Tools page.
+// At start, respect MTF_UPDATE_CHECK. An explicit check reports the result on the Tools page.
 // A release already downloaded is set up again beside the version being played.
 void update_check_start(const char *exe_dir, bool manual);
 void update_fetch_start(const char *exe_dir);   // the offered release, once UPDATE_OFFER (or again after its failure)

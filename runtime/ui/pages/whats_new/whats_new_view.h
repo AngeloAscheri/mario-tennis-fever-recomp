@@ -2,8 +2,8 @@
 // its date or "Not released", "This version" on the one in use), under the update on offer with its highlights. It
 // reads a snapshot the glue (whats_new.cpp) refreshes every frame and answers with what the player asked for; it calls
 // nothing of the runtime, so a test can fill the snapshot and rasterise it.
-#ifndef MKW_UI_WHATS_NEW_VIEW_H
-#define MKW_UI_WHATS_NEW_VIEW_H
+#ifndef MTF_UI_WHATS_NEW_VIEW_H
+#define MTF_UI_WHATS_NEW_VIEW_H
 
 #include <string>
 #include <vector>

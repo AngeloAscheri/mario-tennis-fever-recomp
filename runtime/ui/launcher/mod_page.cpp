@@ -1,7 +1,7 @@
-// A mod's options page on the start screen (mod_page.h): its plugin's mkw_mod_page drawn by plugin/mod_page_ui.cpp.
+// A mod's options page on the start screen (mod_page.h): its plugin's mtf_mod_page drawn by plugin/mod_page_ui.cpp.
 //
 // The plugin's library is loaded here only when the player presses the mod's Options button (the Mods page already
-// says that a plugin runs its own program), and only its mkw_mod_page is called: no game exists in this process. The
+// says that a plugin runs its own program), and only its mtf_mod_page is called: no game exists in this process. The
 // settings the widgets show and store are mod_settings.c's, for the player the next start plays, so the plugin reads
 // them in the game (MkwPluginApi.setting_get).
 #include <stdio.h>
@@ -10,7 +10,7 @@
 #include "imgui.h"
 
 #include "launcher_players.h"
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 #include "mod_page.h"
 #include "mod_page_ui.h"
 
@@ -60,7 +60,7 @@ static int lib_cb(const char *name, void *ctx) {
         return 1;
     }
     snprintf(libs[nlibs].path, sizeof libs[nlibs].path, "%s", path);
-    libs[nlibs].fn = (MkwModPage)plat_lib_sym(lib, "mkw_mod_page");
+    libs[nlibs].fn = (MkwModPage)plat_lib_sym(lib, "mtf_mod_page");
     if (libs[nlibs].fn && !G.fn) G.fn = libs[nlibs].fn;
     rt_log("mod %s: plugin/%s loaded for its options page (%s)", G.ui.mod, name,
            libs[nlibs].fn ? "it has one" : "it has none");

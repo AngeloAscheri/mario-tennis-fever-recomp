@@ -5,22 +5,22 @@ with what the build needs, built as a release's runtime is, and removed.
 Why: 04/12/2026, uncommitted vk_tex_* changes sat on the files #1091 and #1092 had just changed; the fixes went from a
 worktree made by hand, and its build failed first for the missing scratchpad/vma link. The runtime built here
 is the package's (`--dist --runtime-only`): it cannot run `--probe-*` (it needs build/sysroot's libvpx and an
-mkwgame.so of the same RT_GAME_ID, which only a full build gives), so a probe still needs the main checkout's build.
+mtfgame.so of the same RT_GAME_ID, which only a full build gives), so a probe still needs the main checkout's build.
 Commits from the worktree go with `git push origin HEAD:main`.
-`game` builds what a run needs (07/12/2026, #388: the package's runtime refused every mkwgame.so on disk, whose
+`game` builds what a run needs (07/12/2026, #388: the package's runtime refused every mtfgame.so on disk, whose
 RT_GAME_ID comes from runtime/cpu's headers, and build.py stopped twice: no build/generated, then one generated from
-another patches-mkw.txt, which gen.py would have rewritten in the main checkout through a link): game/ linked, the
+another patches-mtf.txt, which gen.py would have rewritten in the main checkout through a link): game/ linked, the
 main checkout's build/generated copied and regenerated for this tree, the full build, then the linked version's
 shaders extracted and translated into build/spirv, where the runtime looks (only the programs the main checkout's
 build/spirv lacks are translated: --base). Without them every draw is skipped and the picture stays black
 (14/12/2026: touch190a/b on 1.9.0, "draws 0/1560" each frame, 1752 programs missing; fnc190 too, unnoticed in a CPU
-census). Runs take it with `MKW_RUN_BIN=scratchpad/wt-NAME/build/mkw`. `build` and `game` take minutes and every core:
+census). Runs take it with `MTF_RUN_BIN=scratchpad/wt-NAME/build/mtf`. `build` and `game` take minutes and every core:
 run them in the background.
 
 Usage: uv run tools/build/wt.py new NAME | build NAME | game NAME [--game DIR] | done NAME
   new   : scratchpad/wt-NAME at origin/main (fetched), with scratchpad/vma linked
   build : the runtime into scratchpad/obj-NAME (about 5 min; run it in the background); prints FAILED/error lines
-  game  : the full build with the game code into scratchpad/wt-NAME/build/mkw (gen ~1 min, build ~15 min) and the
+  game  : the full build with the game code into scratchpad/wt-NAME/build/mtf (gen ~1 min, build ~15 min) and the
           linked version's shaders (a few minutes over the main checkout's)
   done  : the worktree and its objects go
 """
@@ -85,7 +85,7 @@ def build(name: str) -> int:
     r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, check=False)
     bad = [line for line in (r.stdout + r.stderr).splitlines() if "FAILED" in line or "error:" in line]
     print("\n".join(bad[:20]))
-    print(f"wt: build {'ok' if r.returncode == 0 else 'FAILED'}: {wt}/build/dist/linux/mkw")
+    print(f"wt: build {'ok' if r.returncode == 0 else 'FAILED'}: {wt}/build/dist/linux/mtf")
     return r.returncode
 
 
@@ -118,7 +118,7 @@ def game(name: str, game_dir: str) -> int:
         if r.returncode:
             print(f"wt: {cmd[2]} FAILED ({r.returncode})")
             return r.returncode
-    print(f"wt: game ok: MKW_RUN_BIN={wt}/build/mkw")
+    print(f"wt: game ok: MTF_RUN_BIN={wt}/build/mtf")
     return 0
 
 

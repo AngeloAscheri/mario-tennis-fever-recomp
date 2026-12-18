@@ -26,7 +26,7 @@ typedef struct { uintptr_t start, end; int cat; } Range;
 static PlatMutex lock = PLAT_MUTEX_INIT;
 static Range *ranges;
 static int count, cap;
-static uint64_t copies[AUDIO_CAT_COUNT];   // memcpys that carried a tag, per category (MKW_TRACE=audio)
+static uint64_t copies[AUDIO_CAT_COUNT];   // memcpys that carried a tag, per category (MTF_TRACE=audio)
 
 uint64_t audio_tag_copies(int cat) { return cat >= 0 && cat < AUDIO_CAT_COUNT ? __atomic_load_n(&copies[cat], __ATOMIC_RELAXED) : 0; }
 
@@ -177,9 +177,9 @@ float audio_cat_gain(int cat) {
     unsigned ver = cfg_version();
     if (ver != seen) {
         seen = ver;
-        gain[AUDIO_CAT_MUSIC] = percent("MKW_MUSIC_VOLUME");
-        gain[AUDIO_CAT_EFFECTS] = gain[AUDIO_CAT_UNTAGGED] = percent("MKW_EFFECTS_VOLUME");
-        gain[AUDIO_CAT_VOICES] = percent("MKW_VOICE_VOLUME");
+        gain[AUDIO_CAT_MUSIC] = percent("MTF_MUSIC_VOLUME");
+        gain[AUDIO_CAT_EFFECTS] = gain[AUDIO_CAT_UNTAGGED] = percent("MTF_EFFECTS_VOLUME");
+        gain[AUDIO_CAT_VOICES] = percent("MTF_VOICE_VOLUME");
     }
     return cat >= 0 && cat < AUDIO_CAT_COUNT ? gain[cat] : 1.0f;
 }

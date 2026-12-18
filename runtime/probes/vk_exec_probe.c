@@ -1,9 +1,9 @@
-// mkw --probe-vkexec: the Vulkan replay, through gfx_vulkan_backend. Sync part: empty
+// mtf --probe-vkexec: the Vulkan replay, through gfx_vulkan_backend. Sync part: empty
 // submissions get consecutive fence values; fence_wait and fence_done agree; completion callbacks run in submit order on
 // the completion thread; a guest-memory word a callback writes is visible once fence_wait returns; finish drains every
 // submission; a present of a cleared vk_texture.c image (layout GENERAL) reads back exactly through the swapchain
 // capture. Clear part: a hand-built op stream (SET_RT to an RGBA8 and a D32 texture, whole-target clears,
-// then scissored clears) through submit reads back exactly with read_texels. Rtstats part: MKW_RTSTATS's rules on
+// then scissored clears) through submit reads back exactly with read_texels. Rtstats part: MTF_RTSTATS's rules on
 // cleared targets (test_rtstats). Target history part: which targets count as rendered recently (test_recent).
 #include <math.h>
 #include <stdio.h>
@@ -148,13 +148,13 @@ static int test_present(const GfxBackend *b, uint8_t *guest, int *w_out, int *h_
 
     uint64_t frames = gfx_stats().frames;
     // the exact colour check needs the bilinear blit: FSR's approximate reciprocals move a flat colour by 1/255
-    plat_setenv("MKW_UPSCALER", "bilinear");
-    // and a 16:9 window filled to the edge: a fullscreen mkw.ini on a 16:10 display letterboxed it, so pixel 0 was a
+    plat_setenv("MTF_UPSCALER", "bilinear");
+    // and a 16:9 window filled to the edge: a fullscreen mtf.ini on a 16:10 display letterboxed it, so pixel 0 was a
     // black bar (1920x1200 laptop panel, 26/11/2026)
-    plat_setenv("MKW_FULLSCREEN", "0");
-    plat_setenv("MKW_WINDOW_SIZE", "1920x1080");
-    plat_setenv("MKW_PICTURE_FIT", "keep");
-    plat_setenv("MKW_ASPECT", "16:9");
+    plat_setenv("MTF_FULLSCREEN", "0");
+    plat_setenv("MTF_WINDOW_SIZE", "1920x1080");
+    plat_setenv("MTF_PICTURE_FIT", "keep");
+    plat_setenv("MTF_ASPECT", "16:9");
     vk_present_capture(1);
     const int crop[4] = {0, 0, TEX_W, TEX_H};
     b->present(&t, crop, 0);
@@ -363,7 +363,7 @@ static int test_xfer(const GfxBackend *b, uint8_t *guest, int *bytes) {
     memcpy(&clv, cl, 4);
     for (int i = 0; i < XF_W * XF_H; i++) CHECK(px[i] == clv, "CLEAR_TEX texel %d is %08x, expected %08x", i, px[i], clv);
     CHECK(*event == 12, "event word is %u after WRITE 7 and ADD 5", *event);
-    // (MKW_REPORT_AT_SUBMIT, the default: the front end writes timestamp reports at the submit, which this stream skips)
+    // (MTF_REPORT_AT_SUBMIT, the default: the front end writes timestamp reports at the submit, which this stream skips)
     if (nvn_report_at_submit())
         CHECK(ctr->counter == 99 && ctr->timestamp == 0, "a timestamp report the replay left alone is {%llu, %llu}",
               (unsigned long long)ctr->counter, (unsigned long long)ctr->timestamp);
@@ -473,7 +473,7 @@ static int test_pitch(const GfxBackend *b, uint8_t *guest, int *bytes) {
 // ---- pitch page part: a pitch texture smaller than a page shares that page with other data. The CPU writes a
 // neighbour on the page after the GPU render (MKW 1.8.0: a 16x1 R16F target, 128 bytes, beside data the CPU rewrites
 // every frame); the texture's own bytes still go back at the fence wait. The page's write watch alone took the
-// neighbour's write for a rewrite of the texture and dropped the render (MKW_TEX_WB_BYTES=0 fails here).
+// neighbour's write for a rewrite of the texture and dropped the render (MTF_TEX_WB_BYTES=0 fails here).
 #define PP_OFF 0x40f80   // the last 128 bytes of a page
 #define PP_NEIGH 0x40010
 
@@ -517,7 +517,7 @@ static int test_pitch_page(const GfxBackend *b, uint8_t *guest, int *bytes) {
 }
 
 // A texture in a physical pool's memory that nothing wrote reads zero, as Switch pool memory starts zeroed
-// (MKW_FIX_ZERO; the driver may return zeros without it, then this is a guard).
+// (MTF_FIX_ZERO; the driver may return zeros without it, then this is a guard).
 static int test_zero(const GfxBackend *b, uint8_t *guest, int *bytes) {
     pool_t phys = {.magic = NVN_POOL_MAGIC, .flags = 0x189, .mem = (uint8_t *)(uintptr_t)RT_GPU_VA_BASE, .size = 0x100000,
                    .game_mem = guest + 0xA00000};
@@ -658,8 +658,8 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     CHECK(vk_mem_mirror_probe((uint64_t)(uintptr_t)m), "the pool got no VRAM mirror");
     static _Alignas(8) uint8_t stream[1024];
     uint64_t a = (uint64_t)(uintptr_t)m;
-    // The pool's 2 MiB region frozen read-only (mem_freeze, as MKW_FREEZE_IDLE does to idle regions) before the first
-    // submission, so the fence's write-back, the merge's compute pass (MKW_MIRROR_MERGE), stores into protected pages of
+    // The pool's 2 MiB region frozen read-only (mem_freeze, as MTF_FREEZE_IDLE does to idle regions) before the first
+    // submission, so the fence's write-back, the merge's compute pass (MTF_MIRROR_MERGE), stores into protected pages of
     // an imported pool: the game's writes into pools are shader stores, which --probe-vkmem's frozen-import copies do
     // not cover. Frozen only after the first-use copy took the pool's bytes, as an idle region is; pool_init's mem_thaw
     // holds the region writable for FRZ_HOLD_MS (5 s) first.
@@ -702,10 +702,10 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     return 0;
 }
 
-// The mirror pre-snap by each pool's own sync period (vk_mem_mirror_begin, MKW_PRESNAP_PERIOD). A 4 MiB mirrored pool
+// The mirror pre-snap by each pool's own sync period (vk_mem_mirror_begin, MTF_PRESNAP_PERIOD). A 4 MiB mirrored pool
 // used at every third submission only, empty submissions between, as in a race frame, where one submission of three
 // syncs the mirrors: from its third use on, the pre-snap at the submission's start has queried its regions, so its
-// sync makes no query of its own (MKW_PRESNAP_PERIOD=0: the uses sync as before, and no count is checked). Each use
+// sync makes no query of its own (MTF_PRESNAP_PERIOD=0: the uses sync as before, and no count is checked). Each use
 // copies its first half, with a byte the CPU changed in every seventh page, over its second half, which the fence
 // writes back: the halves are equal, or the earlier snapshot lost a write.
 extern int presnap_period_mode;   // vk_mem_mirror.c
@@ -753,8 +753,8 @@ static int test_presnap_period(const GfxBackend *b, uint8_t *guest, int *uses) {
     return 0;
 }
 
-// Volatile write-watch regions (vk_mem_gen.c, MKW_WW_VOLATILE; with 1 only, MKW_WW_VOLATILE_RUN=2 and
-// MKW_WW_VOLATILE_RESET=5 stress it). A 12 MiB mirrored pool: the CPU writes the same pages of its first 6 MiB (3
+// Volatile write-watch regions (vk_mem_gen.c, MTF_WW_VOLATILE; with 1 only, MTF_WW_VOLATILE_RUN=2 and
+// MTF_WW_VOLATILE_RESET=5 stress it). A 12 MiB mirrored pool: the CPU writes the same pages of its first 6 MiB (3
 // regions) before every submission, so those regions turn volatile and their snapshots peek; twice it writes all 1536
 // pages, more than one answer holds (1024), so a peek has to go on past a full answer. Each submission copies the 6 MiB
 // in the mirror over the other 6 MiB, which the fence writes back: they equal what the CPU wrote, or the mirror missed a
@@ -801,7 +801,7 @@ static int test_volatile(const GfxBackend *b, uint8_t *guest, int *subs, uint64_
     return 0;
 }
 
-// MKW_RTSTATS (diag/vk_rtstats.c), on for this part only, every frame: an RGBA16F target cleared to grey with a NaN
+// MTF_RTSTATS (diag/vk_rtstats.c), on for this part only, every frame: an RGBA16F target cleared to grey with a NaN
 // rectangle cleared in a pass breaks the nan rule and not the constant one; the same target cleared twice to grey
 // breaks the constant one. Each rule is counted from what the part adds.
 static int test_rtstats(const GfxBackend *b, uint8_t *guest) {
@@ -918,10 +918,10 @@ static int test_sparse_base_level(const GfxBackend *b) {
 
 int probe_vkexec(void) {
     main_tid = plat_thread_id();
-    // The exact colour checks need the plain picture, whatever mkw.ini says: the SDR swapchain (HDR10, MKW_HDR auto on an
+    // The exact colour checks need the plain picture, whatever mtf.ini says: the SDR swapchain (HDR10, MTF_HDR auto on an
     // HDR screen, encodes them in PQ) and no performance overlay (it draws over the top right corner)
-    plat_setenv("MKW_HDR", "off");
-    plat_setenv("MKW_PERF_OVERLAY", "off");
+    plat_setenv("MTF_HDR", "off");
+    plat_setenv("MTF_PERF_OVERLAY", "off");
     const GfxBackend *b = &gfx_vulkan_backend;
     uint64_t heap = 0;
     // 16 MiB the parts share, then the pre-snap period part's pool (4 MiB) and the volatile part's (12 MiB)
@@ -981,9 +981,9 @@ int probe_vkexec(void) {
            "Downsample 64x64 -> 32x32 within 1 of the 2x2 average, stencil view aspect of D24S8, %d bytes compared)\n",
            nvnx_bytes);
     printf("probe-vkexec: c0 and zero parts passed (c0 tables, dispatch size, point size and base instance at their offsets, "
-           "unbound slots zero; %d bytes of an unwritten physical-pool texture read zero, MKW_FIX_ZERO=%s)\n",
-           zero_bytes, cfg_value("MKW_FIX_ZERO"));
-    printf("probe-vkexec: rtstats part passed (MKW_RTSTATS: a NaN rectangle in a %dx%d RGBA16F target hit the nan rule "
+           "unbound slots zero; %d bytes of an unwritten physical-pool texture read zero, MTF_FIX_ZERO=%s)\n",
+           zero_bytes, cfg_value("MTF_FIX_ZERO"));
+    printf("probe-vkexec: rtstats part passed (MTF_RTSTATS: a NaN rectangle in a %dx%d RGBA16F target hit the nan rule "
            "only, the same target all grey the constant rule only, no inf)\n", TEX_W, TEX_H);
     printf("probe-vkexec: target history part passed (a target rendered the frame before and a layer rendered 12 frames "
            "before are recent; one last rendered 60 frames before and one never rendered are not)\n");
@@ -996,12 +996,12 @@ int probe_vkexec(void) {
         printf("probe-vkexec: pre-snap period part passed (%d uses at every third submission copied exact; %s)\n",
                psp_uses,
                presnap_period_mode == 1 ? "from the third on pre-snapped at the submission's start, no sync query"
-                                        : "MKW_PRESNAP_PERIOD not 1: the query counts not checked");
+                                        : "MTF_PRESNAP_PERIOD not 1: the query counts not checked");
     if (vol_subs)
         printf("probe-vkexec: volatile part passed (%d submissions copied exact; %llu regions promoted, %llu peeks, %llu "
                "went on past a full answer)\n", vol_subs, (unsigned long long)vol_seen[0], (unsigned long long)vol_seen[1],
                (unsigned long long)vol_seen[2]);
     else if (vk_mirror_on)
-        printf("probe-vkexec: volatile part skipped (MKW_WW_VOLATILE not 1)\n");
+        printf("probe-vkexec: volatile part skipped (MTF_WW_VOLATILE not 1)\n");
     return 0;
 }

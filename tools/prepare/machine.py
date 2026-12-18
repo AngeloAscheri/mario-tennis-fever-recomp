@@ -53,13 +53,13 @@ class Failed(Exception):
 
 # ---- the package's tools (setup/ next to the executable), else the system's
 def runtime_exe(runtime: Path) -> Path:
-    """The runtime's executable in runtime/: the one that started this setup when it is there (MKW_RUNTIME_EXE, set by
-    runtime/core/boot/main.c: a renamed mkw.exe, #1283), else mkw.exe or mkw. An update's setup runs from the version
+    """The runtime's executable in runtime/: the one that started this setup when it is there (MTF_RUNTIME_EXE, set by
+    runtime/core/boot/main.c: a renamed mtf.exe, #1283), else mtf.exe or mtf. An update's setup runs from the version
     still played and prepares the new one beside it: that executable is not the new folder's."""
-    own = os.environ.get("MKW_RUNTIME_EXE", "")
+    own = os.environ.get("MTF_RUNTIME_EXE", "")
     if own and Path(own).parent.resolve() == runtime.resolve() and Path(own).is_file():
         return Path(own)
-    return runtime / ("mkw.exe" if os.name == "nt" else "mkw")
+    return runtime / ("mtf.exe" if os.name == "nt" else "mtf")
 
 
 def package_dir(game: Path) -> Path:
@@ -123,7 +123,7 @@ def crt_link(game: Path, cc: list[str], lib: Path, out: Path, obj: Path, inputs:
         return None
     pdb = lib.with_name(lib.name + ".pdb")  # the name zig cc gave it
     return lld_link(
-        cc[0], spec, out, inputs, f"-PDB:{pdb}", f"-PDBALTPATH:{pdb.name}", f"-IMPLIB:{obj / 'mkwgame.lib'}"
+        cc[0], spec, out, inputs, f"-PDB:{pdb}", f"-PDBALTPATH:{pdb.name}", f"-IMPLIB:{obj / 'mtfgame.lib'}"
     )
 
 

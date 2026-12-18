@@ -53,7 +53,7 @@ static uint32_t route_to(uint32_t peer) {
     return r;
 }
 
-// ---- the LAN address nifm reports (ov_net.c): MKW_LAN_IP; else, with MKW_LAN_PEERS (a virtual LAN without
+// ---- the LAN address nifm reports (ov_net.c): MTF_LAN_IP; else, with MTF_LAN_PEERS (a virtual LAN without
 // broadcast), the address on the route to the first of them; else the best interface that is up with a local network
 // address (lan_only, not loopback), read from the system's interface list (nothing is sent), with its mask. Pia builds
 // its broadcast from both. An address of Tailscale's 100.64.0.0/10 gets that whole range as its mask: Tailscale gives each PC a /32 that
@@ -182,14 +182,14 @@ int ov_lan_list(OvLanIf *out, int max) {
 int ov_lan_address(uint8_t ip[4], uint8_t mask[4]) {
     struct in_addr want = {0}, a = {0}, m = {0};
     LanBest best = {0};
-    const char *e = cfg_get("MKW_LAN_IP");
-    if (e && *e && inet_pton(AF_INET, e, &want) != 1) rt_log("nifm: MKW_LAN_IP %s is not an IPv4 address", e);
+    const char *e = cfg_get("MTF_LAN_IP");
+    if (e && *e && inet_pton(AF_INET, e, &want) != 1) rt_log("nifm: MTF_LAN_IP %s is not an IPv4 address", e);
     uint32_t first;
     if (!want.s_addr && ov_lan_peer_first(&first) && !(want.s_addr = route_to(first)))
-        rt_log("nifm: no route to the first of MKW_LAN_PEERS");
+        rt_log("nifm: no route to the first of MTF_LAN_PEERS");
     if (lan_scan(want, lan_offer, &best) < 0) return -1;
     if (best.seen) a = best.a, m = best.m;
-    if (!a.s_addr && want.s_addr) a = want, m.s_addr = htonl(0xffffff00u);   // MKW_LAN_IP not on an interface: /24
+    if (!a.s_addr && want.s_addr) a = want, m.s_addr = htonl(0xffffff00u);   // MTF_LAN_IP not on an interface: /24
     if (a.s_addr && is_tailscale(a)) m.s_addr = htonl(0xffc00000u);   // the range, even when picked by want
     if (!a.s_addr) {
         rt_log("nifm: no network interface with a local network address: no LAN");
@@ -200,7 +200,7 @@ int ov_lan_address(uint8_t ip[4], uint8_t mask[4]) {
         char t[INET_ADDRSTRLEN];
         inet_ntop(AF_INET, &a, t, sizeof t);
         rt_log("nifm: %s has a /32 mask and no other interface has a local network address: the game refuses it "
-               "(error 2318-0007); LAN play needs a network with a broadcast address, or MKW_LAN_PEERS", t);
+               "(error 2318-0007); LAN play needs a network with a broadcast address, or MTF_LAN_PEERS", t);
     }
     ov_lan_set_broadcast(a.s_addr | ~m.s_addr);
     memcpy(ip, &a, 4);

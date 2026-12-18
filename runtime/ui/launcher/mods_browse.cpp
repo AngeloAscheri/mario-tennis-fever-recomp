@@ -93,10 +93,10 @@ static void unescape(char *s) {   // gamebanana.py writes a text's line breaks a
     *w = 0;
 }
 
-// Whether a rated row or page stays blurred (MKW_GB_MATURE): obfuscate blurs every rated mod's pictures,
+// Whether a rated row or page stays blurred (MTF_GB_MATURE): obfuscate blurs every rated mod's pictures,
 // show blurs nothing.
 static int gb_hidden_row(const char *vis, int rated) {
-    if (!strcmp(cfg_value("MKW_GB_MATURE"), "show")) return 0;
+    if (!strcmp(cfg_value("MTF_GB_MATURE"), "show")) return 0;
     return rated || (vis && !strcmp(vis, "hide"));
 }
 
@@ -480,10 +480,10 @@ int mods_browse_draw(const char *exe_dir, SDL_Renderer *ren) {
     ImGui::PushTextWrapPos(0);
     ImGui::TextDisabled("%s", menu_text(UI_GB_NOTE));
     ImGui::PopTextWrapPos();
-    {   // NSFW mods (MKW_GB_MATURE): obfuscate blurs every rated mod, show blurs nothing.
+    {   // NSFW mods (MTF_GB_MATURE): obfuscate blurs every rated mod, show blurs nothing.
         static const char *const modes[] = {"obfuscate", "show"};
         static const UiTextId labels[] = {UI_GB_MATURE_OBFUSCATE, UI_GB_MATURE_SHOW};
-        const char *cur = cfg_value("MKW_GB_MATURE");
+        const char *cur = cfg_value("MTF_GB_MATURE");
         int at = 0;
         for (int i = 0; i < 2; i++)
             if (!strcmp(cur, modes[i])) at = i;
@@ -491,7 +491,7 @@ int mods_browse_draw(const char *exe_dir, SDL_Renderer *ren) {
         if (ImGui::BeginCombo("##gbmature", menu_text(labels[at]))) {
             for (int i = 0; i < 2; i++)
                 if (ImGui::Selectable(menu_text(labels[i]), at == i) && at != i) {
-                    cfg_set("MKW_GB_MATURE", modes[i]);
+                    cfg_set("MTF_GB_MATURE", modes[i]);
                     cfg_save();
                     pics_redecode();
                 }

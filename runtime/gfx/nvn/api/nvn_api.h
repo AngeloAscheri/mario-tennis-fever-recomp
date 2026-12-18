@@ -8,7 +8,7 @@
 #include "host.h"
 #include "nvn_obj.h"
 
-// NVN_API(nvnX) { body }: the strong nvnp_nvnX(Cpu *c); counts the call in gfx_counters, MKW_TRACE=gfx logs the first.
+// NVN_API(nvnX) { body }: the strong nvnp_nvnX(Cpu *c); counts the call in gfx_counters, MTF_TRACE=gfx logs the first.
 // Inline guard avoids the out-of-line nvn_called call on 1023/1024 invocations once an entry point has been seen.
 extern _Thread_local uint32_t nvn_tls_calls;
 void nvn_called(uint8_t *seen, const char *name);          // slow path: first call of an entry point or batch flush
@@ -21,7 +21,7 @@ void nvn_called(uint8_t *seen, const char *name);          // slow path: first c
         nvn_impl_##n(c);                                                                                             \
     }                                                                                                                \
     static void nvn_impl_##n(Cpu *c)
-#define NVN_LOG(...) do { if (rt_trace & RT_TRACE_GFX) rt_log("nvn: " __VA_ARGS__); } while (0)   // MKW_TRACE=gfx
+#define NVN_LOG(...) do { if (rt_trace & RT_TRACE_GFX) rt_log("nvn: " __VA_ARGS__); } while (0)   // MTF_TRACE=gfx
 // A wait for the GPU, the display or another thread gives the virtual core up until the end of the enclosing scope.
 #define NVN_BLOCKING() __attribute__((cleanup(kern_core_back))) int nvn_away_ = kern_core_away()
 static inline int nvn_arg_bool(const Cpu *c, int i) { return (int)(arg_x(c, i) & 0xff); }   // NVNboolean: low 8 bits only
@@ -59,15 +59,15 @@ _Static_assert(sizeof(nvn_mapping_t) == 0x28, "NVNmappingRequest stride");
 
 const pool_t *nvn_pool_find(uint64_t addr, uint64_t len);  // GPU-visible pool holding [addr, addr+len], NULL if none
 uint64_t nvn_new_serial(void);                             // next tex_t / prog_t serial, from 1
-size_t nvn_cmd_census(char *out, size_t cap);               // MKW_PRIV_LOG: recording copies, zombies and pins held
-void nvn_copy_explain(const void *addr);                   // MKW_COPY_CHECK: before a "corrupt command record" fatal
+size_t nvn_cmd_census(char *out, size_t cap);               // MTF_PRIV_LOG: recording copies, zombies and pins held
+void nvn_copy_explain(const void *addr);                   // MTF_COPY_CHECK: before a "corrupt command record" fatal
 uint64_t nvn_fence_last(void);                             // fence value of the newest submit (0 before the first)
 void nvn_present_fence_note(void);                         // a present: notes the newest fence (SyncWait census)
 void nvn_sync_wait_window(void);                           // a present: the waits of the last 60, by where the value was
 int nvn_depth_minus_w(void);                               // 1 after DeviceSetDepthMode(NEAR_IS_MINUS_W), else 0
 void nvn_depth_minus_w_set(int on);                        // the mode of a capture being replayed (runtime/gfx/cap)
 void nvn_guest_written(uint64_t addr, uint64_t size);      // the host or the game wrote pool storage: back end re-reads
-// MKW_TRACE=perf: MemoryPoolFlushMappedRange [0] and BufferFlushMappedRange [1] calls [0] and bytes [1] by the pool's
+// MTF_TRACE=perf: MemoryPoolFlushMappedRange [0] and BufferFlushMappedRange [1] calls [0] and bytes [1] by the pool's
 // CPU class (0 CPU_CACHED, 1 CPU_UNCACHED, 2 other) since the previous call.
 void nvn_flush_stats(uint64_t out[2][3][2]);
 // Pools the game initialized again while still live (finalized first since then) and their bytes, since start.
@@ -129,7 +129,7 @@ void nvn_event_cpu_signal(volatile uint32_t *val);   // nvnEventSignal: nvn_qord
 // submit closed the episode, so submit an empty fence directly).
 int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **fe);
 void nvn_qorder_attach(void *fe, void *slot);
-void nvn_qorder_views(int views);   // replay: shadow-map runs, MKW_QUEUE_WAITS=auto
+void nvn_qorder_views(int views);   // replay: shadow-map runs, MTF_QUEUE_WAITS=auto
 uint8_t *nvn_stream_alloc(size_t n);                        // nvn_cmd_copies.c: room for n bytes of ops, written there,
 uint64_t nvn_stream_commit(uint8_t *ops, size_t n);         // then a replay-only recording of them
 typedef struct { uint64_t type, addr; } p_report_counter;  // OP_REPORT_COUNTER: NVNcounterType, NVNcounterData address
@@ -158,10 +158,10 @@ uint64_t nvn_handle_bytes(uint64_t handle);                // bytes of the copy,
 uint64_t nvn_copy_size(uint64_t handle);                   // the same for a copy being submitted, without the lock
 extern uint32_t nvn_sub_sp_reports, nvn_sub_reports, nvn_sub_events, nvn_sub_waits;
 #define NVN_EARLY_MAX 4096
-typedef struct { uint64_t addr, size; int kind; } NvnEarlyDst;   // MKW_EARLY_READ: a submit's GPU write destinations
+typedef struct { uint64_t addr, size; int kind; } NvnEarlyDst;   // MTF_EARLY_READ: a submit's GPU write destinations
 extern NvnEarlyDst nvn_sub_dst[NVN_EARLY_MAX];
 extern int nvn_sub_ndst;
-// MKW_EARLY_SUBMASK (nvn_subw.c): the ranges a submit's GPU work writes, known at the submit. The walk: begin, every
+// MTF_EARLY_SUBMASK (nvn_subw.c): the ranges a submit's GPU work writes, known at the submit. The walk: begin, every
 // op (resolve_deferred), commit with the submit's fence. The back end tells per program serial which NVN stages it
 // has and, per stage, the storage buffers its shader writes: bits 0-15 c0 storage slots, 16-31 the compute stage's
 // uniform slots read as storage, NVN_PROGW_OTHER an address read elsewhere (a user uniform block).
@@ -171,7 +171,7 @@ int nvn_subw_on(void);
 void nvn_subw_begin(void);
 void nvn_subw_op(uint32_t op, const uint8_t *payload);
 void nvn_subw_commit(uint64_t fence);
-// The same walk over any op stream (MKW_EARLY_PART: the replay's of its submission, OP_QUEUE marks included): each range
+// The same walk over any op stream (MTF_EARLY_PART: the replay's of its submission, OP_QUEUE marks included): each range
 // a draw, dispatch, copy, clear, counter or uniform update writes goes to sink (other: not a draw's or dispatch's).
 typedef struct NvnSubw NvnSubw;
 NvnSubw *nvn_subw_new(void (*sink)(void *u, uint64_t a, uint64_t n, uint32_t other), void *u);
@@ -186,7 +186,7 @@ extern volatile uint32_t *nvn_sub_event_val[64];
 #define NVN_SUB_EVOPS 256
 extern const uint8_t *nvn_sub_evop[NVN_SUB_EVOPS];
 extern int nvn_sub_nevop;
-int nvn_report_at_submit(void);   // MKW_REPORT_AT_SUBMIT (nvn_api_cmd.c)   // the submission being prepared (nvn_api_cmd.c)
+int nvn_report_at_submit(void);   // MTF_REPORT_AT_SUBMIT (nvn_api_cmd.c)   // the submission being prepared (nvn_api_cmd.c)
 uint64_t nvn_submit_count(void);                           // QueueSubmitCommands calls so far
 const char *nvn_op_name(uint32_t op);                      // "DRAW_IDX", ...; "?" past OP_COUNT_
 // MemoryPoolInvalidateMappedRange: the CPU is about to read pool storage the GPU wrote. Weak no-op in nvn_ext.c; a back
@@ -198,9 +198,9 @@ void nvn_pool_flushed(const pool_t *p, uint64_t off, uint64_t size);
 
 // NVN2 (nvn2.c)
 int nvn_prog_set_shaders(prog_t *o, int n, const NVNshaderData *sd);   // nvnProgramSetShaders' body (nvn_api_obj.c)
-void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd);   // MKW_SPIRV_DUMP: stack of generated programs
-void nvn2_write_watch_arm(void);   // MKW_WRITE_WATCH: re-arms the watched pages (every present)
-void nvn2_note_label(const prog_t *o, const char *label);                 // MKW_SPIRV_DUMP: and their debug label
+void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd);   // MTF_SPIRV_DUMP: stack of generated programs
+void nvn2_write_watch_arm(void);   // MTF_WRITE_WATCH: re-arms the watched pages (every present)
+void nvn2_note_label(const prog_t *o, const char *label);                 // MTF_SPIRV_DUMP: and their debug label
 uint64_t nvn2_sdk_proc(const char *name);    // the driver's own function for an NVN2 proc, or 0
 int nvn2_use_sdk_proc(const char *name);     // 1 when that function is a pure accessor the game may call directly
 int nvn2_program_stage(const uint8_t *control, const uint8_t *code);     // NVNshaderStage at control+0x56 (6 task, 7 mesh)

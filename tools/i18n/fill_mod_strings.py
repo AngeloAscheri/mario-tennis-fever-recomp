@@ -1141,26 +1141,26 @@ LASTRUN = {
         "th": "เกมครั้งล่าสุดหยุดเพราะปัญหาที่ %s แก้ไขแล้ว อัปเดตเพื่อรับการแก้ไข",
     },
     "UI_LAUNCH_LASTRUN_CRASH": {
-        "fr": "La dernière partie s'est arrêtée sur une erreur. La signaler avec logs/mkw.log en pièce jointe aide à la corriger.",
-        "de": "Das letzte Spiel wurde durch einen Fehler beendet. Eine Meldung mit angehängter logs/mkw.log hilft, ihn zu beheben.",
-        "es": "La última partida se detuvo por un error. Informar de él adjuntando logs/mkw.log ayuda a corregirlo.",
-        "es-419": "La última partida se detuvo por un error. Reportarlo adjuntando logs/mkw.log ayuda a corregirlo.",
-        "it": "L'ultima partita si è fermata per un errore. Segnalarlo allegando logs/mkw.log aiuta a correggerlo.",
-        "pt": "O último jogo parou com um erro. Reportá-lo com o logs/mkw.log em anexo ajuda a corrigi-lo.",
-        "pt-BR": "O último jogo parou com um erro. Relatá-lo com o logs/mkw.log anexado ajuda a corrigi-lo.",
-        "nl": "Het laatste spel stopte door een fout. Melden met logs/mkw.log als bijlage helpt om het op te lossen.",
-        "ru": "Последняя игра остановилась из-за ошибки. Сообщение о ней с приложенным logs/mkw.log поможет её исправить.",
-        "ja": "前回のゲームはエラーで停止しました。logs/mkw.log を添付して報告すると修正に役立ちます。",
-        "ko": "지난 게임이 오류로 멈췄습니다. logs/mkw.log를 첨부해 보고하면 수정에 도움이 됩니다.",
-        "zh-Hans": "上次游戏因错误停止。附上 logs/mkw.log 报告有助于修复。",
-        "zh-Hant": "上次遊戲因錯誤停止。附上 logs/mkw.log 回報有助於修正。",
-        "ca": "L'última partida es va aturar per un error. Notificar-lo adjuntant logs/mkw.log ajuda a corregir-lo.",
-        "gl": "A última partida detívose por un erro. Informar del xuntando logs/mkw.log axuda a corrixilo.",
-        "eu": "Azken partida errore batengatik gelditu zen. logs/mkw.log erantsita jakinarazteak konpontzen laguntzen du.",
-        "pl": "Ostatnia gra zatrzymała się z powodu błędu. Zgłoszenie go z załączonym logs/mkw.log pomaga go naprawić.",
-        "tr": "Son oyun bir hata nedeniyle durdu. logs/mkw.log dosyasını ekleyerek bildirmek düzeltilmesine yardımcı olur.",
-        "uk": "Остання гра зупинилася через помилку. Повідомлення про неї з доданим logs/mkw.log допоможе її виправити.",
-        "th": "เกมครั้งล่าสุดหยุดเพราะข้อผิดพลาด การรายงานพร้อมแนบ logs/mkw.log ช่วยให้แก้ไขได้",
+        "fr": "La dernière partie s'est arrêtée sur une erreur. La signaler avec logs/mtf.log en pièce jointe aide à la corriger.",
+        "de": "Das letzte Spiel wurde durch einen Fehler beendet. Eine Meldung mit angehängter logs/mtf.log hilft, ihn zu beheben.",
+        "es": "La última partida se detuvo por un error. Informar de él adjuntando logs/mtf.log ayuda a corregirlo.",
+        "es-419": "La última partida se detuvo por un error. Reportarlo adjuntando logs/mtf.log ayuda a corregirlo.",
+        "it": "L'ultima partita si è fermata per un errore. Segnalarlo allegando logs/mtf.log aiuta a correggerlo.",
+        "pt": "O último jogo parou com um erro. Reportá-lo com o logs/mtf.log em anexo ajuda a corrigi-lo.",
+        "pt-BR": "O último jogo parou com um erro. Relatá-lo com o logs/mtf.log anexado ajuda a corrigi-lo.",
+        "nl": "Het laatste spel stopte door een fout. Melden met logs/mtf.log als bijlage helpt om het op te lossen.",
+        "ru": "Последняя игра остановилась из-за ошибки. Сообщение о ней с приложенным logs/mtf.log поможет её исправить.",
+        "ja": "前回のゲームはエラーで停止しました。logs/mtf.log を添付して報告すると修正に役立ちます。",
+        "ko": "지난 게임이 오류로 멈췄습니다. logs/mtf.log를 첨부해 보고하면 수정에 도움이 됩니다.",
+        "zh-Hans": "上次游戏因错误停止。附上 logs/mtf.log 报告有助于修复。",
+        "zh-Hant": "上次遊戲因錯誤停止。附上 logs/mtf.log 回報有助於修正。",
+        "ca": "L'última partida es va aturar per un error. Notificar-lo adjuntant logs/mtf.log ajuda a corregir-lo.",
+        "gl": "A última partida detívose por un erro. Informar del xuntando logs/mtf.log axuda a corrixilo.",
+        "eu": "Azken partida errore batengatik gelditu zen. logs/mtf.log erantsita jakinarazteak konpontzen laguntzen du.",
+        "pl": "Ostatnia gra zatrzymała się z powodu błędu. Zgłoszenie go z załączonym logs/mtf.log pomaga go naprawić.",
+        "tr": "Son oyun bir hata nedeniyle durdu. logs/mtf.log dosyasını ekleyerek bildirmek düzeltilmesine yardımcı olur.",
+        "uk": "Остання гра зупинилася через помилку. Повідомлення про неї з доданим logs/mtf.log допоможе її виправити.",
+        "th": "เกมครั้งล่าสุดหยุดเพราะข้อผิดพลาด การรายงานพร้อมแนบ logs/mtf.log ช่วยให้แก้ไขได้",
     },
     "UI_LAUNCH_LASTRUN_OPEN": {
         "fr": "Ouvrir le ticket #%d", "de": "Issue #%d öffnen", "es": "Abrir la incidencia #%d",
@@ -3986,7 +3986,7 @@ _TITLE_MUSIC = {
 }
 T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _TITLE_MUSIC.items()})
 
-# The touch screen rows (Controls: MKW_TOUCH, MKW_MOUSE_TOUCH), in _LANGS order
+# The touch screen rows (Controls: MTF_TOUCH, MTF_MOUSE_TOUCH), in _LANGS order
 _TOUCH = {
     "UI_MENU_TOUCH": (
         "شاشة اللمس", "Pantalla tàctil", "Touchscreen", "Pantalla táctil", "Pantalla táctil", "Ukipen pantaila",

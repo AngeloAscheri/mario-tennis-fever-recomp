@@ -1,8 +1,8 @@
 // The "profiles" page's drawing (profiles_view.cpp): the players of one install, which one plays next, a new one,
 // rename and remove. It reads the list the glue (profiles.cpp) refreshes every frame and answers with what the
 // player asked for; it calls nothing of the runtime, so a test can fill the list and rasterise it.
-#ifndef MKW_UI_PROFILES_VIEW_H
-#define MKW_UI_PROFILES_VIEW_H
+#ifndef MTF_UI_PROFILES_VIEW_H
+#define MTF_UI_PROFILES_VIEW_H
 
 #include <string>
 #include <vector>

@@ -234,10 +234,10 @@ static int touch_click(const SDL_Event *e) {
            e->button.which == SDL_TOUCH_MOUSEID;
 }
 
-// The left button is a finger (MKW_MOUSE_TOUCH, input_touch_mode 2): held from a press on the picture
+// The left button is a finger (MTF_MOUSE_TOUCH, input_touch_mode 2): held from a press on the picture
 static int mouse_finger;
 
-// ---- the touch screen (window thread): the window's fingers, and the left button as one with MKW_MOUSE_TOUCH, to the
+// ---- the touch screen (window thread): the window's fingers, and the left button as one with MTF_MOUSE_TOUCH, to the
 // game's panel (input_touch.c). A finger put down outside the picture (the bars) is not a touch; one that moves out of
 // it keeps its last point. Lifts count while the game's input is blocked (a finger held as the menu opens).
 static void touch_at(uint64_t id, float nx, float ny, int first) {

@@ -1,9 +1,9 @@
-// MKW_CPU_COUNTERS=1: each thread's CPU time, cycles, instructions and cache misses (perf_event_open, counting only)
+// MTF_CPU_COUNTERS=1: each thread's CPU time, cycles, instructions and cache misses (perf_event_open, counting only)
 // and its time waiting for a core (run_delay of /proc/thread-self/schedstat), summed per class of thread (the replay
 // thread recording a submission and the rest of its time, its chunk threads, the game's submitting threads), with
 // spans the callers measure (the replay's recording wall time, its waits for chunks, each chunk's wall time); written
-// per frame as extra MKW_FRAMES columns (Linux only).
-// Why: with the game ahead of the replay (MKW_FENCE_AHEAD) the replay took 10-27 % longer per frame. sim2-ctr showed its
+// per frame as extra MTF_FRAMES columns (Linux only).
+// Why: with the game ahead of the replay (MTF_FENCE_AHEAD) the replay took 10-27 % longer per frame. sim2-ctr showed its
 // CPU time, instructions, clock and instructions per cycle unchanged: the longer recording is time off the CPU, either
 // waiting for a core, for its chunks or for a lock; wall minus CPU, run queue and chunk waits leaves the locks. Each
 // thread reads its own counters when it ticks (a read() and a pread() per submission or chunk); without the variable a
@@ -19,10 +19,10 @@ static uint64_t acc[CPUCTR_N][CPUCTR_V];
 
 int cpuctr_on(void) {
     if (!state) {
-        const char *v = cfg_get("MKW_CPU_COUNTERS");
+        const char *v = cfg_get("MTF_CPU_COUNTERS");
         state = v && *v && *v != '0' ? 1 : -1;
 #ifndef __linux__
-        if (state > 0) rt_log("cpuctr: MKW_CPU_COUNTERS needs Linux's perf_event_open: off"), state = -1;
+        if (state > 0) rt_log("cpuctr: MTF_CPU_COUNTERS needs Linux's perf_event_open: off"), state = -1;
 #endif
     }
     return state > 0;
@@ -89,7 +89,7 @@ static void thread_open(void) {
     ioctl(fd, PERF_EVENT_IOC_ENABLE, PERF_IOC_FLAG_GROUP);
     sfd = open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC);
     if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED))
-        rt_log("cpuctr: per-thread cycles%s%s%s to the MKW_FRAMES columns", nev > 1 ? ", instructions" : "",
+        rt_log("cpuctr: per-thread cycles%s%s%s to the MTF_FRAMES columns", nev > 1 ? ", instructions" : "",
                nev > 2 ? ", cache misses" : "", sfd >= 0 ? ", run queue waits" : "");
     last[CPUCTR_CPU] = cpu_ns(), last[CPUCTR_RQ] = run_delay_ns();
 }

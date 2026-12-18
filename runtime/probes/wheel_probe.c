@@ -1,7 +1,7 @@
 // --probe-wheel: the racing wheel's maths (input/wheel_math.h) without a wheel: the steering curve (lock, dead zones,
 // linearity, symmetry), pedal calibration in both directions, the accelerator's threshold and pulse (the share of
 // frames pressed follows the travel), the soft lock's wall, the minimum force, the road's forces against speed, air
-// and yaw, and the rumble bands' periods. Run: build/mkw --probe-wheel (exit status 1 on a failure).
+// and yaw, and the rumble bands' periods. Run: build/mtf --probe-wheel (exit status 1 on a failure).
 #include <math.h>
 #include <stdio.h>
 

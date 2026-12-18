@@ -178,7 +178,7 @@ void rec_push_tpl(PFN_vkCmdPushDescriptorSetWithTemplateKHR fn, VkCommandBuffer 
 }
 
 // A descriptor set write through its update template, made by the recorder in call order (before the bind that
-// follows it in the ring): the driver's write leaves the replay thread (perf-deck, MKW_REC_SET_WRITE in vk_exec_bind.c).
+// follows it in the ring): the driver's write leaves the replay thread (perf-deck, MTF_REC_SET_WRITE in vk_exec_bind.c).
 // Not a command: a set no command of this part reads yet. Outside a recorded part it is made at once.
 void rec_update_tpl(PFN_vkUpdateDescriptorSetWithTemplate fn, VkCommandBuffer cb, VkDevice dev, VkDescriptorSet set,
                     VkDescriptorUpdateTemplate tpl, const void *data, uint32_t bytes) {

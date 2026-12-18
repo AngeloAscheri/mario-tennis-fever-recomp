@@ -14,7 +14,7 @@
 // Under VRAM pressure no headroom is kept: the spare block counts against the budget that decides whether a pool gets
 // its VRAM mirror (vk_memory.c), so while use plus two blocks passes 85% of the budget the anchor goes and nothing new
 // is allocated.
-// MKW_VRAM_HEADROOM=0 turns it off.
+// MTF_VRAM_HEADROOM=0 turns it off.
 
 #include "cfg.h"
 #include "host.h"
@@ -52,7 +52,7 @@ static void VKAPI_PTR on_allocate(VmaAllocator a, uint32_t type, VkDeviceMemory 
 
 const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void) {
     static const VmaDeviceMemoryCallbacks cb = {.pfnAllocate = on_allocate};
-    H.on = !cfg_get("MKW_VRAM_HEADROOM") || cfg_bool("MKW_VRAM_HEADROOM");
+    H.on = !cfg_get("MTF_VRAM_HEADROOM") || cfg_bool("MTF_VRAM_HEADROOM");
     return H.on ? &cb : NULL;
 }
 
@@ -130,7 +130,7 @@ static void top_up(const VkCtx *c, uint32_t type) {
 }
 
 static void headroom_main(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     (void)arg;
     __atomic_store_n(&H.tid, plat_thread_id(), __ATOMIC_RELEASE);
     plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
@@ -153,7 +153,7 @@ static void headroom_main(void *arg) {
     }
 }
 
-// The spare blocks held ahead go (MKW_TEX_RACE_PURGE: after its textures, so their blocks can empty and leave). On the
+// The spare blocks held ahead go (MTF_TEX_RACE_PURGE: after its textures, so their blocks can empty and leave). On the
 // headroom thread, so the replay thread that asks does not wait for its lock; new ones come only with room again.
 void vk_headroom_drop(void) {
     if (!H.started) return;
@@ -183,14 +183,14 @@ void vk_headroom_start(void) {
     }
     H.started = 1;
     rt_log("vk: headroom: the next VMA block of each memory type in use is allocated on a background thread "
-           "(MKW_VRAM_HEADROOM=0 turns it off)");
+           "(MTF_VRAM_HEADROOM=0 turns it off)");
 }
 
 // The menu's note under the internal resolution (#880: a 4 GB RTX 3050 Ti at 1080p had the driver count 3735 MiB, its
 // frames took 37 ms of GPU and the game ran at 0.11x; on the 4 GB 1050 Ti at 1080 lines the race reached 5380 MiB of a
 // 3966 MiB heap, FSR 3.1's two contexts 170 of it). Full: on a discrete GPU, the driver's count of this process on the
 // largest device-local heap at or past its live budget (VK_EXT_memory_budget itself, not VMA's, which
-// MKW_GPU_MEM_LIMIT and MKW_VRAM_MARGIN lower); Windows then moves memory out of the GPU. An integrated GPU's VRAM heap
+// MTF_GPU_MEM_LIMIT and MTF_VRAM_MARGIN lower); Windows then moves memory out of the GPU. An integrated GPU's VRAM heap
 // is a carve-out that spills into system memory as a matter of course, so it never says full. Read at most once a
 // second (the menu asks every frame).
 int vk_vram_full(void) {

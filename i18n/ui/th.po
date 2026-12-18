@@ -1280,10 +1280,10 @@ msgstr ""
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
-"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
+"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mtf.ini)."
 msgstr ""
 "ไจโรของคอนโทรลเลอร์ที่ไม่ส่งไจโรให้เกม เช่นในโหมด XInput อ่านจากเซิร์ฟเวอร์ Cemuhook / DSU "
-"(DS4Windows, BetterJoy...) ที่ 127.0.0.1:26760 (dsu_server ใน mkw.ini)"
+"(DS4Windows, BetterJoy...) ที่ 127.0.0.1:26760 (dsu_server ใน mtf.ini)"
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -3738,8 +3738,8 @@ msgstr "เกมครั้งล่าสุดหยุดเพราะป
 
 msgctxt "UI_LAUNCH_LASTRUN_CRASH"
 msgid ""
-"The last game stopped with an error. Reporting it with logs/mkw.log attached helps to fix it."
-msgstr "เกมครั้งล่าสุดหยุดเพราะข้อผิดพลาด การรายงานพร้อมแนบ logs/mkw.log ช่วยให้แก้ไขได้"
+"The last game stopped with an error. Reporting it with logs/mtf.log attached helps to fix it."
+msgstr "เกมครั้งล่าสุดหยุดเพราะข้อผิดพลาด การรายงานพร้อมแนบ logs/mtf.log ช่วยให้แก้ไขได้"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_LAUNCH_LASTRUN_OPEN"

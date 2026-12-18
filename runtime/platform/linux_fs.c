@@ -159,7 +159,7 @@ int plat_file_write_atomic(const char *path, const void *data, size_t n) {
     char tmp[PATH_MAX + 48];
     int len = snprintf(tmp, sizeof tmp, "%s.%u.%u.tmp", path, plat_process_id(), plat_thread_id());
     if (len < 0 || len >= (int)sizeof tmp) return 0;
-    // A read-only file stays as it is, as on Windows: rename() alone would replace it (a mkw.ini set read-only).
+    // A read-only file stays as it is, as on Windows: rename() alone would replace it (a mtf.ini set read-only).
     if (access(path, W_OK) && errno != ENOENT) return 0;
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) return 0;
@@ -245,7 +245,7 @@ PlatFile *plat_file_scratch(const char *dir) {
     int fd = open(dir, O_RDWR | O_TMPFILE | O_CLOEXEC, 0600);
     if (fd < 0) {   // a file system without O_TMPFILE: a name of our own, removed at once
         char p[4096];
-        snprintf(p, sizeof p, "%s/.mkw-scratch-%d", dir, (int)getpid());
+        snprintf(p, sizeof p, "%s/.mtf-scratch-%d", dir, (int)getpid());
         fd = open(p, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         if (fd >= 0) unlink(p);
     }

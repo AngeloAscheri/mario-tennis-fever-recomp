@@ -1,6 +1,6 @@
 // Switch 2 controllers over Bluetooth LE (switch2.h): the protocol on top of a transport, and each pad (a Pro
-// Controller 2, or one or two Joy-Con 2) shown as a virtual SDL gamepad. The flow follows mkw-neo's CoreBluetooth
-// session (seedds/mkw-neo dm/host/pad_switch2_apple.m, MIT): identity, pairing when the controller is in Sync,
+// Controller 2, or one or two Joy-Con 2) shown as a virtual SDL gamepad. The flow follows mtf-neo's CoreBluetooth
+// session (seedds/mtf-neo dm/host/pad_switch2_apple.m, MIT): identity, pairing when the controller is in Sync,
 // stick calibration, gyro offset, features, then reports; the player lights are written once a second, since the link
 // drops after about ten seconds without a write from the host. Everything here runs on the transport's thread, but
 // for the gamepad's Rumble callback, which only stores the motors' values.
@@ -213,7 +213,7 @@ static s2_dev *dev_of(S2Pad *p, uint16_t pid) {
     return pid == S2_PID_PRO ? &p->st.pro : pid == S2_PID_JOYCON_L ? &p->st.left : &p->st.right;
 }
 
-// A Joy-Con joins a pad that holds the other one alone; anything else starts a pad (mkw-neo's s2_pad_for)
+// A Joy-Con joins a pad that holds the other one alone; anything else starts a pad (mtf-neo's s2_pad_for)
 static S2Pad *pad_for(uint16_t pid, int *fresh) {
     *fresh = 0;
     if (pid != S2_PID_PRO)

@@ -1,10 +1,10 @@
-// First-person race camera (MKW_FPCAM, issue #1133): the chase camera's view from the driver's seat, for playing with
+// First-person race camera (MTF_FPCAM, issue #1133): the chase camera's view from the driver's seat, for playing with
 // a wheel. Not a camera of the console's game: off by default.
 //
 // The chase camera's update (1.0.0 main+0x2dfb04, 1.8.0 2eedf0, 1.9.0 31ed70) ends with two calls to the camera
 // manager's view setter (version.c fpcam_set_view: x0 manager, w1 player, x2 &mode, x3 {eye, at, up} as floats 0-8):
 // mode 0 with its smoothed eye, mode 1 with the view. Both calls go through host_fpcam_view (set fpcam,
-// recomp/patches-mkw*.txt), which with the setting on rewrites the packet from the kart's frame and calls the setter.
+// recomp/patches-mtf*.txt), which with the setting on rewrites the packet from the kart's frame and calls the setter.
 // Only the chase camera's calls: replays, intros, demos and photo mode keep their cameras.
 //
 // The kart: [owner + 0x88], the owner being [camera + 0x10] with the player at +0x18. The camera is in x19, which the
@@ -45,14 +45,14 @@ static unsigned seen_version = ~0u;
 static int on;
 static FpcamSeat seat = {1.25f, -0.05f, -18.0f};   // cfg.c's defaults; settings() reads the live values
 
-// MKW_FPCAM and the seat (MKW_FPCAM_HEIGHT and MKW_FPCAM_AHEAD in cm, MKW_FPCAM_PITCH in degrees), read again when a
+// MTF_FPCAM and the seat (MTF_FPCAM_HEIGHT and MTF_FPCAM_AHEAD in cm, MTF_FPCAM_PITCH in degrees), read again when a
 // setting changes (live sliders in the Screen tab)
 static void settings(void) {
     unsigned v = cfg_version();
     if (v == __atomic_load_n(&seen_version, __ATOMIC_RELAXED)) return;
-    seat = (FpcamSeat){(float)atof(cfg_value("MKW_FPCAM_HEIGHT")) / 100, (float)atof(cfg_value("MKW_FPCAM_AHEAD")) / 100,
-                       (float)atof(cfg_value("MKW_FPCAM_PITCH"))};
-    __atomic_store_n(&on, cfg_int("MKW_FPCAM") != 0, __ATOMIC_RELAXED);
+    seat = (FpcamSeat){(float)atof(cfg_value("MTF_FPCAM_HEIGHT")) / 100, (float)atof(cfg_value("MTF_FPCAM_AHEAD")) / 100,
+                       (float)atof(cfg_value("MTF_FPCAM_PITCH"))};
+    __atomic_store_n(&on, cfg_int("MTF_FPCAM") != 0, __ATOMIC_RELAXED);
     __atomic_store_n(&seen_version, v, __ATOMIC_RELAXED);
 }
 
@@ -106,10 +106,10 @@ static void host_fpcam_view(Cpu *c) {
 }
 
 // The camera shakes (bumps, landings, explosions), which the blender adds to the final view after the chase camera's:
-// in first person they are cleared, as the game does in its own states without them, unless MKW_FPCAM_SHAKE is on
+// in first person they are cleared, as the game does in its own states without them, unless MTF_FPCAM_SHAKE is on
 static void host_fpcam_shake(Cpu *c) {
     const RtVersion *ver = rt_version();
-    int clear = fpcam_on() && !cfg_int("MKW_FPCAM_SHAKE");
+    int clear = fpcam_on() && !cfg_int("MTF_FPCAM_SHAKE");
     rt_call(c, rt_main_addr(clear ? ver->fpcam_shake_clear : ver->fpcam_shake_fn), 2, c->x[0], c->x[1]);
 }
 

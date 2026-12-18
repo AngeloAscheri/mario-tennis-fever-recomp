@@ -1,7 +1,7 @@
 // The game code's tables: module layout, lifted function tables, the ExeFS hashes the code was generated from and the
 // code patch sets. tools/build/build.py writes them (build/obj/rt/modules.c) from the generator's layout.json and
-// patches.h. The development build links them into build/mkw (rt_game_builtin); the player's build compiles them into
-// the game code library, mkwgame.so / mkwgame.dll (SavageWindRecomp runtime/gamelib.h, MIT).
+// patches.h. The development build links them into build/mtf (rt_game_builtin); the player's build compiles them into
+// the game code library, mtfgame.so / mtfgame.dll (SavageWindRecomp runtime/gamelib.h, MIT).
 #pragma once
 #include <stdint.h>
 
@@ -25,7 +25,7 @@ typedef struct {
 typedef struct { const char *file, *sha256; } RtFileHash;
 
 typedef struct {
-    const char *name, *env;  // the set (recomp/patches-mkw.txt) and its MKW_ switch
+    const char *name, *env;  // the set (recomp/patches-mtf.txt) and its MTF_ switch
     int on;                  // generated default, for a set without a row in cfg.c
 } RtPatchSet;
 
@@ -74,11 +74,11 @@ int rt_game_present(void);             // linked tables, or a library beside the
 void rt_fnprof_set(int on);            // the function-entry hook of the generated code on or off
 
 #if defined(_WIN32)
-#define RT_GAME_LIB "mkwgame.dll"
+#define RT_GAME_LIB "mtfgame.dll"
 #define RT_GAME_EXPORT __declspec(dllexport)
 #else
-#define RT_GAME_LIB "mkwgame.so"
+#define RT_GAME_LIB "mtfgame.so"
 #define RT_GAME_EXPORT __attribute__((visibility("default")))
 #endif
-#define RT_GAME_IMPORTS_ENTRY "mkwgame_imports"   // mkwgame.dll's: RtImports *mkwgame_imports(void) (cpu.h)
-#define RT_GAME_ENTRY "mkwgame_tables"   // the library's one export: const RtGame *mkwgame_tables(void)
+#define RT_GAME_IMPORTS_ENTRY "mtfgame_imports"   // mtfgame.dll's: RtImports *mtfgame_imports(void) (cpu.h)
+#define RT_GAME_ENTRY "mtfgame_tables"   // the library's one export: const RtGame *mtfgame_tables(void)

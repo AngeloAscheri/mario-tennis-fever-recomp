@@ -10,7 +10,7 @@
 typedef struct { const char *name; uint64_t entries; } RtInitCount;
 
 // A sequence node class whose start tells race_scene.c where the game is: its name getter's vtable slot (main offset,
-// build/seq_nodes*.tsv) and what its start means; RT_RACE_TT_* over it: time trial begins or ends there (MKW_LOGIC_HZ
+// build/seq_nodes*.tsv) and what its start means; RT_RACE_TT_* over it: time trial begins or ends there (MTF_LOGIC_HZ
 // back to 60, game.c)
 enum { RT_RACE_ARM = 1, RT_RACE_START, RT_RACE_LEAVE, RT_RACE_FREE_ARM, RT_RACE_CHAT, RT_RACE_ROLE = 0xf };
 enum { RT_RACE_TT_ON = 0x10, RT_RACE_TT_OFF = 0x20 };
@@ -27,7 +27,7 @@ typedef struct {
                                // output, the console's display scales the crop); 0: scaled to the whole output (1.0.0)
     // main offsets
     uint64_t nvn_ret;          // return address of the first nvnBootstrapLoader call (boot.c checkpoint)
-    uint64_t frame_update;     // the frame object's per-frame virtual (game.c, MKW_FPS)
+    uint64_t frame_update;     // the frame object's per-frame virtual (game.c, MTF_FPS)
     uint64_t frame_slot;       // its vtable slot (main's data segment, writable)
     uint64_t game_clock;       // u32, += the present interval every frame
     uint64_t zstd_multiframe;  // ZSTD_decompressMultiFrame (ov_zstd.c, patch set zstd)
@@ -46,7 +46,7 @@ typedef struct {
     uint8_t fx_group_frame;    // the frame record holding the draw group: 1 the view copy's, 2 its caller's
     uint8_t fx_group_word;     // the group's 8-byte word in that frame record (x29-relative)
     uint64_t fx_screen_group;  // the screen effects' value there (Knockout Tour's checkpoint rainbow)
-    uint64_t ui_focus_fn;      // a menu button taking the cursor (seqwatch.c, MKW_UI_FOCUS)
+    uint64_t ui_focus_fn;      // a menu button taking the cursor (seqwatch.c, MTF_UI_FOCUS)
     uint64_t camera_service;   // the global holding the camera service object (patches.c, set camera; 1.8.0)
     uint64_t aspect_first_lr;  // return of the camera aspect's first fdiv (set aspect): its projection stays 16:9 when
                                // tall; 0: tall Window is not offered (set vertplus)
@@ -59,7 +59,7 @@ typedef struct {
     uint8_t display_value_reg, display_base_reg;
     uint64_t pane_matrix_fn;   // nn::ui2d's pane global-matrix builder (pane, draw info) (set aspect, host_pane_matrix);
                                // 0: its callers are not in the version's table
-    // set fpcam (core/boot/fpcam.c, MKW_FPCAM): the camera manager's view setter (manager, player, &mode, {eye, at,
+    // set fpcam (core/boot/fpcam.c, MTF_FPCAM): the camera manager's view setter (manager, player, &mode, {eye, at,
     // up}) the chase camera calls, and the kart's position in the kart object (its rotation is at +8 in all three);
     // 0: no first-person camera
     uint64_t fpcam_set_view;

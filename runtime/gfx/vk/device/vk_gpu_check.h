@@ -16,7 +16,7 @@ typedef enum {
     VK_GPU_OLD,        // its driver offers Vulkan below 1.3
     VK_GPU_EXT,        // its driver lacks required extensions (ext)
     VK_GPU_QUEUE,      // no queue family does graphics and compute
-    VK_GPU_SKIPPED,    // MKW_GPU_INDEX or MKW_GPU_NAME names another
+    VK_GPU_SKIPPED,    // MTF_GPU_INDEX or MTF_GPU_NAME names another
 } VkGpuWhy;
 
 typedef struct {
@@ -37,7 +37,7 @@ typedef struct {
     VkGpuInfo gpu[VK_GPU_REPORT_MAX];
 } VkGpuReport;
 
-// The devices of inst and the one pick_device would take, with MKW_GPU_INDEX and MKW_GPU_NAME as it reads them. The
+// The devices of inst and the one pick_device would take, with MTF_GPU_INDEX and MTF_GPU_NAME as it reads them. The
 // window's present support is not asked (no window yet): a device that does graphics and compute and cannot present
 // is not known to exist.
 void vk_gpu_report(VkInstance inst, VkGpuReport *r);

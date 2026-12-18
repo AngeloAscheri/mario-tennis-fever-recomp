@@ -1,6 +1,6 @@
 // Discord Rich Presence: while the game runs, the player's Discord profile shows it (the name of the Discord
 // application, the time played, an icon) and what the player is doing, from the files the game opens (below).
-// MKW_DISCORD (Settings > General, off by default: the player's Discord friends see it) turns it on and off live; MKW_DISCORD_APP is the Discord application id, a test
+// MTF_DISCORD (Settings > General, off by default: the player's Discord friends see it) turns it on and off live; MTF_DISCORD_APP is the Discord application id, a test
 // application's for instance.
 //
 // Discord's desktop client listens on a local pipe (Windows \\.\pipe\discord-ipc-N, Linux the Unix socket
@@ -36,7 +36,7 @@
 enum { OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG };
 
 // mtf-recomp: no application of its own yet: mkw-recomp's (1571829149213925496) is named "Mario Kart World", and a Tennis
-// player's Discord would show that game. MKW_DISCORD_APP names one; without it nothing is sent.
+// player's Discord would show that game. MTF_DISCORD_APP names one; without it nothing is sent.
 static const char DEFAULT_APP[] = "";
 
 static _Atomic unsigned changes;   // bumped by every hook that changed something
@@ -47,7 +47,7 @@ static char course[64];            // the course of the race as its file names s
 // ---- what the player does, from the files the game opens
 //
 // fs_host.c calls presence_file_opened for every file the game opens, on the game's threads: it only compares names
-// and stores atomics (the course name behind a lock it never waits for). The files, from MKW_TRACE=fs runs of 1.0.0
+// and stores atomics (the course name behind a lock it never waits for). The files, from MTF_TRACE=fs runs of 1.0.0
 // (15/11/2026: title, main menu, Time Trial on Moo Moo Farm, back to the menu); the game keeps most files it loaded once,
 // so only those it opens again each time count:
 //   Layout/MenuCupSelect_00...blarc    the menus' layouts, loaded at start and again on every return from a race
@@ -217,7 +217,7 @@ static int pump(Conn *c) {
 }
 
 static const char *app_id(void) {
-    const char *id = cfg_get("MKW_DISCORD_APP");
+    const char *id = cfg_get("MTF_DISCORD_APP");
     return id && *id ? id : DEFAULT_APP;
 }
 
@@ -334,7 +334,7 @@ static void presence_main(void *arg) {
     int shown = 0;      // Discord has our activity
     int menu_was = 0;   // menu_is_open() at the last tick: the F1 menu (ui/menu)
     for (;; plat_sleep_ms(TICK_MS)) {
-        int on = cfg_bool("MKW_DISCORD");
+        int on = cfg_bool("MTF_DISCORD");
         uint64_t now = plat_now_ms();
         if (!c) {
             if (!on || !*app_id() || now < next_try) continue;
@@ -351,7 +351,7 @@ static void presence_main(void *arg) {
         unsigned ch = atomic_load_explicit(&changes, memory_order_relaxed);
         if (ok && !on) {
             send_activity(c, 0, start_s);   // the setting turned off: clear the activity, then let go of Discord
-            rt_log("discord: off (MKW_DISCORD=0)");
+            rt_log("discord: off (MTF_DISCORD=0)");
             ok = 0;
         } else if (ok && (!shown || ch != sent_changes) && now - last_sent >= MIN_UPDATE_MS) {
             sent_changes = ch;

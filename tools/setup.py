@@ -72,7 +72,7 @@ def main() -> int:
     game = {"version": name, "exefs": str(exefs.resolve()), "romfs": str(romfs.resolve()),
             "modules": str((ROOT / f"build/modules-{name}").resolve())}
     (ROOT / "build/game.json").write_text(json.dumps(game, indent=1) + "\n")
-    print(f"\nready: {name}. Next: uv run tools/run/boot.py   (builds build/mkw and runs it to its first stop)")
+    print(f"\nready: {name}. Next: uv run tools/run/boot.py   (builds build/mtf and runs it to its first stop)")
     return 0
 
 

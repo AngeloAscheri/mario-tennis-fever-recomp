@@ -1,6 +1,6 @@
 // The native start screen's home ("home"): the player, the update on offer and the mods' cards and side entries at
 // the top, the tiles (Play, Game files; mtf-recomp: no Get Mods) with the focused one's title above them, the state line under them, the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
-// Fullscreen, Quit) and the mods' shortcuts in the hint bar (a mod's Y or X). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
+// Fullscreen, Quit) and the mods' shortcuts in the hint bar (a mod's Y or X). Everything a mod shows here comes from the UI registry (plugin/mtf_ui.h home items): nothing
 // about any mod or any online service is written in this file.
 // The layout follows MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/HomePage.xaml and
 // ViewModels/HomeViewModel.cs, commit 77bbef6), released under MIT in this repo by its author.
@@ -66,9 +66,9 @@ struct State {
     std::string game_version;
 } g;
 
-// A home item of a mod was pressed: its page opens, then its callback runs (mkw_ui.h MkwUiHomeItem).
+// A home item of a mod was pressed: its page opens, then its callback runs (mtf_ui.h MkwUiHomeItem).
 void Activate(const UiReg &item, const ShellCtx &ctx) {
-    if (item.flags & MKW_UI_DISABLED) return;
+    if (item.flags & MTF_UI_DISABLED) return;
     const std::string mod = shell::OwnerName(item.owner);
     const size_t core = sizeof UI_CORE_PREFIX - 1;
     if (!strncmp(item.page, UI_CORE_PREFIX, core)) ctx.open(ctx.self, item.page + core); // a page of the runtime's own
@@ -89,10 +89,10 @@ std::string BadgeText(int32_t badge) { return badge > 0 ? (badge > 99 ? std::str
 // The mods' home items of one kind, shown ones only, in the registry's order.
 std::vector<UiReg> HomeItems(uint32_t kind) {
     UiReg all[64];
-    const int n = ui_reg_list(MKW_UI_HOME_ITEM, UI_OWNER_ANY, nullptr, all, 64);
+    const int n = ui_reg_list(MTF_UI_HOME_ITEM, UI_OWNER_ANY, nullptr, all, 64);
     std::vector<UiReg> out;
     for (int i = 0; i < n; ++i)
-        if (all[i].variant == kind && !(all[i].flags & MKW_UI_HIDDEN)) out.push_back(all[i]);
+        if (all[i].variant == kind && !(all[i].flags & MTF_UI_HIDDEN)) out.push_back(all[i]);
     return out;
 }
 
@@ -144,14 +144,14 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
         if (ui.Stop("home.update_badge", kit::Rect{x, cy - h / 2, x + w, cy + h / 2}).activated) ctx.open(ctx.self, "update");
         x += w + 18;
     }
-    std::vector<UiReg> chips = HomeItems(MKW_UI_HOME_CARD); // a card is a chip too: the home's tiles are the runtime's three
-    for (const UiReg &item : HomeItems(MKW_UI_HOME_SIDEBAR)) chips.push_back(item);
+    std::vector<UiReg> chips = HomeItems(MTF_UI_HOME_CARD); // a card is a chip too: the home's tiles are the runtime's three
+    for (const UiReg &item : HomeItems(MTF_UI_HOME_SIDEBAR)) chips.push_back(item);
     for (const UiReg &item : chips) {
         const std::string icon = shell::NamedIcon(item.icon_kind, item.icon);
-        const bool on = !(item.flags & MKW_UI_DISABLED);
+        const bool on = !(item.flags & MTF_UI_DISABLED);
         if (x > ui.W() - 760) break; // the room left of the version: the entries past it are in the mod's own page
-        if (chip(ItemId(item.variant == MKW_UI_HOME_CARD ? "home.card:" : "home.side:", item), icon.empty() ? "star" : icon, false, kit::kTintOrange, item.title, BadgeText(item.badge),
-                 item.badge == MKW_UI_BADGE_DOT, on, ItemArt(item)))
+        if (chip(ItemId(item.variant == MTF_UI_HOME_CARD ? "home.card:" : "home.side:", item), icon.empty() ? "star" : icon, false, kit::kTintOrange, item.title, BadgeText(item.badge),
+                 item.badge == MTF_UI_BADGE_DOT, on, ItemArt(item)))
             Activate(item, ctx);
     }
     ui.EndGroup();
@@ -166,15 +166,15 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
 // its own for them. While anything is over the home (a modal, the keyboard, a drawer) the kit or the view keeps the
 // buttons from it, and its hints are on a layer the pointer does not reach.
 void Shortcuts(kit::Ui &ui, const ShellCtx &ctx) {
-    const std::vector<UiReg> items = HomeItems(MKW_UI_HOME_SHORTCUT);
+    const std::vector<UiReg> items = HomeItems(MTF_UI_HOME_SHORTCUT);
     std::vector<kit::Hint> hints;
     std::vector<kit::Pad> bound;
     for (const UiReg &item : items) {
-        kit::Pad pad = item.button == MKW_UI_BUTTON_Y ? kit::Pad::Y : item.button == MKW_UI_BUTTON_X ? kit::Pad::X : kit::Pad::Count;
+        kit::Pad pad = item.button == MTF_UI_BUTTON_Y ? kit::Pad::Y : item.button == MTF_UI_BUTTON_X ? kit::Pad::X : kit::Pad::Count;
         if (std::find(bound.begin(), bound.end(), pad) != bound.end()) pad = kit::Pad::Count; // its button is taken
         if (pad != kit::Pad::Count) bound.push_back(pad);
         kit::Hint h{pad, item.title};
-        h.badge = BadgeText(item.badge), h.dot = item.badge == MKW_UI_BADGE_DOT;
+        h.badge = BadgeText(item.badge), h.dot = item.badge == MTF_UI_BADGE_DOT;
         h.id = ItemId("home.shortcut:", item);
         hints.push_back(h);
     }
@@ -306,7 +306,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     }
 
     // ---- the dock
-    const std::vector<UiReg> icons = HomeItems(MKW_UI_HOME_DOCK);
+    const std::vector<UiReg> icons = HomeItems(MTF_UI_HOME_DOCK);
     const bool full = shell_fullscreen(-1) != 0;
     std::vector<kit::DockSpec> dock;
     std::vector<const char *> dock_page; // a core page, "" for an action of its own
@@ -328,10 +328,10 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         kit::DockSpec d;
         d.id = ItemId("home.dock:", item), d.icon = icon.empty() ? "star" : icon, d.label = item.title, d.tint = kit::kTintOrange;
         d.art = ItemArt(item);
-        d.dot = item.badge == MKW_UI_BADGE_DOT; // a count shows as the count
+        d.dot = item.badge == MTF_UI_BADGE_DOT; // a count shows as the count
         d.badge = BadgeText(item.badge);
-        d.badge_colour = item.tone == MKW_UI_TONE_WARN ? p.warn : item.tone == MKW_UI_TONE_ERROR ? p.bad : item.tone == MKW_UI_TONE_OK ? p.good : 0;
-        d.enabled = !(item.flags & MKW_UI_DISABLED);
+        d.badge_colour = item.tone == MTF_UI_TONE_WARN ? p.warn : item.tone == MTF_UI_TONE_ERROR ? p.bad : item.tone == MTF_UI_TONE_OK ? p.good : 0;
+        d.enabled = !(item.flags & MTF_UI_DISABLED);
         dock.push_back(d);
         dock_page.push_back("");
     }

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools/prepare"))
 import steam  # noqa: E402
 
 NAME = "Mario Kart World"
-EXE = "/games/mkw/mkw"
+EXE = "/games/mtf/mtf"
 
 
 def vdf_with(rows: list[dict]) -> bytes:
@@ -52,7 +52,7 @@ def test_add_keeps_the_others_replaces_the_same_exe(tmp_path: Path) -> None:
     others[0]["u64field"] = ("u64", 42)
     p.write_bytes(vdf_with(others))
 
-    steam.add(p, NAME, EXE, "/games/mkw")
+    steam.add(p, NAME, EXE, "/games/mtf")
     got = list(steam.read_map(p.read_bytes(), 0)[0]["shortcuts"].values())
 
     names = [r["AppName"] for r in got]
@@ -61,9 +61,9 @@ def test_add_keeps_the_others_replaces_the_same_exe(tmp_path: Path) -> None:
     assert got[0]["tags"] == {"1": "played"}
     want = zlib.crc32((f'"{EXE}"' + NAME).encode()) | 0x80000000
     assert struct.unpack("<i", struct.pack("<I", want))[0] == got[1]["appid"]   # Steam's own rule for a shortcut
-    assert got[1]["Exe"] == f'"{EXE}"' and got[1]["StartDir"] == '"/games/mkw"'
+    assert got[1]["Exe"] == f'"{EXE}"' and got[1]["StartDir"] == '"/games/mtf"'
 
-    steam.add(p, NAME, EXE, "/games/mkw")          # a second add is not a second entry either
+    steam.add(p, NAME, EXE, "/games/mtf")          # a second add is not a second entry either
     assert len(steam.read_map(p.read_bytes(), 0)[0]["shortcuts"]) == 2
 
 
@@ -76,7 +76,7 @@ def test_add_refuses_unexpected_shortcut_structure(tmp_path: Path, data: bytes) 
     vdf = tmp_path / "shortcuts.vdf"
     vdf.write_bytes(data)
     with pytest.raises(ValueError, match="invalid Steam shortcut data"):
-        steam.add(vdf, NAME, EXE, "/games/mkw")
+        steam.add(vdf, NAME, EXE, "/games/mtf")
     assert vdf.read_bytes() == data
 
 
@@ -86,7 +86,7 @@ def test_add_refuses_invalid_utf8_without_changing_shortcuts(tmp_path: Path, fie
     data = b"\x00shortcuts\x00\x000\x00\x01" + field + b"\x00\x08\x08\x08"
     vdf.write_bytes(data)
     with pytest.raises(ValueError, match="invalid Steam shortcut data"):
-        steam.add(vdf, NAME, EXE, "/games/mkw")
+        steam.add(vdf, NAME, EXE, "/games/mtf")
     assert vdf.read_bytes() == data
 
 
@@ -94,14 +94,14 @@ def test_add_preserves_unicode_shortcuts(tmp_path: Path) -> None:
     vdf = tmp_path / "shortcuts.vdf"
     original = row("Café 田中", "/games/田中")
     vdf.write_bytes(vdf_with([original]))
-    steam.add(vdf, NAME, EXE, "/games/mkw")
+    steam.add(vdf, NAME, EXE, "/games/mtf")
     assert steam.read_map(vdf.read_bytes(), 0)[0]["shortcuts"]["0"] == original
 
 
 def test_add_creates_the_file(tmp_path: Path) -> None:
     p = tmp_path / "config" / "shortcuts.vdf"
     p.parent.mkdir()
-    steam.add(p, NAME, EXE, "/games/mkw")
+    steam.add(p, NAME, EXE, "/games/mtf")
     got = list(steam.read_map(p.read_bytes(), 0)[0]["shortcuts"].values())
     assert [r["AppName"] for r in got] == [NAME]
 
@@ -122,7 +122,7 @@ def test_add_reports_invalid_shortcuts(
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
     monkeypatch.setattr(steam, "steam_running", lambda _: False)
     monkeypatch.setattr(steam, "write_art", lambda *_: config / "icon.png")
-    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
+    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mtf"])
 
     with pytest.raises(SystemExit) as result:
         steam.main()
@@ -150,7 +150,7 @@ def test_add_reports_partial_success_and_updates_healthy_profiles(tmp_path, monk
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
     monkeypatch.setattr(steam, "steam_running", lambda _: False)
     monkeypatch.setattr(steam, "write_art", lambda *_: tmp_path / "icon.png")
-    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
+    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mtf"])
 
     steam.main()
     assert capsys.readouterr().out == "done 1 1\n"
@@ -179,7 +179,7 @@ def test_add_reports_unavailable_profiles(
 
         monkeypatch.setattr(Path, "iterdir", deny_userdata)
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
-    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
+    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mtf"])
 
     with pytest.raises(SystemExit) as exited:
         steam.main()
@@ -199,7 +199,7 @@ def test_add_uses_only_profile_directories(
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
     monkeypatch.setattr(steam, "steam_running", lambda _: False)
     monkeypatch.setattr(steam, "write_art", lambda grid, *_: grid / "icon.png")
-    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
+    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mtf"])
 
     steam.main()
 
@@ -218,7 +218,7 @@ def test_with_steam_running_nothing_is_written(
     before = vdf.read_bytes()
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
     monkeypatch.setattr(steam, "steam_running", lambda _: True)
-    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
+    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mtf"])
 
     with pytest.raises(SystemExit) as exited:
         steam.main()
@@ -252,7 +252,7 @@ def test_library_art_written_once_and_named_as_the_icon(tmp_path: Path) -> None:
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", data[16:24]) == (w, h), name
     assert (grid / f"{appid}_hero.png").read_bytes() == b"the player's own"
     p = tmp_path / "shortcuts.vdf"
-    steam.add(p, NAME, EXE, "/games/mkw", str(icon))
+    steam.add(p, NAME, EXE, "/games/mtf", str(icon))
     row = steam.read_map(p.read_bytes(), 0)[0]["shortcuts"]["0"]
     assert row["icon"] == str(icon)
 
@@ -279,15 +279,15 @@ def test_a_second_path_replaces_our_shortcut_not_the_players(tmp_path: Path) -> 
     this script added before is replaced, one Mario Kart World stays; a player's own shortcut of that name stays too."""
     vdf = tmp_path / "config/shortcuts.vdf"
     vdf.parent.mkdir()
-    steam.add(vdf, NAME, "/games/old/mkw", "/games/old")
-    old = zlib.crc32(('"/games/old/mkw"' + NAME).encode()) | 0x80000000
+    steam.add(vdf, NAME, "/games/old/mtf", "/games/old")
+    old = zlib.crc32(('"/games/old/mtf"' + NAME).encode()) | 0x80000000
     steam.write_art(tmp_path / "config/grid", old)   # the record that marks it as ours
     rows = steam.read_map(vdf.read_bytes(), 0)[0]["shortcuts"]
-    rows["1"] = {"appid": -5, "appname": NAME, "Exe": '"/home/me/my-own-mkw.sh"'}   # the player's own, as Steam writes it
+    rows["1"] = {"appid": -5, "appname": NAME, "Exe": '"/home/me/my-own-mtf.sh"'}   # the player's own, as Steam writes it
     vdf.write_bytes(b"\x00shortcuts\x00" + steam.write_map(rows) + b"\x08")
-    steam.add(vdf, NAME, "/games/new/mkw", "/games/new")
+    steam.add(vdf, NAME, "/games/new/mtf", "/games/new")
     got = [r.get("Exe", r.get("exe")) for r in steam.read_map(vdf.read_bytes(), 0)[0]["shortcuts"].values()]
-    assert got == ['"/games/new/mkw"', '"/home/me/my-own-mkw.sh"']   # ours updated where it was
+    assert got == ['"/games/new/mtf"', '"/home/me/my-own-mtf.sh"']   # ours updated where it was
 
 
 def test_our_row_is_updated_where_it_is_keeping_what_the_player_set(tmp_path: Path) -> None:
@@ -311,6 +311,6 @@ def test_our_row_is_updated_where_it_is_keeping_what_the_player_set(tmp_path: Pa
 @pytest.mark.skipif(os.name != "nt", reason="Windows paths are the same file in any letter case")
 def test_the_same_exe_in_another_case_is_replaced_on_windows(tmp_path: Path) -> None:
     p = tmp_path / "shortcuts.vdf"
-    p.write_bytes(vdf_with([row("Old name", r"C:\Games\MKW\mkw.exe")]))
-    steam.add(p, NAME, r"c:\games\mkw\MKW.exe", r"c:\games\mkw")
+    p.write_bytes(vdf_with([row("Old name", r"C:\Games\MKW\mtf.exe")]))
+    steam.add(p, NAME, r"c:\games\mtf\MKW.exe", r"c:\games\mtf")
     assert len(steam.read_map(p.read_bytes(), 0)[0]["shortcuts"]) == 1

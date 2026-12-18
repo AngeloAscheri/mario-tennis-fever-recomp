@@ -26,14 +26,14 @@ bool FindModPage(const std::string &mod, const std::string &page, UiReg *out);
 std::string OwnerName(uint32_t owner);
 // An icon of a registration or a descriptor as the kit's name: "" when it has none or names one the kit lacks.
 std::string NamedIcon(uint32_t icon_kind, const char *icon);
-// The same as a picture, for the kinds that are one (mkw_ui.h MKW_UI_ICON_TEXTURE: the mod's texture, square;
-// MKW_UI_ICON_AVATAR: a person's disc, with the texture round over it when there is one): not set for the others,
+// The same as a picture, for the kinds that are one (mtf_ui.h MTF_UI_ICON_TEXTURE: the mod's texture, square;
+// MTF_UI_ICON_AVATAR: a person's disc, with the texture round over it when there is one): not set for the others,
 // and for a texture that cannot be resolved (then an avatar is its disc alone).
 kit::Art IconArt(uint32_t icon_kind, const char *name, uint32_t texture_handle, TextureFn texture);
 
 class ModPage;
 
-// A mod's page that opens as a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER): the width of its sheet in stage units.
+// A mod's page that opens as a drawer (mtf_ui.h MTF_UI_PRESENT_DRAWER): the width of its sheet in stage units.
 constexpr float kModDrawerWidth = 760;
 // Such a page over what is drawn already, on its own layer `layer` (a click beside it: ui.LayerDismissed(layer)): the
 // dim, the sheet, the header from the registration (its icon, else a package; title, else `fallback`; its subtitle
@@ -42,7 +42,7 @@ constexpr float kModDrawerWidth = 760;
 // ModPage::Draw: its build faulted or it has nothing to show.
 bool DrawModDrawer(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
                    TextureFn texture);
-// A mod's page shown as a popup (mkw_ui.h MKW_UI_PRESENT_POPUP, MkwUiApi.popup): its card's width in stage units, and
+// A mod's page shown as a popup (mtf_ui.h MTF_UI_PRESENT_POPUP, MkwUiApi.popup): its card's width in stage units, and
 // the most of the stage's height it takes.
 constexpr float kModPopupWidth = 820;   // its column about 720 (ModPage's margins in a drawer)
 constexpr float kModPopupWide = 1280;   // a page with columns (MkwUiBuilder.column): two side by side
@@ -61,12 +61,12 @@ class ModPage {
     ModPage &operator=(const ModPage &) = delete;
 
     // Who draws it, for the builds (MkwUiBuilder.host and profile_name): the start screen with the player of the
-    // next start unless the in-game overlay says MKW_UI_HOST_GAME and the player playing.
+    // next start unless the in-game overlay says MTF_UI_HOST_GAME and the player playing.
     void Host(uint32_t host, const std::string &profile_name) { host_ = host, profile_ = profile_name; }
     // false: the page is drawn but takes no input (the overlay on its way back to the game): a question of its build
     // is not put before the player now.
     void Asking(bool on) { asking_ = on; }
-    // true: drawn in a drawer or a popup (mkw_ui.h MKW_UI_PRESENT_DRAWER, POPUP): its column fills r less a narrow
+    // true: drawn in a drawer or a popup (mtf_ui.h MTF_UI_PRESENT_DRAWER, POPUP): its column fills r less a narrow
     // margin, and a [sidebar | content] page shows no sidebar, only its own build and its start (or first) entry.
     void InDrawer(bool on) { drawer_ = on; }
     // How tall the content was at the last frame, in stage units (0 before the first): a popup's card fits it.
@@ -93,7 +93,7 @@ class ModPage {
     };
     // The descriptors of `pass` from y down between x0 and x1; the y under the last. False: stop, the owner is gone.
     bool Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float x1, float *y, TextureFn texture);
-    // Its items from..to (to excluded, none a column), lined up by align (MKW_UI_ALIGN_*).
+    // Its items from..to (to excluded, none a column), lined up by align (MTF_UI_ALIGN_*).
     bool Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, float x0, float x1, float *y, TextureFn texture,
              uint32_t align);
     // The columns from the UI_ITEM_COLUMN at `from` to the UI_ITEM_COLUMNS_END at `to`.
@@ -130,8 +130,8 @@ class ModPage {
     float content_h_ = 0;             // the content's height at the last frame (ContentHeight)
     bool columns_ = false, columns_now_ = false; // HasColumns, and this frame's so far
     float popup_w_ = 0;
-    uint32_t host_ = MKW_UI_HOST_LAUNCHER;
-    std::string profile_; // with host_ MKW_UI_HOST_GAME
+    uint32_t host_ = MTF_UI_HOST_LAUNCHER;
+    std::string profile_; // with host_ MTF_UI_HOST_GAME
 };
 
 } // namespace shell

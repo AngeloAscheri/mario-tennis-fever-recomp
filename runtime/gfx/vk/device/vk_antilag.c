@@ -1,4 +1,4 @@
-// AMD Anti-Lag 2 for MKW (MKW_ANTILAG=off|on) through VK_AMD_anti_lag: what NVIDIA Reflex (vk_reflex_frame.c) is
+// AMD Anti-Lag 2 for MKW (MTF_ANTILAG=off|on) through VK_AMD_anti_lag: what NVIDIA Reflex (vk_reflex_frame.c) is
 // on NVIDIA's driver, for Radeon. The driver is told two moments of each game frame and holds the frame's start back
 // so the game reads the controller as late as the GPU allows:
 //
@@ -8,10 +8,10 @@
 //     same id (the id the back end gives the present, as Reflex's markers).
 //
 // Frames made by frame generation are not reported: the driver sees one present per game frame, the one that carries
-// the input it timed. maxFPS is 0: the game paces itself (MKW_FPS, the display), and the present stage comes after
+// the input it timed. maxFPS is 0: the game paces itself (MTF_FPS, the display), and the present stage comes after
 // that wait. The mode is only ever ON or OFF, never the driver's own choice: the row says what runs.
 //
-// The device is made with the extension only when MKW_ANTILAG is on at start (vk_device.c), as Reflex's: what enabling
+// The device is made with the extension only when MTF_ANTILAG is on at start (vk_device.c), as Reflex's: what enabling
 // it costs a driver's submits with the row off was not measured. Off and on again is live; first turned on in the menu,
 // after a restart. RADV of Mesa 26.3.1 offers it itself (RX 7900 XTX, 09/12/2026); a Mesa that has it only in its
 // VK_LAYER_MESA_anti_lag layer needs that layer turned on by the player (ENABLE_LAYER_MESA_ANTI_LAG=1). With Reflex
@@ -32,7 +32,7 @@ static struct {
     PFN_vkAntiLagUpdateAMD update;   // NULL: not available (no extension, or the driver gives no entry point)
     VkDevice dev;
     unsigned cfg_seen;
-    int want;            // MKW_ANTILAG is on and Reflex is not running
+    int want;            // MTF_ANTILAG is on and Reflex is not running
     int on;              // the mode the driver was last told
     uint64_t first;      // the first frame whose input stage was given since it went on: presents before it give none
     uint64_t frames;
@@ -58,7 +58,7 @@ void vk_al_init(void) {
         f = (PFN_vkAntiLagUpdateAMD)vkGetDeviceProcAddr(c->device, "vkAntiLagUpdateAMD");
         rt_log("antilag: VK_AMD_anti_lag %s", f ? "ready" : "enabled, but the driver gives no vkAntiLagUpdateAMD");
     } else if (c && c->anti_lag_have)
-        rt_log("antilag: VK_AMD_anti_lag left out (MKW_ANTILAG off at start): AMD Anti-Lag 2 after a restart");
+        rt_log("antilag: VK_AMD_anti_lag left out (MTF_ANTILAG off at start): AMD Anti-Lag 2 after a restart");
     else
         rt_log("antilag: the driver has no VK_AMD_anti_lag: AMD Anti-Lag 2 unavailable");
     A.dev = c ? c->device : VK_NULL_HANDLE;
@@ -68,11 +68,11 @@ void vk_al_init(void) {
     __atomic_store_n(&closing, 0, __ATOMIC_SEQ_CST);
 }
 
-// The menu's note under MKW_ANTILAG: 0 none, 1 after a restart (the driver has VK_AMD_anti_lag, but the device was made
+// The menu's note under MTF_ANTILAG: 0 none, 1 after a restart (the driver has VK_AMD_anti_lag, but the device was made
 // with the row off), 2 not available on this PC (no VK_AMD_anti_lag: not a Radeon driver, or one too old).
 int vk_al_menu_state(void) {
     const VkCtx *c = vk_ctx();
-    if (!c || strcmp(cfg_value("MKW_ANTILAG"), "on")) return 0;
+    if (!c || strcmp(cfg_value("MTF_ANTILAG"), "on")) return 0;
     if (__atomic_load_n(&A.update, __ATOMIC_ACQUIRE)) return 0;
     return c->anti_lag_have && !c->has_anti_lag ? 1 : 2;
 }
@@ -90,8 +90,8 @@ void vk_al_frame_start(uint64_t id) {
     unsigned v = cfg_version();
     if (v != A.cfg_seen) {   // the setting, and Reflex's, read again when a setting changes
         A.cfg_seen = v;
-        int asked = !strcmp(cfg_value("MKW_ANTILAG"), "on");
-        int reflex = asked && strcmp(cfg_value("MKW_REFLEX"), "off") && vk_rfx_available();
+        int asked = !strcmp(cfg_value("MTF_ANTILAG"), "on");
+        int reflex = asked && strcmp(cfg_value("MTF_REFLEX"), "off") && vk_rfx_available();
         if (reflex && !A.on) rt_log("antilag: NVIDIA Reflex is running: AMD Anti-Lag 2 stays off");
         A.want = asked && !reflex;
     }

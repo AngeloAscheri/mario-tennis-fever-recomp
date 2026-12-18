@@ -9,7 +9,7 @@
 #include "vk_rec.h"
 #include "platform/platform.h"
 
-// MKW_REPLAY_CORE (default 1 with 6 physical cores or more and SMT, else 0; "ab" switches it with the A/B blocks): the
+// MTF_REPLAY_CORE (default 1 with 6 physical cores or more and SMT, else 0; "ab" switches it with the A/B blocks): the
 // replay thread alone on the last physical core (one of its logical processors, the sibling left idle) and every other
 // thread off that core. Hookshot measured the replay ~1.7x slower sharing a core with the game's threads; the
 // replay's recording is on the race frame's critical path (frame-carrera). rc-ab1..4
@@ -28,19 +28,19 @@
 // the replay thread never had it), so wrc1's +4.8 ms is of a process on 5 of its 6 cores, not of this placement, and
 // wants measuring again. As it was, on against off cost +0.49 ms a frame with four players (in-run A/B and inverted
 // twins, twice, at a fixed 60: n1-o1, o1i, o2, o2i; Ryzen 7 3700X, 8 cores with SMT, RTX 2060 SUPER, 01/12/2026), and
-// plat_cpu_cores counted a core less from then on: with 6 cores and SMT, MKW_WB_PAR's default went off (n1-6off, the
+// plat_cpu_cores counted a core less from then on: with 6 cores and SMT, MTF_WB_PAR's default went off (n1-6off, the
 // process held to 12 processors). With the core the replay thread's: +0.01 ms with four players, the replay's own
 // time -0.29 (n1-f1, f1i, f2, f2i), and +0.11 with one (n1-g1, g1i, g2, g2i): on that CPU the placement is worth
 // nothing either way, and no longer costs. Off by default on Windows with a hybrid CPU (#1125, i5-13600K, 6 P-cores and
 // 8 E-cores, RTX 3080, a player racing, 05-06/12/2026): frames over 100 ms per minute 13.7 with the replay thread on
-// P-core 10 (0.1.23), 88 when the fallback below put it on an E-core, 3.4-6.5 with MKW_REPLAY_CORE=0 (the process
+// P-core 10 (0.1.23), 88 when the fallback below put it on an E-core, 3.4-6.5 with MTF_REPLAY_CORE=0 (the process
 // held off two P-cores in both), 0.21 on 0.1.20, which had no placement on Windows. Windows' scheduler places a hybrid
-// CPU's threads by their activity (the reason MKW_FAST_CORES is off there); a thread held to one core takes that away.
-// MKW_FAST_CORES (default 1 on Linux with a hybrid CPU and FAST_CORES_MIN fast processors to spare, else 0; "ab"): the
+// CPU's threads by their activity (the reason MTF_FAST_CORES is off there); a thread held to one core takes that away.
+// MTF_FAST_CORES (default 1 on Linux with a hybrid CPU and FAST_CORES_MIN fast processors to spare, else 0; "ab"): the
 // frame's threads (the game's, the recording chunks, the recorder, the completion and shadow threads, the render
 // thread) on the fastest cores only (plat_cpu_fast), the replay core aside; background work (pipeline builds,
 // prewarming, video decoding: plat_thread_background) keeps every processor. On an i7-14700F (8 P-cores, 12 E-cores; RX
-// 6700 XT, RADV with the clock held at peak by MKW_GPU_CLOCKS, game 1.8.0 at 1280x720, race at a fixed 60 fps, no GPU
+// 6700 XT, RADV with the clock held at peak by MTF_GPU_CLOCKS, game 1.8.0 at 1280x720, race at a fixed 60 fps, no GPU
 // memory cap; fc-gc2 and its inverted twin, 17/11/2026) every window with it ran at the 16.67 ms cap, against 12 of 34
 // over 17.5 ms without it; the slowest frame of a 60-frame window 20.0 ms against 26.7 (means), the replay thread's
 // recording -1.6 ms, the frame -0.68 ms (means, scene balanced; -0.16 medians, most windows being at the cap both
@@ -53,7 +53,7 @@
 // there: its scheduler places threads by their activity, and the process's placement would also hold the background
 // threads (plat_thread_background does nothing there).
 #define FAST_CORES_MIN 8
-// MKW_SUBMIT_APART (default 1; 0 the old placement; "ab" in the B blocks only): the threads "vk submit" and "vk present"
+// MTF_SUBMIT_APART (default 1; 0 the old placement; "ab" in the B blocks only): the threads "vk submit" and "vk present"
 // with the frame's threads, not on the replay thread's processor. On Linux a thread starts on its creator's
 // processors, and both are started by the replay thread after it has pinned itself (the first part to defer, the
 // first present), so they shared its one processor: on an i7-14700F in a Grand Prix run, "vk replay", "vk submit" and
@@ -71,7 +71,7 @@ static void helpers_place(uint64_t mask) {
         if (h[i]) plat_thread_affinity(h[i], mask);
 }
 
-// MKW_CHAIN_FAST (default 0; 1; "ab"; Linux, a hybrid CPU whose fast cores are too few for MKW_FAST_CORES): only the
+// MTF_CHAIN_FAST (default 0; 1; "ab"; Linux, a hybrid CPU whose fast cores are too few for MTF_FAST_CORES): only the
 // frame's chain on the fast cores, the replay thread and
 // the threads it waits on or hands to ("vk recorder", "guest main", "vk submit", "vk present", "vk completion"), and
 // the rest of the process on the middle-speed cores, off the slowest ones (plat_cpu_slow: low-power E-cores) when 4
@@ -94,10 +94,10 @@ static void chain_place(uint64_t mask) {
         if (h[i]) plat_thread_affinity(h[i], mask);
 }
 
-// MKW_REPLAY_L3 (default 1 on a CPU whose replay core's L3 cache holds 4 cores or more, with 4 or more outside it; 0;
-// "ab"; with MKW_REPLAY_CORE): the recording on the cores that share the replay thread's L3, the rest of the process on
+// MTF_REPLAY_L3 (default 1 on a CPU whose replay core's L3 cache holds 4 cores or more, with 4 or more outside it; 0;
+// "ab"; with MTF_REPLAY_CORE): the recording on the cores that share the replay thread's L3, the rest of the process on
 // the others. One chunk thread alone on each core of that L3 but the replay's, and one more on the replay core's other
-// processor (MKW_REPLAY_L3_SIBLING, default 1; 0: none there): the chunk threads beyond those take no chunk. Without it
+// processor (MTF_REPLAY_L3_SIBLING, default 1; 0: none there): the chunk threads beyond those take no chunk. Without it
 // the chunk threads run wherever the system puts them, among the game's threads: they share cores with them, and what
 // they read (the submission's ops, the uniform snapshot) and write moves between the L3s (#600: 37-43k cycles a draw
 // on the chunk threads outside the replay's L3, 25-31k inside it). Ryzen 7 3700X (two L3s of 4 cores), Windows, a
@@ -127,14 +127,14 @@ void vk_replay_place(void) {
                 int spare = __builtin_popcountll(fast & ~plat_cpu_core_of(63 - __builtin_clzll(ff)));
                 if (spare >= FAST_CORES_MIN) pick = ff;
                 else rt_log("vk: replay core: only %d fast processors would be left besides a fast one, %d needed: the "
-                            "last physical core instead (MKW_REPLAY_CORE)", spare, FAST_CORES_MIN);
+                            "last physical core instead (MTF_REPLAY_CORE)", spare, FAST_CORES_MIN);
             } else if (ff) {
                 pick = ff;
             }
             c = 63 - __builtin_clzll(pick);
             own = 1ull << c;
             rt_log("vk: the replay thread alone on processor %d (the last of %d %s cores), the others off its core%s "
-                   "(MKW_REPLAY_CORE)", c, __builtin_popcountll(pick), pick == first ? "physical" : "fastest",
+                   "(MTF_REPLAY_CORE)", c, __builtin_popcountll(pick), pick == first ? "physical" : "fastest",
                    mode == 2 ? " in the B blocks" : "");
             l3 = plat_cpu_l3_of(c) & all;
             int in = __builtin_popcountll(l3 & first), out = __builtin_popcountll(all & ~l3 & first);
@@ -143,9 +143,9 @@ void vk_replay_place(void) {
             lsib = rt_knob("REPLAY_L3_SIBLING", "1") != 0;
             if (lmode)
                 rt_log("vk: the recording on the %d cores of the replay thread's L3 (%#llx), the rest of the process on "
-                       "the other %d%s (MKW_REPLAY_L3)", in, (unsigned long long)l3, out, lmode == 2 ? ", in the B blocks" : "");
+                       "the other %d%s (MTF_REPLAY_L3)", in, (unsigned long long)l3, out, lmode == 2 ? ", in the B blocks" : "");
             smode = rt_knob("SUBMIT_APART", "1");
-            rt_log("vk: vk submit and vk present %s (MKW_SUBMIT_APART)",
+            rt_log("vk: vk submit and vk present %s (MTF_SUBMIT_APART)",
                    smode == 2 ? "with the frame's threads in the B blocks, on the replay's processor in the A blocks"
                    : smode ? "with the frame's threads, off the replay's processor" : "on the replay's processor");
         } else {
@@ -161,11 +161,11 @@ void vk_replay_place(void) {
             fmode = rt_knob("FAST_CORES", def ? "1" : "0");
             if (fmode)
                 rt_log("vk: the frame's threads on %d fast processors (%#llx, the replay core's aside), background "
-                       "work on all %d (MKW_FAST_CORES%s)", left, (unsigned long long)fast,
+                       "work on all %d (MTF_FAST_CORES%s)", left, (unsigned long long)fast,
                        __builtin_popcountll(all), fmode == 2 ? ", in the B blocks" : "");
             else if (left < FAST_CORES_MIN)
                 rt_log("vk: the frame's threads on every processor: only %d fast ones besides the replay core, the "
-                       "default needs %d (MKW_FAST_CORES=1 forces it)", left, FAST_CORES_MIN);
+                       "default needs %d (MTF_FAST_CORES=1 forces it)", left, FAST_CORES_MIN);
         }
         if (!mode && !fmode && fast && fast != all) {
             uint64_t slow = plat_cpu_slow() & all & ~fast;
@@ -175,7 +175,7 @@ void vk_replay_place(void) {
             if (cmode && !crest) cmode = 0;
             if (cmode)
                 rt_log("vk: the frame's chain (replay, recorder, guest main, submit, present, completion) on the %d fast "
-                       "processors (%#llx), the rest of the process on %d (%#llx)%s (MKW_CHAIN_FAST)",
+                       "processors (%#llx), the rest of the process on %d (%#llx)%s (MTF_CHAIN_FAST)",
                        __builtin_popcountll(fast), (unsigned long long)fast, __builtin_popcountll(crest),
                        (unsigned long long)crest, cmode == 2 ? ", in the B blocks" : "");
         }
@@ -211,7 +211,7 @@ void vk_replay_place(void) {
         else if (!plat_thread_affinity(NULL, on ? own : base) && on) {
             // The others are off the core by now: without the replay thread on it, it would be a core nobody uses.
             rt_log("vk: replay core: the replay thread could not be put on processor %d; every thread stays on the "
-                   "frame's processors (MKW_REPLAY_CORE off)", c);
+                   "frame's processors (MTF_REPLAY_CORE off)", c);
             mode = 0, on = 0, state &= ~1, others = base;
             plat_process_affinity(base), plat_thread_affinity(NULL, base);
         }

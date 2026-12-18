@@ -1,8 +1,8 @@
 // --probe-fsr-fg: FSR integration with synthetic geometry or raw captured depth and motion.
 // A textured plane translates beneath a camera-attached rectangle and its fixed shadow. Geometry vectors belong
-// to the plane under the shadow; image vectors do not. Compare both with MKW_FSR_PROBE_MV=geometry|image|zero.
-// MKW_FSR_PROBE_INPUT_PREFIX selects raw mode. MKW_FSR_PROBE_FRAMES is then a suffix or a comma-separated suffix list,
-// loading vN.bin and zN.bin from that directory. MKW_FSR_PROBE_VECTOR=x,y replaces raw motion with a constant field.
+// to the plane under the shadow; image vectors do not. Compare both with MTF_FSR_PROBE_MV=geometry|image|zero.
+// MTF_FSR_PROBE_INPUT_PREFIX selects raw mode. MTF_FSR_PROBE_FRAMES is then a suffix or a comma-separated suffix list,
+// loading vN.bin and zN.bin from that directory. MTF_FSR_PROBE_VECTOR=x,y replaces raw motion with a constant field.
 // Explicit CPU waits are intentional here: this tests the SDK contract, never production frame pacing.
 #include <errno.h>
 #include <limits.h>
@@ -115,7 +115,7 @@ static int read_raw(const char *prefix, char kind, unsigned frame, uint32_t widt
 static int parse_raw_frames(const char *text, int **frames, int *count) {
     static const int maximum = 4096;
     if (!text || !*text) {
-        printf("probe-fsr-fg: raw mode needs MKW_FSR_PROBE_FRAMES (a suffix or comma-separated suffixes)\n");
+        printf("probe-fsr-fg: raw mode needs MTF_FSR_PROBE_FRAMES (a suffix or comma-separated suffixes)\n");
         return 0;
     }
     size_t cap = strlen(text) + 1;
@@ -203,16 +203,16 @@ static int finish(VkCtx *c, VkCommandBuffer cb, VkFence fence) {
 }
 
 int probe_fsr_fg(void) {
-    const char *raw_prefix = cfg_get("MKW_FSR_PROBE_INPUT_PREFIX");
+    const char *raw_prefix = cfg_get("MTF_FSR_PROBE_INPUT_PREFIX");
     int raw_mode = raw_prefix && *raw_prefix;
-    const char *size = cfg_get("MKW_FSR_PROBE_SIZE");
+    const char *size = cfg_get("MTF_FSR_PROBE_SIZE");
     if (size) {
         CHECK(sscanf(size,"%dx%d",&probe_width,&probe_height) == 2);
         CHECK(W >= 256 && H >= 128 && W <= 4096 && H <= 2160);
     } else if (raw_mode) {
         probe_width = 2560, probe_height = 1440;
     }
-    const char *frames = cfg_get("MKW_FSR_PROBE_FRAMES");
+    const char *frames = cfg_get("MTF_FSR_PROBE_FRAMES");
     int last_frame = 20, raw_count = 0, *raw_frames = NULL;
     if (raw_mode) {
         CHECK(W == 2560 && H == 1440);
@@ -224,23 +224,23 @@ int probe_fsr_fg(void) {
     CHECK(vk_init());
     VkCtx *c = vk_ctx();
     printf("probe-fsr-fg: Vulkan validation active %d\n", c->validation);
-    if (cfg_bool("MKW_VK_VALIDATION")) CHECK(c->validation);
+    if (cfg_bool("MTF_VK_VALIDATION")) CHECK(c->validation);
     CHECK(vk_tmp_ffx_load());
     int recording = rec_suspend();
-    const char *mode = cfg_get("MKW_FSR_PROBE_MV");
+    const char *mode = cfg_get("MTF_FSR_PROBE_MV");
     if (!mode) mode = "geometry";
     CHECK(!strcmp(mode, "geometry") || !strcmp(mode, "image") || !strcmp(mode, "zero"));
-    const char *opaque = cfg_get("MKW_FSR_PROBE_OPAQUE");
+    const char *opaque = cfg_get("MTF_FSR_PROBE_OPAQUE");
     opaque_shadow = opaque && strcmp(opaque,"0");
-    const char *still = cfg_get("MKW_FSR_PROBE_STILL");
+    const char *still = cfg_get("MTF_FSR_PROBE_STILL");
     still_images = still && strcmp(still,"0");
-    const char *shift = cfg_get("MKW_FSR_PROBE_SHIFT");
+    const char *shift = cfg_get("MTF_FSR_PROBE_SHIFT");
     if (shift) {
         CHECK(sscanf(shift,"%f,%f",&motion_x,&motion_y) == 2);
         CHECK(isfinite(motion_x) && isfinite(motion_y) && fabsf(motion_x) <= 128 && fabsf(motion_y) <= 128 &&
               motion_x == roundf(motion_x) && motion_y == roundf(motion_y));
     }
-    const char *vector = cfg_get("MKW_FSR_PROBE_VECTOR");
+    const char *vector = cfg_get("MTF_FSR_PROBE_VECTOR");
     if (vector) {
         CHECK(parse_pair(vector, &vector_x, &vector_y));
         CHECK(isfinite(vector_x) && isfinite(vector_y) &&
@@ -283,7 +283,7 @@ int probe_fsr_fg(void) {
     VkFence fence;
     VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     CHECK(vkCreateFence(c->device, &fi, NULL, &fence) == VK_SUCCESS);
-    const char *output_path = cfg_get("MKW_FSR_PROBE_OUT");
+    const char *output_path = cfg_get("MTF_FSR_PROBE_OUT");
     VkQueryPool timing_pool = VK_NULL_HANDLE;
     if (raw_mode && queue_timestamps(c)) {
         VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
@@ -440,7 +440,7 @@ int probe_fsr_fg(void) {
         CHECK(!fclose(f));
     }
     int ok = !vk_validation_errors_total() && (raw_mode || error[2]/(3*count[2]) < 8);
-    const char *limit = cfg_get("MKW_FSR_PROBE_SHADOW_LIMIT");
+    const char *limit = cfg_get("MTF_FSR_PROBE_SHADOW_LIMIT");
     if (limit && !raw_mode) {
         float maximum = strtof(limit,NULL);
         CHECK(isfinite(maximum) && maximum > 0);
@@ -448,7 +448,7 @@ int probe_fsr_fg(void) {
         printf("probe-fsr-fg: analytical shadow quality gate <= %.3f /255, body <=2: %s\n",maximum,quality?"passed":"FAILED");
         ok = ok && quality;
     } else if (limit) {
-        printf("probe-fsr-fg: raw mode ignores MKW_FSR_PROBE_SHADOW_LIMIT; no analytical image-quality comparison\n");
+        printf("probe-fsr-fg: raw mode ignores MTF_FSR_PROBE_SHADOW_LIMIT; no analytical image-quality comparison\n");
     }
     if (raw_mode) {
         printf("probe-fsr-fg: raw timing mean/min/max: prepare %.3f/%.3f/%.3f ms, "
@@ -477,7 +477,7 @@ int probe_fsr_fg(void) {
     rec_resume(recording);
     // The standalone validation harness disables the game's preallocated pools and requests full device teardown.
     // Leaving a live device for validation DLL detach can stall process exit after the measured result is printed.
-    const char *shutdown = cfg_get("MKW_FSR_PROBE_SHUTDOWN");
+    const char *shutdown = cfg_get("MTF_FSR_PROBE_SHUTDOWN");
     if (shutdown && strcmp(shutdown,"0")) {
         vk_shutdown();
         if (vk_validation_errors_total()) ok = 0;

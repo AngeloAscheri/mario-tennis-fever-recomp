@@ -21,7 +21,7 @@ VkBufferUsageFlags pool_usage(const VkCtx *c) {
     if (c->has_transform_feedback)
         u |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT;
     if (c->has_conditional_rendering) u |= VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT;
-    return u | vk_bda_usage();   // MKW_BINDLESS: banks and storage buffers by address
+    return u | vk_bda_usage();   // MTF_BINDLESS: banks and storage buffers by address
 }
 
 static int memory_type(const VkCtx *c, uint32_t bits, VkMemoryPropertyFlags want) {
@@ -128,15 +128,15 @@ static void placed_release(VkCtx *c, PoolRec *r) {
 
 static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size);
 
-// MKW_IMPORT_FAIL=N (a test): every Nth host memory import is refused as if the driver had, to check the shadow
-// fallback below on pools the driver would take (with MKW_SHADOW=0, the import mode Windows runs in).
+// MTF_IMPORT_FAIL=N (a test): every Nth host memory import is refused as if the driver had, to check the shadow
+// fallback below on pools the driver would take (with MTF_SHADOW=0, the import mode Windows runs in).
 static int import_refused(void) {
     static int every = -1;
     static int32_t n;
     if (every < 0) {
-        const char *e = cfg_get("MKW_IMPORT_FAIL");
+        const char *e = cfg_get("MTF_IMPORT_FAIL");
         every = e && *e ? atoi(e) : 0;
-        if (every > 0) rt_log("vk: every %d host memory imports refused (MKW_IMPORT_FAIL, a test)", every);
+        if (every > 0) rt_log("vk: every %d host memory imports refused (MTF_IMPORT_FAIL, a test)", every);
     }
     return every > 0 && plat_inc32(&n) % every == 0;
 }
@@ -146,7 +146,7 @@ static int import_refused(void) {
 int import_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     if (c->has_placed && placed_pool(c, r, addr, size)) return 1;
     if (zc_pool(c, r, addr, size)) return 1;
-    // A pool whose copy does not fit (MKW: one of 2.4 GB, flags 0x24, over MKW_GPU_MEM_LIMIT; run77-run78 died on it)
+    // A pool whose copy does not fit (MKW: one of 2.4 GB, flags 0x24, over MTF_GPU_MEM_LIMIT; run77-run78 died on it)
     // is imported instead: the other paths check each pool's smap, so imported and shadowed pools mix.
     // (Importing every CPU_NO_ACCESS pool too was tried, run82-run86: the pinned pages count in the process's memory
     // and it died sooner, frame 97-103 against 130.)
@@ -158,9 +158,9 @@ int import_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     // each course as new pools were refused (#438: RX 7600, AMD 26.x on Windows, 4 214 "no GPU storage" in one long
     // session, each after "host memory import failed (-1000072003)", VK_ERROR_INVALID_EXTERNAL_HANDLE, on pools of
     // 16-40 KiB flags 0x22 and 0x24, with VRAM to spare; #628 the same on an RX 5700 XT). RADV refuses the same pools
-    // in import mode (MKW_SHADOW=0): the tt8 capture replayed had 57 without storage and died at a counter report "in
+    // in import mode (MTF_SHADOW=0): the tt8 capture replayed had 57 without storage and died at a counter report "in
     // no memory pool"; with the fallback none, and the image the same as in the default shadow mode (0.0000, 6 frames;
-    // with MKW_IMPORT_FAIL=3 too), RX 6700 XT, 19/11/2026.
+    // with MTF_IMPORT_FAIL=3 too), RX 6700 XT, 19/11/2026.
     if (!shadow_on && shadow_pool(c, r, addr, size)) {
         if (!__atomic_exchange_n(&shadow_live, 1, __ATOMIC_ACQ_REL))
             rt_log("mem: shadow storage for the pools whose host memory import fails (first: %#llx+%#llx)",
@@ -240,7 +240,7 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
 // Physical pool: device-local memory that both buffers and optimal-tiling images can be bound to, in chunks of
 // phys_chunk() bytes made the first time a MapVirtual request (or a direct resolve) reaches them. MKW reserves 12 pools
 // of 1.1 GB with flags 0x18c (run93) and the whole of each did not fit: 46 pools failed, their MapVirtual requests were
-// refused and those textures had no memory. MKW_PHYS_CHUNK=<MiB> (default 0 = the whole pool, at its first use). The
+// refused and those textures had no memory. MTF_PHYS_CHUNK=<MiB> (default 0 = the whole pool, at its first use). The
 // game maps nearly all of it (run94-run95: 1 131 MiB), so chunks saved nothing, and an image larger than a chunk or
 // across two could not be bound into the pool and got memory of its own: textures with own memory went from
 // 427-643 MiB to 1 496-1 600 MiB (run104), which filled the heap.
@@ -248,20 +248,20 @@ static uint64_t phys_chunk_bytes;
 
 uint64_t phys_chunk(void) {
     if (!phys_chunk_bytes) {
-        const char *e = cfg_get("MKW_PHYS_CHUNK");
+        const char *e = cfg_get("MTF_PHYS_CHUNK");
         long mib = e && *e ? atol(e) : phys_lazy() ? 4 : 0;
         phys_chunk_bytes = mib > 0 ? (uint64_t)mib << 20 : UINT64_MAX;
     }
     return phys_chunk_bytes;
 }
 
-// MKW_PHYS_LAZY (default 1; 0 off): a chunk gets memory when the GPU first resolves a virtual address over it, not at the
+// MTF_PHYS_LAZY (default 1; 0 off): a chunk gets memory when the GPU first resolves a virtual address over it, not at the
 // MapVirtual that names it. The 1.1 GB the game maps backs its sparse textures, whose tiles get slots of their own here
 // (vk_sparse.c): run114 still had 1 156 MiB of chunks with a full heap. With it the chunk size defaults
 // to 4 MiB.
 int phys_lazy(void) {
     static int v = -1;
-    if (v < 0) v = !(cfg_get("MKW_PHYS_LAZY") && !atoi(cfg_get("MKW_PHYS_LAZY")));   // default on
+    if (v < 0) v = !(cfg_get("MTF_PHYS_LAZY") && !atoi(cfg_get("MTF_PHYS_LAZY")));   // default on
     return v;
 }
 
@@ -302,7 +302,7 @@ static int alloc_chunk(VkCtx *c, uint64_t size, PhysChunk *out, int quiet, int a
     if (rb.alignment > align) align = rb.alignment;
     if (ri.memoryRequirements.alignment > align) align = ri.memoryRequirements.alignment;
     VkMemoryRequirements req = {.size = (rb.size + align - 1) & ~(align - 1), .alignment = align, .memoryTypeBits = bits};
-    // Chunks share VMA blocks; a pool taken whole (MKW_PHYS_CHUNK=0) gets memory of its own as before.
+    // Chunks share VMA blocks; a pool taken whole (MTF_PHYS_CHUNK=0) gets memory of its own as before.
     VmaAllocationCreateInfo aci = {.flags = size > (64ull << 20) ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0,
                                    .requiredFlags = anywhere ? 0 : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                    .preferredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
@@ -356,13 +356,13 @@ void phys_back(PoolRec *r, uint32_t first, uint32_t last) {
     plat_mutex_lock(&phys_lock);
     for (uint32_t i = first; i <= last && i < r->nchunks; i++) {
         if (r->chunks[i].alloc) continue;
-        PhysChunk ch = {0};   // use 0: no part names it yet (MKW_GPU_GUARD read garbage there: --probe-vkmem stopped)
+        PhysChunk ch = {0};   // use 0: no part names it yet (MTF_GPU_GUARD read garbage there: --probe-vkmem stopped)
         int got = alloc_chunk(c, chunk_len(r, i), &ch, !relieved, 0);
         // Out of memory: once per call, what an image or a transient buffer gets (vk_mem_relieve: released and idle
         // textures, the open upload batch sent, the GPU waited for), outside phys_lock as the GPU wait may be long.
         // Steam Deck (1 GB UMA carve-out, low preset, 1.8.0 time trial, 13/11/2026): chunks failed while released
         // render targets held 3 256 MiB, and still failed with a vk_texture_trim and retry alone.
-        // Once per call: with MKW_PHYS_LAZY=0 a call backs a range of chunks, and the ones after the first that
+        // Once per call: with MTF_PHYS_LAZY=0 a call backs a range of chunks, and the ones after the first that
         // failed try the heap that relieve freed, without relieving again.
         if (got < 0) {
             relieved = 1;
@@ -401,7 +401,7 @@ void phys_back(PoolRec *r, uint32_t first, uint32_t last) {
 int vk_fix_zero(void) {
     static int on = -1;
     if (on < 0) {
-        on = cfg_bool("MKW_FIX_ZERO");
+        on = cfg_bool("MTF_FIX_ZERO");
     }
     return on;
 }
@@ -431,13 +431,13 @@ void destroy_rec(VkCtx *c, PoolRec *r) {
     free(r);
 }
 
-// Lazy pools (MKW_LAZY_POOLS, on by default): a CPU-visible pool gets its GPU storage (shadow copy or import) when
+// Lazy pools (MTF_LAZY_POOLS, on by default): a CPU-visible pool gets its GPU storage (shadow copy or import) when
 // the GPU first resolves an address in it. MKW sets up ~3.5 GB of such pools while loading a course (run82), the
 // 2.4 GB one among them, and the copies did not fit with the rest (run77-run89 died between frames 86 and 155).
 int lazy_on(void) {
     static int v = -1;
     if (v < 0) {
-        const char *e = cfg_get("MKW_LAZY_POOLS");
+        const char *e = cfg_get("MTF_LAZY_POOLS");
         v = !e || !*e || strcmp(e, "0");
     }
     return v;

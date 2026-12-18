@@ -1,4 +1,4 @@
-// Zero-copy pools (MKW_UDMABUF, Linux): the pages of a CPU-visible pool are the GPU buffer's memory, as on the console.
+// Zero-copy pools (MTF_UDMABUF, Linux): the pages of a CPU-visible pool are the GPU buffer's memory, as on the console.
 // The pool's guest pages are swapped at its first GPU use for pages of an arena, a memfd the driver imported through
 // udmabuf (platform/linux_share.c), and its buffer is bound to the arena's memory there. No shadow copy of the pool
 // (which doubles it in RAM, is synced before each submit and written back at each fence), and no userptr import, which
@@ -159,12 +159,12 @@ static Arena *already(uint64_t lo, uint64_t hi, uint32_t *at) {
 static int zc_on(const VkCtx *c) {
     static int on = -1;
     if (on < 0) {
-        const char *e = cfg_get("MKW_UDMABUF");
+        const char *e = cfg_get("MTF_UDMABUF");
         int want = e && !strcmp(e, "1");
-        if (e && *e && !want && strcmp(e, "0")) rt_log("mem: MKW_UDMABUF=%s is not 0 or 1: 0", e);
+        if (e && *e && !want && strcmp(e, "0")) rt_log("mem: MTF_UDMABUF=%s is not 0 or 1: 0", e);
         on = want && c->has_dma_buf;
-        if (want && !on) rt_log("mem: MKW_UDMABUF: the driver has no VK_EXT_external_memory_dma_buf");
-        if (on) rt_log("mem: zero-copy pools on (MKW_UDMABUF): the GPU uses the game's own pages");
+        if (want && !on) rt_log("mem: MTF_UDMABUF: the driver has no VK_EXT_external_memory_dma_buf");
+        if (on) rt_log("mem: zero-copy pools on (MTF_UDMABUF): the GPU uses the game's own pages");
     }
     return on;
 }

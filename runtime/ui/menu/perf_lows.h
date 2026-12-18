@@ -1,4 +1,4 @@
-// The 1 % and 0.1 % lows of the performance overlay (MKW_PERF_OVERLAY fps): the frame rate of the slowest 1 % and
+// The 1 % and 0.1 % lows of the performance overlay (MTF_PERF_OVERLAY fps): the frame rate of the slowest 1 % and
 // 0.1 % of the last 1000 game frames, which players quote in their reports. The idea is MKW-THWOMP's (c35162e4,
 // menu.cpp perf_lows; MIT, a fork of this repository). Called on the present thread only while the overlay is on.
 #pragma once

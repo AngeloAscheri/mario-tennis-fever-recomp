@@ -1183,10 +1183,10 @@ msgstr "開：配對的左右 Joy-Con 當作一支手把使用。關：每個 Jo
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
-"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
+"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mtf.ini)."
 msgstr ""
 "不向遊戲提供陀螺儀的控制器（例如 XInput 模式）的陀螺儀，從 127.0.0.1:26760 上的 Cemuhook / DSU 伺服器（DS4Windows、BetterJoy "
-"等）讀取（mkw.ini 中的 dsu_server）。"
+"等）讀取（mtf.ini 中的 dsu_server）。"
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -3572,8 +3572,8 @@ msgstr "上次遊戲因 %s 已修正的問題停止。請更新以取得修正�
 
 msgctxt "UI_LAUNCH_LASTRUN_CRASH"
 msgid ""
-"The last game stopped with an error. Reporting it with logs/mkw.log attached helps to fix it."
-msgstr "上次遊戲因錯誤停止。附上 logs/mkw.log 回報有助於修正。"
+"The last game stopped with an error. Reporting it with logs/mtf.log attached helps to fix it."
+msgstr "上次遊戲因錯誤停止。附上 logs/mtf.log 回報有助於修正。"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_LAUNCH_LASTRUN_OPEN"

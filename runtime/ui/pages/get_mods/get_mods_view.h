@@ -71,7 +71,7 @@ class GetModsSource {
         return 0;
     }
 
-    // NSFW mods (MKW_GB_MATURE): shown, or blurred.
+    // NSFW mods (MTF_GB_MATURE): shown, or blurred.
     virtual bool ShowMature() { return false; }
     virtual void SetShowMature(bool) {}
     virtual bool RiskAcked() { return true; }

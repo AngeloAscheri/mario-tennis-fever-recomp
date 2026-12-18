@@ -6,28 +6,28 @@
 
 #include "vk_mem_internal.h"
 
-// ---------------------------------------------------------------- shadow merge by bytes (MKW_SHADOW_MERGE)
+// ---------------------------------------------------------------- shadow merge by bytes (MTF_SHADOW_MERGE)
 // A range a submission binds writable is the whole binding, not the bytes the GPU writes: the CPU keeps writing other
 // bytes of it (each frame's indirect arguments around the instance counts a culling dispatch adds to). On the console
 // both write one memory; here the sync skipped the whole range while it was pending and the write-back copied all of
-// it, so the CPU's bytes never reached the GPU and were reverted in guest memory (MKW_SHADOW_LOST, lf1 06/11/2026:
+// it, so the CPU's bytes never reached the GPU and were reverted in guest memory (MTF_SHADOW_LOST, lf1 06/11/2026:
 // in a third of the race frames; things drawn by indirect draws appeared or vanished for one frame).
 // With a base, the shadow's bytes when the part that writes the range was submitted:
 // - sync (merge_in): a CPU-written byte the GPU has not changed (shadow == base) goes into the shadow and the base;
 // - write-back (merge_back): only the bytes the GPU changed (shadow != base) go to guest memory.
 // Ranges recorded in the part being synced are not skipped at all: the GPU has not run it.
-// MKW_SHADOW_CPU_WINS (default 1 when MKW_EARLY_READ waits, as on Linux, else 0; "ab"): a byte both changed goes to the later writer, as on the console, where the GPU
+// MTF_SHADOW_CPU_WINS (default 1 when MTF_EARLY_READ waits, as on Linux, else 0; "ab"): a byte both changed goes to the later writer, as on the console, where the GPU
 // runs a submission right after it and the CPU then writes the next frame's values: guest memory away from the base
 // means the CPU wrote after the part was recorded, so the sync takes it and the write-back leaves it. Without it the
 // GPU wins: its write-back reaches guest memory at the fence, late, over the CPU's next values. Measured in the race
-// without MKW_SUBMIT_CATCHUP; on build/cap/race it was not measurable, the black
+// without MTF_SUBMIT_CATCHUP; on build/cap/race it was not measurable, the black
 // bush there came from the replay's memory restore.
 
 static int cpu_wins(void) {
     static int m = -1;
     if (m < 0) {
         m = rt_knob("SHADOW_CPU_WINS", mem_early_waits() ? "1" : "0");
-        if (m) rt_log("mem: a byte the CPU and the GPU both wrote goes to the later writer%s (MKW_SHADOW_CPU_WINS)",
+        if (m) rt_log("mem: a byte the CPU and the GPU both wrote goes to the later writer%s (MTF_SHADOW_CPU_WINS)",
                       m == 2 ? " in the B blocks" : "");
     }
     return RT_KNOB_ON(m);
@@ -73,7 +73,7 @@ uint64_t merge_in(PoolRec *r, uint64_t a, uint64_t b, uint8_t *const *bases, con
     return copied;
 }
 
-// MKW_WB_CENSUS=1 (diagnosis, with MKW_TRACE=perf): merged write-backs by range size, with the span the GPU changed
+// MTF_WB_CENSUS=1 (diagnosis, with MTF_TRACE=perf): merged write-backs by range size, with the span the GPU changed
 // (first to last changed byte), the bytes the CPU had changed since the base, the time, and how many were the same
 // range as an earlier one of the window: whether bases of whole bindings are needed (sombra-replay 4 and 5).
 enum { WBC_BUCKETS = 5, WBC_HASH = 4096 };
@@ -115,13 +115,13 @@ void merge_census_log(void) {
     plat_mutex_unlock(&wbc_lock);
 }
 
-// What a write-back did, for the census (MKW_WB_CENSUS): the first and last+1 offsets the GPU changed, the bytes it
+// What a write-back did, for the census (MTF_WB_CENSUS): the first and last+1 offsets the GPU changed, the bytes it
 // changed and the bytes copied (the difference is the CPU's, with cpu_wins).
 typedef struct { uint64_t lo, hi, gpu, copied; } MergeStat;
 
-// Write-back of [addr, addr+size) from shadow s: the runs the GPU changed against base, a byte at a time (MKW_MERGE_SIMD=0,
+// Write-back of [addr, addr+size) from shadow s: the runs the GPU changed against base, a byte at a time (MTF_MERGE_SIMD=0,
 // and the reference --probe-merge checks merge_back_runs against).
-// With cw (MKW_SHADOW_CPU_WINS) a byte the CPU changed since the base (guest memory away from it) stays.
+// With cw (MTF_SHADOW_CPU_WINS) a byte the CPU changed since the base (guest memory away from it) stays.
 // Guest memory is read only over the runs the GPU changed (watched pages through their protection), a chunk at a time:
 // a copy of the whole range for each of ~200 ranges a frame (~44 KiB each, ~100 KiB of them changed) held the fence's
 // waiters on the race frame's critical path (tl-cb1: ~1 ms a value in cb_done).
@@ -224,7 +224,7 @@ static inline void run_add(RunOut *o, uint64_t a, uint64_t b) {
 // at the base, read once for the rest of the page) gives the runs to copy, gathered across blocks and pages into one
 // memcpy each. merge_back_bytes walked such pages a byte at a time, twice with cw, and called memcpy for every run
 // between bytes that stayed equal: in a 2-player race, ranges of 4-64 KiB were 92 of the 159 ms per 60 frames of
-// merges, at ~2 GB/s, on the completion thread before the fence's waiters are released (rpwb-0, MKW_WB_CENSUS,
+// merges, at ~2 GB/s, on the completion thread before the fence's waiters are released (rpwb-0, MTF_WB_CENSUS,
 // i7-14700F, 18/11/2026). The bytes written are the same set: those the GPU changed, less the CPU's with cw
 // (--probe-merge). In-run A/B with its inverted twin, the same race, serial replay (ms2p): merges 2.55-2.62 -> 1.53-1.68
 // ms a frame, the 4-64 KiB ones 88-90 -> 38-45 ms per 60 frames; the fence's waiters released 1.02 ms sooner after the
@@ -271,7 +271,7 @@ static void merge_back_runs(uint64_t addr, uint64_t size, const uint8_t *s, cons
     *st = (MergeStat){lo, hi, gpu, o.copied};
 }
 
-// MKW_WB_PAR (vk_wb_par.c): a large range in slices cut at multiples of SLICE of the guest address, each
+// MTF_WB_PAR (vk_wb_par.c): a large range in slices cut at multiples of SLICE of the guest address, each
 // the same write-back of its own bytes (merge_back_runs works guest page by guest page and keeps nothing across pages
 // but the run being gathered, which a slice end flushes).
 #define SLICE (128ull << 10)
@@ -305,7 +305,7 @@ static int merge_back_sliced(uint64_t addr, uint64_t size, const uint8_t *s, con
     return 1;
 }
 
-// MKW_MERGE_SIMD (default 1; "ab"): merge_back_runs; 0: merge_back_bytes. Returns the bytes copied.
+// MTF_MERGE_SIMD (default 1; "ab"): merge_back_runs; 0: merge_back_bytes. Returns the bytes copied.
 uint64_t merge_back(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy) {
     static int simd = -1;
     if (simd < 0) simd = rt_knob("MERGE_SIMD", "1");

@@ -1,4 +1,4 @@
-// Native plugins (mkw_plugin.h): shared libraries in mods/<mod>/plugin/ of the enabled mods, loaded at start before the
+// Native plugins (mtf_plugin.h): shared libraries in mods/<mod>/plugin/ of the enabled mods, loaded at start before the
 // game code, each handed the API table. The runtime knows nothing of what a plugin does: it gives generic hooks (an
 // override by symbol or by guest address, the game-loaded callback, calls into guest code) and the plugin decides.
 #include <stdarg.h>
@@ -15,7 +15,7 @@
 #include "hacks.h"
 #include "host.h"
 #include "input_wsys.h"
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 #include "mod_page_ui.h"
 #include "mod_settings.h"
 #include "plugin.h"
@@ -62,7 +62,7 @@ static void api_log(const char *fmt, ...) {
 
 static int api_override_symbol(const char *name, MkwGuestFn fn) {
     if (!in_init || !name || !*name || !fn) {
-        rt_log("plugin: override_symbol(%s) refused: only from mkw_plugin_init, with a name and a function", name ? name : "NULL");
+        rt_log("plugin: override_symbol(%s) refused: only from mtf_plugin_init, with a name and a function", name ? name : "NULL");
         return 0;
     }
     char *copy = strdup(name);
@@ -75,7 +75,7 @@ static MkwGuestFn api_stock(const char *name) { return name ? (MkwGuestFn)hostfn
 
 static void api_on_game_loaded(void (*cb)(void *user), void *user) {
     if (!in_init || !cb || nloaded_cb == MAX_LOADED_CB) {
-        rt_log("plugin: on_game_loaded refused: only from mkw_plugin_init, at most %d callbacks", MAX_LOADED_CB);
+        rt_log("plugin: on_game_loaded refused: only from mtf_plugin_init, at most %d callbacks", MAX_LOADED_CB);
         return;
     }
     loaded_cb[nloaded_cb].cb = cb;
@@ -84,7 +84,7 @@ static void api_on_game_loaded(void (*cb)(void *user), void *user) {
 
 static int api_on_exit(void (*cb)(void *user), void *user) {
     if (!in_init || !cb || nexit_cb == MAX_LOADED_CB) {
-        rt_log("plugin: on_exit refused: only from mkw_plugin_init, at most %d callbacks", MAX_LOADED_CB);
+        rt_log("plugin: on_exit refused: only from mtf_plugin_init, at most %d callbacks", MAX_LOADED_CB);
         return 0;
     }
     exit_cb[nexit_cb].cb = cb;
@@ -102,11 +102,11 @@ static struct {
     ModPageUi ui;
 } tabs[MAX_TABS];
 static int ntabs;
-static int cur_plugin = -1;   // the plugin whose mkw_plugin_init runs (load_one)
+static int cur_plugin = -1;   // the plugin whose mtf_plugin_init runs (load_one)
 
 static int api_settings_tab(const char *title, void (*draw)(const struct MkwPage *page)) {
     if (!in_init || !draw || !title || !*title || ntabs == MAX_TABS || cur_plugin < 0) {
-        rt_log("plugin: settings_tab refused: only from mkw_plugin_init, with a title, at most %d tabs", MAX_TABS);
+        rt_log("plugin: settings_tab refused: only from mtf_plugin_init, with a title, at most %d tabs", MAX_TABS);
         return 0;
     }
     snprintf(tabs[ntabs].title, sizeof tabs[ntabs].title, "%s", title);
@@ -135,7 +135,7 @@ void plugins_tab_shown(int i) {
 
 static int api_override_address(uint64_t addr, MkwGuestFn fn) {
     if ((!in_init && !game_loaded) || !rt_dispatch_override(addr, (GuestFn)fn)) {
-        rt_log("plugin: override_address(%#llx) refused: only from mkw_plugin_init or on_game_loaded, at a function "
+        rt_log("plugin: override_address(%#llx) refused: only from mtf_plugin_init or on_game_loaded, at a function "
                "start", (unsigned long long)addr);
         return 0;
     }
@@ -179,7 +179,7 @@ static MkwCpu *api_current_cpu(void) { return (MkwCpu *)kern_cpu(); }
 
 static int api_overlay_set(MkwOverlayFn draw, void *user) {
     if (!in_init || !plugin_overlay_add(draw, user)) {
-        rt_log("plugin: overlay_set refused: only from mkw_plugin_init, with a function, at most 16");
+        rt_log("plugin: overlay_set refused: only from mtf_plugin_init, with a function, at most 16");
         return 0;
     }
     return 1;
@@ -219,7 +219,7 @@ static int nfilters;
 
 static int api_input_filter(MkwPadFn fn, void *user) {
     if (!in_init || !fn || nfilters == MAX_PLUGINS) {
-        rt_log("plugin: input_filter refused: only from mkw_plugin_init, with a function");
+        rt_log("plugin: input_filter refused: only from mtf_plugin_init, with a function");
         return 0;
     }
     filters[nfilters].fn = fn;
@@ -301,7 +301,7 @@ static void api_quit(void) {
 // ---- version 5: the overlay's textures and triangles are plugin_overlay.cpp's; its input, a key, its faults
 static int api_overlay_on_fault(MkwOverlayFn draw, void (*cb)(void *user), void *user) {
     if (!in_init || !plugin_overlay_on_fault(draw, cb, user)) {
-        rt_log("plugin: overlay_on_fault refused: only from mkw_plugin_init, for a drawing overlay_set took");
+        rt_log("plugin: overlay_on_fault refused: only from mtf_plugin_init, for a drawing overlay_set took");
         return 0;
     }
     return 1;
@@ -347,7 +347,7 @@ int plugins_menu_redirect(void) {
     return 0;
 }
 
-// ---- named extensions: "ui" is ui_ext.c's (mkw_ui.h). One entry per plugin slot, as setting_get: the table has no
+// ---- named extensions: "ui" is ui_ext.c's (mtf_ui.h). One entry per plugin slot, as setting_get: the table has no
 // context argument (the extension's own table has one).
 static const void *extension_of(int i, const char *name, uint32_t version) {
     return ui_ext_api(plugins[i].mod_name, plugins[i].mod_dir, plugins[i].file, name, version);
@@ -377,7 +377,7 @@ static void api_game_clock(uint64_t *game_ticks, uint64_t *mono_ns) {
 
 static const MkwPluginApi api_template = {
     .size = sizeof(MkwPluginApi),
-    .version = MKW_PLUGIN_API_VERSION,
+    .version = MTF_PLUGIN_API_VERSION,
     .log = api_log,
     .cfg_get = cfg_get,
     .guest_modules = api_guest_modules,
@@ -441,9 +441,9 @@ static int load_one(const char *name, void *ctx) {
     char path[sizeof q->mod_dir + 300];
     snprintf(path, sizeof path, "%s/plugin/%s", q->mod_dir, name);
     void *lib = plat_lib_open(path);
-    MkwPluginInit init = lib ? (MkwPluginInit)plat_lib_sym(lib, "mkw_plugin_init") : NULL;
+    MkwPluginInit init = lib ? (MkwPluginInit)plat_lib_sym(lib, "mtf_plugin_init") : NULL;
     if (!init) {
-        plugin_problem(q, lib ? "it has no mkw_plugin_init" : "the library does not load");
+        plugin_problem(q, lib ? "it has no mtf_plugin_init" : "the library does not load");
         return 1;
     }
     q->api = api_template;
@@ -463,7 +463,7 @@ static int load_one(const char *name, void *ctx) {
     const char *message = NULL;
     in_init = 1;
     cur_plugin = nplugins;
-    int r = init(&q->api, MKW_PLUGIN_API_VERSION, &message);
+    int r = init(&q->api, MTF_PLUGIN_API_VERSION, &message);
     in_init = 0;
     cur_plugin = -1;
     if (r) {
@@ -473,14 +473,14 @@ static int load_one(const char *name, void *ctx) {
         ui_ext_drop(q->mod_name, q->file);   // what it registered through extension("ui") goes
         return 1;   // its overrides stay: a plugin declines before it installs any
     }
-    rt_log("plugin: %s/plugin/%s loaded (API %d)", q->mod_name, name, MKW_PLUGIN_API_VERSION);
+    rt_log("plugin: %s/plugin/%s loaded (API %d)", q->mod_name, name, MTF_PLUGIN_API_VERSION);
     nplugins++;
-    ui_ext_game_init(lib, q->mod_name, q->mod_dir, q->file);   // its mkw_ui_init, when it exports one (mkw_ui.h)
+    ui_ext_game_init(lib, q->mod_name, q->mod_dir, q->file);   // its mtf_ui_init, when it exports one (mtf_ui.h)
     return 1;
 }
 
 void plugins_load(void) {
-    const char *list = cfg_get("MKW_MODS");
+    const char *list = cfg_get("MTF_MODS");
     if (!list || !*list) return;
     ui_ext_game_start(rt_config()->profile);
     // by hand, not strtok: its state is the C library's, which a plugin's init may use too
@@ -495,10 +495,10 @@ void plugins_load(void) {
         if (fits) memcpy(t, s, n), t[n] = 0;
         s = next;
         if (!fits) continue;
-        int seen = 0;   // a mod listed twice (MKW_MODS set by hand) loads once
+        int seen = 0;   // a mod listed twice (MTF_MODS set by hand) loads once
         for (int i = 0; i < nplugins; i++) seen |= !strcmp(plugins[i].mod_name, t);
         if (seen) {
-            rt_log("plugin: %s is listed twice in MKW_MODS: loaded once", t);
+            rt_log("plugin: %s is listed twice in MTF_MODS: loaded once", t);
             continue;
         }
         Plugin p = {0};

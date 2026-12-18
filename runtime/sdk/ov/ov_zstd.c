@@ -1,5 +1,5 @@
 // The game's zstd decoder on the host's libzstd. Most RomFS files are zstd frames, many with a dictionary; the decoder
-// is BSD zstd linked into main. The patch set "zstd" (recomp/patches-mkw.txt) sends both calls of MKW's
+// is BSD zstd linked into main. The patch set "zstd" (recomp/patches-mtf.txt) sends both calls of MKW's
 // ZSTD_decompressMultiFrame (1.0.0: main+0x407e00) to the host function below, on the patch page (totk-pc-recomp also patched
 // ZSTD_decompress_usingDDict; MKW reaches it through MultiFrame). Lifted, the decoder ran its literal and match copies
 // as chains of small functions with the registers in Cpu (run50: 18.5 % of the CPU); here they decode in native code.
@@ -9,7 +9,7 @@
 // - A guest ZSTD_DDict (zstd's struct: dictBuffer, dictContent, dictSize first) becomes a host ZSTD_DDict made from a
 //   copy of its content, cached by guest address, content address, size and a fingerprint of the content.
 // - Inputs of at least AWAY_BYTES give the virtual core up while they decode (other guest threads run on it).
-// MKW_ZSTD_NATIVE=0 keeps the guest decoder (the patch set switch); MKW_ZSTD_CHECK=1 decodes each call both ways,
+// MTF_ZSTD_NATIVE=0 keeps the guest decoder (the patch set switch); MTF_ZSTD_CHECK=1 decodes each call both ways,
 // keeps the guest's result and logs every call where the two differ.
 #include <stdint.h>
 #include <stdlib.h>
@@ -48,7 +48,7 @@ static struct {
 
 static int check_mode(void) {
     static int v = -1;
-    if (v < 0) v = cfg_bool("MKW_ZSTD_CHECK");
+    if (v < 0) v = cfg_bool("MTF_ZSTD_CHECK");
     return v;
 }
 

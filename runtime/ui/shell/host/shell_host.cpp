@@ -4,9 +4,9 @@
 // the classic start screen's (ui/launcher/launcher.cpp open_window, steam_keyboard, list_gpus at 0.1.20), the start's decisions and
 // Play are shell_launch.cpp's.
 //
-// Test hook: MKW_LAUNCHER_SHOT=<frame>[:<page id>] saves that frame as MKW_LAUNCHER_SHOT_OUT (default launcher.png)
+// Test hook: MTF_LAUNCHER_SHOT=<frame>[:<page id>] saves that frame as MTF_LAUNCHER_SHOT_OUT (default launcher.png)
 // and quits, the page opened over the home ("settings/graphics", "mod:<folder>/options"...); the player's input is
-// ignored while it runs. MKW_BACKGROUND_WINDOW=1 as in the classic one.
+// ignored while it runs. MTF_BACKGROUND_WINDOW=1 as in the classic one.
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,7 +73,7 @@ struct {
     unsigned save_seen = 0;           // ... and when a save was last asked
     char no_window[512];              // why the window could not open, for the player
     std::string start_page;           // shell_start_page
-    long shot_at = 0;                 // MKW_LAUNCHER_SHOT
+    long shot_at = 0;                 // MTF_LAUNCHER_SHOT
     std::string shot_page;
     bool restart = false, relaunch = false;
     bool from_game = false;           // shell_from_game
@@ -93,9 +93,9 @@ void SteamKeyboard() {
 }
 
 bool OpenWindow() {
-    const char *bg = getenv("MKW_BACKGROUND_WINDOW");
+    const char *bg = getenv("MTF_BACKGROUND_WINDOW");
     const bool background = bg && *bg && strcmp(bg, "0");
-    SDL_SetHint(SDL_HINT_APP_ID, background ? "mkw-recomp-run" : "mkw-recomp");
+    SDL_SetHint(SDL_HINT_APP_ID, background ? PORT_SLUG "-run" : PORT_SLUG);
     if (background) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
     const char *drv = cfg_steam_video_driver(); // as the game's window (cfg.h)
     if (drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, drv);
@@ -114,7 +114,7 @@ bool OpenWindow() {
     }
     // the haptic subsystem first, or SDL never lists a DirectInput wheel's force feedback in this process (input.c);
     // without controllers the start screen still opens, for the mouse and the keyboard
-    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
+    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
@@ -147,7 +147,7 @@ bool OpenWindow() {
 
 // ---- the GPU check (the classic list_gpus and gpu_bad)
 void GpuKey(char *out, size_t cap) {
-    const char *i = cfg_get("MKW_GPU_INDEX"), *n = cfg_get("MKW_GPU_NAME");
+    const char *i = cfg_get("MTF_GPU_INDEX"), *n = cfg_get("MTF_GPU_NAME");
     snprintf(out, cap, "%s|%s", i ? i : "", n ? n : "");
 }
 
@@ -223,7 +223,7 @@ void Fonts(float scale, uint64_t now) {
 
 void SaveShot() {
     SDL_Surface *s = SDL_RenderReadPixels(H.ren, nullptr);
-    const char *out = getenv("MKW_LAUNCHER_SHOT_OUT");
+    const char *out = getenv("MTF_LAUNCHER_SHOT_OUT");
     if (!out || !*out) out = "launcher.png";
     const bool ok = s && SDL_SavePNG(s, out);
     rt_log("launcher: shot %s %s", out, ok ? "saved" : SDL_GetError());
@@ -231,7 +231,7 @@ void SaveShot() {
 }
 
 void ParseShot() {
-    const char *e = getenv("MKW_LAUNCHER_SHOT");
+    const char *e = getenv("MTF_LAUNCHER_SHOT");
     if (!e || !*e) return;
     H.shot_at = atol(e);
     if (H.shot_at < 1) H.shot_at = 0;
@@ -239,7 +239,7 @@ void ParseShot() {
     if (p && H.shot_at) H.shot_page = p + 1;
 }
 
-// The runtime's own words a mod may ask for by key (mkw_ui.h MkwUiApi.i18n).
+// The runtime's own words a mod may ask for by key (mtf_ui.h MkwUiApi.i18n).
 const char *RegistryText(const char *key) {
     static const struct {
         const char *key;
@@ -262,27 +262,27 @@ int FullscreenNow() { return H.win && (SDL_GetWindowFlags(H.win) & SDL_WINDOW_FU
 
 // ---- shell.h
 int shell_native(void) {
-    const char *env = getenv("MKW_UI");
+    const char *env = getenv("MTF_UI");
     if (env && *env) {
         if (!strcmp(env, "native")) return 1;
         if (!strcmp(env, "classic")) return 0;
-        fprintf(stderr, "mkw-recomp: MKW_UI=%s is neither native nor classic: mkw.ini's [ui] shell decides\n", env);
+        fprintf(stderr, "mkw-recomp: MTF_UI=%s is neither native nor classic: mtf.ini's [ui] shell decides\n", env);
     }
-    const char *shell = cfg_value("MKW_SHELL");
+    const char *shell = cfg_value("MTF_SHELL");
     if (!strcmp(shell, "native")) return 1;
-    if (strcmp(shell, "classic")) fprintf(stderr, "mkw-recomp: shell = %s in mkw.ini is neither native nor classic: classic\n", shell);
+    if (strcmp(shell, "classic")) fprintf(stderr, "mkw-recomp: shell = %s in mtf.ini is neither native nor classic: classic\n", shell);
     return 0;
 }
 
 int shell_switch_wanted(int running) {
-    static std::string seen; // MKW_SHELL at the last call (cfg_value: its default while unset)
+    static std::string seen; // MTF_SHELL at the last call (cfg_value: its default while unset)
     static bool noted = false;
-    const char *now = cfg_value("MKW_SHELL");
+    const char *now = cfg_value("MTF_SHELL");
     if (noted && seen == now) return 0;
     const bool first = !noted;
     noted = true, seen = now;
     if (first) return 0;
-    plat_setenv("MKW_UI", nullptr);
+    plat_setenv("MTF_UI", nullptr);
     const int wanted = !strcmp(now, "native") ? 1 : 0;
     if (wanted == (running != 0)) return 0;
     rt_log("ui: the %s interface chosen in Settings", wanted ? "new" : "classic");
@@ -328,7 +328,7 @@ int shell_gpu_bad(void) {
 int shell_run(void) {
     ParseShot();
     LaunchInit(H.shot_at != 0);
-    // (a mod's welcome step that Play waits for, mkw_ui.h MkwUiWelcome, is a page to show too: no start is skipped)
+    // (a mod's welcome step that Play waits for, mtf_ui.h MkwUiWelcome, is a page to show too: no start is skipped)
     // (the player who closed the game to come back here gets the start screen too)
     if (LaunchConsoleStart(H.from_game || !H.start_page.empty() || RequiredWelcome(nullptr))) return LAUNCHER_PLAY;
     if (!OpenWindow()) {
@@ -419,7 +419,7 @@ int shell_run(void) {
         if (cfg_version() != H.save_seen) H.save_seen = cfg_version(), opt_save_soon();
         opt_save_tick(0);
         if (shell_switch_wanted(1)) { // the classic one chosen in Settings: it starts in this one's place, at once
-            if (!cfg_save()) rt_log("launcher: the classic interface was chosen but mkw.ini could not be written");
+            if (!cfg_save()) rt_log("launcher: the classic interface was chosen but mtf.ini could not be written");
             shell_restart();
         }
         const ImU32 back = kit::Col(ui.theme.pal.background);

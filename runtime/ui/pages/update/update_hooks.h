@@ -1,8 +1,8 @@
 // What the shell asks of the update page (update.cpp, tools.cpp): an update or an Undo that is in place needs the
 // program started again once the start screen's window is gone (launcher_update.h update_relaunch), which only the
 // shell can do; and the release the previous run installed is known to whoever runs update_just_installed at start.
-#ifndef MKW_UI_UPDATE_HOOKS_H
-#define MKW_UI_UPDATE_HOOKS_H
+#ifndef MTF_UI_UPDATE_HOOKS_H
+#define MTF_UI_UPDATE_HOOKS_H
 
 namespace pages {
 

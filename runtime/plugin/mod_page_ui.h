@@ -1,10 +1,10 @@
-// A mod's page drawn with ImGui (mod_page_ui.cpp): what a plugin asks through mkw_plugin.h's MkwPage, inside the
+// A mod's page drawn with ImGui (mod_page_ui.cpp): what a plugin asks through mtf_plugin.h's MkwPage, inside the
 // current ImGui window. Used by the start screen's options page (ui/launcher/mod_page.cpp) and by the mods' tabs of
 // the in-game menu's settings (ui/menu/settings_tabs.cpp, through plugin.c). One ModPageUi per page shown; the menu's
 // thread only (or the start screen's).
 #pragma once
 
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 #include "mod_settings.h"
 
 #ifdef __cplusplus

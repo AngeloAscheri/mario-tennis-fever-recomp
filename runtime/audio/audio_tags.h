@@ -19,15 +19,15 @@ int audio_tag_bars(const uint8_t *p, uint64_t n);
 void audio_tag_decoded(const uint8_t *p, uint64_t n);
 // The game's memcpy (sdk: ov_memcpy) of n bytes: dst takes src's category, or loses its own when src has none.
 void audio_tag_copy(uintptr_t dst, uintptr_t src, uint64_t n);
-// How many copies carried category cat so far (the MKW_TRACE=audio line).
+// How many copies carried category cat so far (the MTF_TRACE=audio line).
 uint64_t audio_tag_copies(int cat);
 // A RomFS read of n bytes to addr from a file of category cat (fs: romfs_read): the range takes cat, and a read of any
 // other file there (cat AUDIO_CAT_UNTAGGED) clears what it overwrites, as the game reuses its heap.
 void audio_tag_write(uintptr_t addr, uint64_t n, int cat);
 // The category of the bytes at addr (a wave buffer's address), AUDIO_CAT_UNTAGGED if no sound file was read there.
 int audio_tag_at(uintptr_t addr);
-// How many tagged ranges there are (the MKW_TRACE=audio line).
+// How many tagged ranges there are (the MTF_TRACE=audio line).
 int audio_tag_count(void);
-// The player's volume for a category, 0..1: MKW_MUSIC_VOLUME, MKW_EFFECTS_VOLUME, MKW_VOICE_VOLUME (untagged sounds
+// The player's volume for a category, 0..1: MTF_MUSIC_VOLUME, MTF_EFFECTS_VOLUME, MTF_VOICE_VOLUME (untagged sounds
 // follow the effects'). Live: read again when cfg_version changes. Render thread only.
 float audio_cat_gain(int cat);

@@ -1,6 +1,6 @@
-// Texture prefetch (MKW_TEX_PREFETCH): a texture the game registers in a descriptor slot is made and uploaded on a
+// Texture prefetch (MTF_TEX_PREFETCH): a texture the game registers in a descriptor slot is made and uploaded on a
 // thread of its own, before any draw samples it, so its first use finds the image ready.
-// MKW_TEX_PREFETCH=create (or 2) makes the image ahead but leaves the upload to the first use (make_fresh uploads an
+// MTF_TEX_PREFETCH=create (or 2) makes the image ahead but leaves the upload to the first use (make_fresh uploads an
 // entry not yet uploaded): no staging, no GPU batches to pace — only vkCreateImage and the allocation leave the replay
 // thread, which is the burst frame's cost where new textures stream in (the shape census of storm3, vk_tex_image.c:
 // create 962 ms of which vkCreateImage and binds 943, uploads 130). The full mode's menu-burst cost (#899) was its
@@ -8,7 +8,7 @@
 //
 // Why: the course flyover before a Grand Prix race stuttered on the replay thread, which made and uploaded each texture
 // at the first draw that sampled it: two presents of ~78 ms (frame 1478/1479 of st2, 25/11/2026, RX 6700 XT, 1.8.0,
-// 2560x1440), the replay 70 ms of which 45 in textures. MKW_TEX_TIMING split one such frame (lead1, frame 1482): 784
+// 2560x1440), the replay 70 ms of which 45 in textures. MTF_TEX_TIMING split one such frame (lead1, frame 1482): 784
 // first uploads, 174 MiB; creation 14.9 ms (the ASTC alpha scan 12.3), upload 32.0 ms (deswizzle 13.9, the GPU ASTC
 // recording 13.9). 771 of those 784 had been registered more than a second before (and 718 of 747 at frame 1650): the
 // game registers a course's textures as it loads, then the flyover reveals them.
@@ -27,7 +27,7 @@
 //   entry follows its upload on the queue.
 // Not prefetched: storage the CPU cannot read or that is the GPU's (GPU pools, sparse), pitch-linear textures (render
 // targets the CPU reads), buffers, textures over PF_MAX_BYTES, without a write watch (the hash check would differ),
-// with MKW_ASTC=check or MKW_TEXPRE, and nothing while VRAM is past PF_VRAM_PCT of its budget: an image made here that
+// with MTF_ASTC=check or MTF_TEXPRE, and nothing while VRAM is past PF_VRAM_PCT of its budget: an image made here that
 // no draw samples holds memory a first use would not have taken. Nothing while a race runs (race_scene_on, pf_main):
 // the grind contends into the game thread there; loads own the leads.
 #include <stdlib.h>
@@ -73,7 +73,7 @@ static struct {
     struct { tex_t t; uint64_t at; } *q;   // PF_QUEUE of them, made by pf_init; at: the registration's time
     uint32_t head, n;
     uint64_t seen[PF_SEEN];
-    int on;   // 1 made and uploaded ahead; 2 made ahead, uploaded at the first use (MKW_TEX_PREFETCH=create)
+    int on;   // 1 made and uploaded ahead; 2 made ahead, uploaded at the first use (MTF_TEX_PREFETCH=create)
     // statistics (this thread's, read by the log line)
     uint64_t queued, dropped, made, raced, skipped, failed, bytes, ns;
     uint64_t skip_there, skip_mem, skip_vram, skip_watch, fail_create, fail_upload;
@@ -216,7 +216,7 @@ static void prefetch_one(const tex_t *t) {
 }
 
 // Under tex_lock, before anything records GPU work on an entry made ahead without its first barrier
-// (MKW_TEX_PREFETCH=create): the barrier goes on the replay's open upload batch, before that work.
+// (MTF_TEX_PREFETCH=create): the barrier goes on the replay's open upload batch, before that work.
 void tex_pf_init_first(Tex *e) {
     if (!e->pf_init) return;
     e->pf_init = 0;
@@ -266,7 +266,7 @@ static void pf_main(void *arg) {
         // measure p50 36.0 -> 30.8 ms with the prefetch off, w4p 01/12/2026) and saturated the VRAM
         // gate. The measured leads are at loads, out of races, where the grind is free; mid-race
         // streaming falls back to first-use creates, which the released pool's recycler then serves
-        // (MKW_TEX_RECYCLE). The queue keeps filling meanwhile (seen-deduplicated, drops counted).
+        // (MTF_TEX_RECYCLE). The queue keeps filling meanwhile (seen-deduplicated, drops counted).
         if (race_scene_on()) {
             plat_mutex_unlock(&PF.lock);
             PF.race_paused_ms += 250;
@@ -288,10 +288,10 @@ static void pf_main(void *arg) {
 
 static void pf_init(void *arg) {
     (void)arg;
-    const char *v = cfg_get("MKW_TEX_PREFETCH");
+    const char *v = cfg_get("MTF_TEX_PREFETCH");
     PF.on = !v || !*v ? 0 : !strcmp(v, "create") || atoi(v) == 2 ? 2 : atoi(v) != 0;
     if (PF.on == 1 && (vk_astc_mode() == VK_ASTC_CHECK || vk_texpre_on())) {
-        rt_log("vk: texture prefetch off: MKW_ASTC=check and MKW_TEXPRE upload on the replay thread only");
+        rt_log("vk: texture prefetch off: MTF_ASTC=check and MTF_TEXPRE upload on the replay thread only");
         PF.on = 0;   // =create stays: it uploads nothing, the first use uploads on the replay thread as those need
     }
     if (!PF.on) return;
@@ -300,9 +300,9 @@ static void pf_init(void *arg) {
         PF.on = 0;
         return;
     }
-    rt_log(PF.on == 2 ? "vk: texture prefetch on (MKW_TEX_PREFETCH=create): registered textures are made ahead of their "
+    rt_log(PF.on == 2 ? "vk: texture prefetch on (MTF_TEX_PREFETCH=create): registered textures are made ahead of their "
                         "first use, which uploads them"
-                      : "vk: texture prefetch on (MKW_TEX_PREFETCH): registered textures are made and uploaded ahead of "
+                      : "vk: texture prefetch on (MTF_TEX_PREFETCH): registered textures are made and uploaded ahead of "
                         "their first use");
 }
 

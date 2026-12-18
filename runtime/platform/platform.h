@@ -155,12 +155,12 @@ typedef struct { void *p; } PlatCond;
 #define PLAT_COND_INIT {0}
 void plat_mutex_init(PlatMutex *m);
 void plat_mutex_lock(PlatMutex *m);
-void plat_mutex_lock_from(PlatMutex *m, uintptr_t ra);   // ra: the caller MKW_LOCK_PROF names (plat_rmutex_lock's)
+void plat_mutex_lock_from(PlatMutex *m, uintptr_t ra);   // ra: the caller MTF_LOCK_PROF names (plat_rmutex_lock's)
 int plat_mutex_trylock(PlatMutex *m);     // 1 when acquired
 void plat_mutex_unlock(PlatMutex *m);
-int plat_lock_report(int holds, char *buf, int size);   // MKW_LOCK_PROF=1: the locks waited on (holds, Linux only: kept
+int plat_lock_report(int holds, char *buf, int size);   // MTF_LOCK_PROF=1: the locks waited on (holds, Linux only: kept
                                                        // while a thread slept on them) longest since the last call
-uint64_t plat_lock_waited_ns(void);   // MKW_LOCK_PROF=1: this thread's lock waits so far, summed (0 off)
+uint64_t plat_lock_waited_ns(void);   // MTF_LOCK_PROF=1: this thread's lock waits so far, summed (0 off)
 void plat_mutex_lock_shared(PlatMutex *m);
 int plat_mutex_trylock_shared(PlatMutex *m);   // 1 when acquired
 void plat_mutex_unlock_shared(PlatMutex *m);
@@ -271,7 +271,7 @@ int plat_mem_share(uint64_t addr, uint64_t n, const PlatShared *s, uint64_t off)
 uint8_t *plat_mem_shared_at(uint64_t addr);   // the view of the page of addr when plat_mem_share put it there, or NULL
 int64_t plat_threads_cpu_ns_named(const char *name);   // CPU time of this process's threads so named; -1 unknown
 // A write-fault hook that runs before the others and also gets the faulting host instruction (diagnostic write
-// watches, nvn2.c MKW_GEN_WATCH); 1: handled, the write retries.
+// watches, nvn2.c MTF_GEN_WATCH); 1: handled, the write retries.
 void plat_mem_watch_hook(int (*fn)(uint64_t addr, uint64_t rip));
 // The page at addr: PLAT_PROT_* when committed, else PLAT_MEM_RESERVED or PLAT_MEM_FREE (not reserved by us). *end
 // gets the end of the run of pages in the same state, at most limit.
@@ -291,7 +291,7 @@ void plat_mem_fault_hook(int (*fn)(uint64_t addr));
 // for a write): 1 when the page is committed now, by fn or by another thread's fault, and the access should run again.
 // Not called on Linux, which commits on touch by itself.
 void plat_mem_lazy_hook(int (*fn)(uint64_t addr, int write));
-// The fault the hook is called for, on its thread (Linux; MKW_EARLY_READ tells reads from writes and names the code):
+// The fault the hook is called for, on its thread (Linux; MTF_EARLY_READ tells reads from writes and names the code):
 // a write, and the faulting instruction's address.
 extern _Thread_local int plat_fault_write;
 extern _Thread_local uint64_t plat_fault_pc;
@@ -324,20 +324,20 @@ typedef struct {
     uintptr_t rip, offset;     // the faulting instruction, and its offset in its module
     int access;                // the data access that faulted: 0 read, 1 write, 8 execute; -1 when not an access
     uint64_t addr;             // its address when access >= 0
-    const char *module;        // where rip is: "mkw", "mkwgame", "no module" (offset is then rip) or, from the
-                               // unhandled-exception filter, another module's file name ("nvoglv64.dll"); NULL: mkw
+    const char *module;        // where rip is: "mtf", "mtfgame", "no module" (offset is then rip) or, from the
+                               // unhandled-exception filter, another module's file name ("nvoglv64.dll"); NULL: mtf
     uintptr_t ret;             // rip in no module: the word at rsp, the caller's return address after a wild call
     char thread[48];           // the faulting thread's name ("" when unnamed or not known here; Windows fills it)
     char host_stack[400];      // its callers as "module+0xoffset" from the fault on (Windows; "" elsewhere)
 } PlatCrash;
 void plat_crash_hook(void (*fn)(const PlatCrash *c));
-// The newest crash Windows Error Reporting logged of the program exe_name ("mkw.exe") in the last max_age_hours, as
+// The newest crash Windows Error Reporting logged of the program exe_name ("mtf.exe") in the last max_age_hours, as
 // "YYYY-MM-DDTHH:MM:SS UTC: exception 0x<code> in <module>+0x<offset>": what a fast fail that no handler of ours saw
 // left (win32_wer.c). 0 when there is none, and always on Linux.
 int plat_last_crash_record(const char *exe_name, unsigned max_age_hours, char *out, size_t cap);
 // Runs fn(arg) on this thread and returns 1. If a fault of the kinds above except a stack overflow happens inside it,
 // in any module, and no memory hook takes it, fn is abandoned where it faulted and this returns 0 with the fault in
-// *why (module: "mkw", "mkwgame", "no module" or "plugin" for any other library): for code of a plugin's that must
+// *why (module: "mtf", "mtfgame", "no module" or "plugin" for any other library): for code of a plugin's that must
 // not end the game (plugin/plugin_overlay.cpp). What fn held (locks, memory) stays held; nothing of the runtime's may
 // be locked inside it. Nests; the innermost one takes the fault.
 int plat_guard_run(void (*fn)(void *arg), void *arg, PlatCrash *why);
@@ -594,7 +594,7 @@ void plat_commit_info(uint64_t *used_mib, uint64_t *limit_mib);
 void plat_heap_trim(void);
 // The C heap in bytes: in use, free inside it, and what it has mapped (all arenas; Windows: every process heap).
 void plat_heap_stats(uint64_t *in_use, uint64_t *free_bytes, uint64_t *mapped);
-// One line on the process's committed private memory by allocation and what grew since the last call (MKW_PRIV_LOG;
+// One line on the process's committed private memory by allocation and what grew since the last call (MTF_PRIV_LOG;
 // Windows, win32_census.c); its length, 0 when there is no census (Linux).
 size_t plat_private_census(char *out, size_t cap);
 

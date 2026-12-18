@@ -5,7 +5,7 @@
 // hand. The pictures are decoded in get_mods_gb.cpp and handed to the shell's texture service.
 //
 // GameBanana's 1-Click (--gb-install URL, core/boot/main.c): shell_gb_install keeps the link's mod and file, and the
-// page, started by the shell, opens that mod's page and asks about that file. NSFW mods: MKW_GB_MATURE, as the classic
+// page, started by the shell, opens that mod's page and asks about that file. NSFW mods: MTF_GB_MATURE, as the classic
 // tab (obfuscate: a rated mod's pictures are blurred; show: nothing is). GameBanana's Sounds are the same flow with
 // --kind sound, and their audio preview is get_mods_audio.cpp's.
 #include <SDL3/SDL.h>
@@ -69,17 +69,17 @@ class RuntimeGetMods final : public GetModsSource {
 
     ImTextureID Picture(const std::string &url, bool blur, float *w, float *h) override { return gb::Picture(url, blur, w, h); }
 
-    bool ShowMature() override { return !strcmp(cfg_value("MKW_GB_MATURE"), "show"); }
+    bool ShowMature() override { return !strcmp(cfg_value("MTF_GB_MATURE"), "show"); }
     void SetShowMature(bool on) override {
-        cfg_set("MKW_GB_MATURE", on ? "show" : "obfuscate");
+        cfg_set("MTF_GB_MATURE", on ? "show" : "obfuscate");
         cfg_save();
     }
     bool RiskAcked() override {
-        const char *ack = cfg_get("MKW_MODS_ACK");
+        const char *ack = cfg_get("MTF_MODS_ACK");
         return ack && !strcmp(ack, "1");
     }
     void AckRisk() override {
-        cfg_set("MKW_MODS_ACK", "1");
+        cfg_set("MTF_MODS_ACK", "1");
         cfg_save();
     }
 

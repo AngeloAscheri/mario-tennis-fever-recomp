@@ -10,8 +10,8 @@
 //
 // Overlays: files listed in a directory's manifest.tsv are served in place of the originals. Each line names a RomFS
 // path, the overlay's size and SHA-256 and the original's SHA-256 ("-" adds a file the RomFS lacks; it is numbered
-// after the RomFS's own files, file_count + k in path order). The directories, in this order: MKW_ROMFS_PATCHES and
-// MKW_ROMFS_MODS; unset or "0" = none; then <game dir>/lang/<code>/ for a language the game does not ship
+// after the RomFS's own files, file_count + k in path order). The directories, in this order: MTF_ROMFS_PATCHES and
+// MTF_ROMFS_MODS; unset or "0" = none; then <game dir>/lang/<code>/ for a language the game does not ship
 // (ov_text_language: its texts rebuilt by the setup, tools/i18n/game_texts.py). A missing path, a size or hash mismatch
 // or a changed original stops the start.
 // An overlay file is opened when the game opens it; its identity (volume, file id, size, last write) is kept from the
@@ -194,7 +194,7 @@ static uint32_t overlay_slot(uint64_t i) {
 // A mod from the Mods page that does not fit this copy of the game is left out with a log line, and the game starts
 // without it: a mod made for another version names files this RomFS lacks or whose originals differ (#1221, #1141,
 // #1210: a 1.8.0 mod's general_format.Product_180 on a 1.9.0 copy closed the game at start). Our own overlays
-// (resolution, language, MKW_ROMFS_PATCHES) stay fatal: a mismatch there is our bug.
+// (resolution, language, MTF_ROMFS_PATCHES) stay fatal: a mismatch there is our bug.
 static void overlay_load_as(const char *dir, int user_mod) {
     char path[2100];
     need(snprintf(path, sizeof path, "%s/manifest.tsv", dir) < (int)sizeof path, "overlay path");
@@ -367,16 +367,16 @@ int romfs_original_sha(const char *rel, char hex[65]) {
 }
 
 static void overlay_init(void) {
-    // MKW_ROMFS_PATCHES (the scripts' build/romfs-res) goes first, as before the mods; else the resolution setting
+    // MTF_ROMFS_PATCHES (the scripts' build/romfs-res) goes first, as before the mods; else the resolution setting
     // writes its own last, over whatever the mods left of its archive (a mod that ships general_format, as Classic
     // GP does, replaced the resolution's copy and the setting did nothing)
-    const char *patches = cfg_get("MKW_ROMFS_PATCHES");
+    const char *patches = cfg_get("MTF_ROMFS_PATCHES");
     if (patches && *patches && strcmp(patches, "0")) {
         romfs_resolution_external();
         load_seq++;
         overlay_load(patches);
     }
-    const char *legacy = cfg_get("MKW_ROMFS_MODS");
+    const char *legacy = cfg_get("MTF_ROMFS_MODS");
     if (legacy && *legacy && strcmp(legacy, "0")) {
         load_seq++;
         overlay_load(legacy);
@@ -385,7 +385,7 @@ static void overlay_init(void) {
     const char *game = cfg_game_dir();
     char mods[4096], seen[64][64];
     size_t nseen = 0;
-    const char *list = cfg_get("MKW_MODS");
+    const char *list = cfg_get("MTF_MODS");
     // a bug report's log says which mods were on (tools/github/classify.py mods_enabled asks for a run without them)
     if (list && *list) rt_log("mods: enabled %s", list);
     if (list && *list) {
@@ -408,7 +408,7 @@ static void overlay_init(void) {
     // the Mods page's merge of the enabled mods' shared archives (tools/mod/merge.py); missing when
     // nothing is shared, and then this is a no-op log line like a missing legacy dir. Gated on MODS so a
     // stale .merged from an earlier enablement never applies after the last mod is toggled off.
-    const char *mods_on = cfg_get("MKW_MODS");
+    const char *mods_on = cfg_get("MTF_MODS");
     if (mods_on && *mods_on) {
         char merged[PLAT_PATH_MAX * 2 + 16];
         snprintf(merged, sizeof merged, "%s/mods/.merged/romfs", game);
@@ -421,7 +421,7 @@ static void overlay_init(void) {
         load_seq++;
         overlay_load(lang);
     }
-    // "0" is no patches directory, as above: the setting writes its own (the runner's MKW_ROMFS_PATCHES=0 for a setup
+    // "0" is no patches directory, as above: the setting writes its own (the runner's MTF_ROMFS_PATCHES=0 for a setup
     // folder of another version left it without one, 03/12/2026)
     const char *res = patches && *patches && strcmp(patches, "0") ? NULL : romfs_resolution_overlay();
     if (res) {
@@ -529,7 +529,7 @@ static int loose_order(const void *a, const void *b) {
     return strcmp(((const LooseFile *)a)->name, ((const LooseFile *)b)->name);
 }
 
-// The index (MKW_RFS1 layout: header, sorted entries, names), built from a walk of the loose directory.
+// The index (MTF_RFS1 layout: header, sorted entries, names), built from a walk of the loose directory.
 static void load_loose_index(const char *dir) {
     need(snprintf(loose_root, sizeof loose_root, "%s", dir) < (int)sizeof loose_root, "RomFS path");
 #ifndef _WIN32
@@ -548,7 +548,7 @@ static void load_loose_index(const char *dir) {
     index_size = (size_t)strings_offset + strings;
     index_bytes = malloc(index_size);
     need(index_bytes != NULL, "loose index memory");
-    memcpy(index_bytes, "MKW_RFS1", 8);
+    memcpy(index_bytes, "MTF_RFS1", 8);
     memcpy(index_bytes + 8, &file_count, 8);
     memcpy(index_bytes + 16, &strings_offset, 8);
     uint32_t at = 0;
@@ -577,7 +577,7 @@ static void load_package_index(const char *path) {
     index_size = (size_t)strings_offset + strings;
     index_bytes = malloc(index_size);
     need(index_bytes != NULL, "package index memory");
-    memcpy(index_bytes, "MKW_RFS1", 8);
+    memcpy(index_bytes, "MTF_RFS1", 8);
     memcpy(index_bytes + 8, &file_count, 8);
     memcpy(index_bytes + 16, &strings_offset, 8);
     uint32_t at = 0;
@@ -736,7 +736,7 @@ uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
     if (!p) return FS_R_PATH_NOT_FOUND;
     uint64_t i = file_index(p);
     if (i == UINT64_MAX) return FS_R_PATH_NOT_FOUND;
-    const char *music = romfs_title_music(p);   // MKW_TITLE_MUSIC=random: another theme in the title's place
+    const char *music = romfs_title_music(p);   // MTF_TITLE_MUSIC=random: another theme in the title's place
     uint64_t mi = music ? file_index(music) : UINT64_MAX;
     if (mi != UINT64_MAX) i = mi;
     uint32_t ov = overlay_slot(i);

@@ -1,6 +1,6 @@
 #version 450
 // Contrast adaptive sharpening (after AMD FidelityFX CAS, MIT) of the upscaler's picture of the scene, before the HUD is
-// drawn over it (gfx/vk/exec/vk_temporal.c, MKW_CAS / MKW_CAS_SHARPNESS). Each pixel is pushed away from its four
+// drawn over it (gfx/vk/exec/vk_temporal.c, MTF_CAS / MTF_CAS_SHARPNESS). Each pixel is pushed away from its four
 // neighbours by a weight that shrinks where the 3x3 neighbourhood is already near black or white, so flat areas sharpen
 // and edges do not ring. An HDR scene (values above 1) is measured against its local peak instead of 1.
 layout(local_size_x = 8, local_size_y = 8) in;

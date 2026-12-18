@@ -152,7 +152,7 @@ void rt_boot_event(const char *what, Cpu *c, const char *detail) {
 
 // ---- --seconds S
 // A PNG with stored (uncompressed) deflate blocks: no compression library, and the shot is only read by tools.
-// rt_write_png (declared in vk.h) is shared with the MKW_DUMP frame dump (vk_dump.c).
+// rt_write_png (declared in vk.h) is shared with the MTF_DUMP frame dump (vk_dump.c).
 static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n) {
     static uint32_t table[256];
     if (!table[1])
@@ -202,7 +202,7 @@ void rt_write_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h)
     // A diagnostic picture (ctl shot, dump, replay) to a missing folder only loses that picture, not the run
     // (wi425c, 17/11/2026: a shot into a deleted folder ended a 2-minute run)
     FILE *f = fopen(path, "wb");
-    if (!f) {   // a shot into a folder that does not exist yet (MKW_SEQ_CTL shot build/run/NAME/...): it makes it
+    if (!f) {   // a shot into a folder that does not exist yet (MTF_SEQ_CTL shot build/run/NAME/...): it makes it
         char dir[1024];
         snprintf(dir, sizeof dir, "%s", path);
         char *s = strrchr(dir, '/'), *bs = strrchr(dir, '\\');
@@ -273,9 +273,9 @@ static void save_shot(const tex_t *t, const char *path) {
     rt_logf("boot: shot %s (%ux%u)\n", path, w, h);
 }
 
-// MKW_SHOTS=lo-hi:step [MKW_SHOTS_DIR=dir]: every step-th present in [lo, hi] saved as <dir>/f<n>.png (n the
-// present), box-filtered to 480x270; MKW_SHOTS=w<lo>-<hi>:<step> takes them by world-clock seconds instead, the first
-// present at or after each step (full size with MKW_SHOTS_FULL=1), for finding short glitches. Pipeline builds stay asynchronous, so the
+// MTF_SHOTS=lo-hi:step [MTF_SHOTS_DIR=dir]: every step-th present in [lo, hi] saved as <dir>/f<n>.png (n the
+// present), box-filtered to 480x270; MTF_SHOTS=w<lo>-<hi>:<step> takes them by world-clock seconds instead, the first
+// present at or after each step (full size with MTF_SHOTS_FULL=1), for finding short glitches. Pipeline builds stay asynchronous, so the
 // pictures show what a player sees.
 static void series_shot(const tex_t *t, uint64_t n) {
     static int parsed;
@@ -283,14 +283,14 @@ static void series_shot(const tex_t *t, uint64_t n) {
     static const char *dir;
     static int full, world;
     if (!parsed) {
-        full = cfg_get("MKW_SHOTS_FULL") != NULL;
-        const char *e = cfg_get("MKW_SHOTS");
+        full = cfg_get("MTF_SHOTS_FULL") != NULL;
+        const char *e = cfg_get("MTF_SHOTS");
         double wl, wh, ws;
         if (e && e[0] == 'w' && sscanf(e + 1, "%lf-%lf:%lf", &wl, &wh, &ws) == 3 && ws > 0)   // world-clock seconds
             world = 1, lo = (unsigned long long)(wl * 1e6), hi = (unsigned long long)(wh * 1e6),
             step = (unsigned long long)(ws * 1e6), next = lo;
         else if (!e || sscanf(e, "%llu-%llu:%llu", &lo, &hi, &step) != 3 || !step) hi = 0;
-        dir = cfg_get("MKW_SHOTS_DIR") ? cfg_get("MKW_SHOTS_DIR") : ".";
+        dir = cfg_get("MTF_SHOTS_DIR") ? cfg_get("MTF_SHOTS_DIR") : ".";
         if (hi) plat_file_mkdir_p(dir);
         parsed = 1;
     }
@@ -306,7 +306,7 @@ static void series_shot(const tex_t *t, uint64_t n) {
     if (!bgra && fmt != NVN_FORMAT_RGBA8 && fmt != NVN_FORMAT_RGBA8_SRGB) return;
     uint32_t w = t->d.width, h = t->d.height, ow = full ? w : 480, oh = full ? h : 270;
     uint8_t *px = malloc(4ull * w * h), *out = malloc(4ull * ow * oh);
-    if (!px || !out) rt_fatal("boot: out of memory for a MKW_SHOTS frame");
+    if (!px || !out) rt_fatal("boot: out of memory for a MTF_SHOTS frame");
     view_t view;
     memset(&view, 0, sizeof view);
     NVNcopyRegion r = {.width = (int)w, .height = (int)h, .depth = 1};
@@ -332,7 +332,7 @@ static void series_shot(const tex_t *t, uint64_t n) {
     free(px);
 }
 
-// MKW_CTL "shot PATH" (ctl.c): the next presented frame, full size.
+// MTF_CTL "shot PATH" (ctl.c): the next presented frame, full size.
 static char *shot_req;
 
 void rt_shot_request(const char *path) {
@@ -382,7 +382,7 @@ static void guest_main(Cpu *c) {
 }
 
 static void prewarm_main(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     (void)arg;
     vk_pipeline_prewarm();
     return;

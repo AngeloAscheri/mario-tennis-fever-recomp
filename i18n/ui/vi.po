@@ -1310,11 +1310,11 @@ msgstr ""
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
-"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
+"Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mtf.ini)."
 msgstr ""
 "Con quay hồi chuyển của một tay cầm không cung cấp gì cho game, như tay cầm ở chế độ XInput, được "
 "đọc từ máy chủ Cemuhook / DSU (DS4Windows, BetterJoy...) tại 127.0.0.1:26760 (dsu_server trong "
-"mkw.ini)."
+"mtf.ini)."
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -3795,9 +3795,9 @@ msgstr "Lần chơi trước dừng lại với một sự cố mà %s khắc ph
 
 msgctxt "UI_LAUNCH_LASTRUN_CRASH"
 msgid ""
-"The last game stopped with an error. Reporting it with logs/mkw.log attached helps to fix it."
+"The last game stopped with an error. Reporting it with logs/mtf.log attached helps to fix it."
 msgstr ""
-"Lần chơi trước dừng lại với một lỗi. Báo cáo nó kèm logs/mkw.log đính kèm giúp khắc phục nó."
+"Lần chơi trước dừng lại với một lỗi. Báo cáo nó kèm logs/mtf.log đính kèm giúp khắc phục nó."
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_LAUNCH_LASTRUN_OPEN"

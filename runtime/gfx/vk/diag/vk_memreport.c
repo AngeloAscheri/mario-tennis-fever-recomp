@@ -1,8 +1,8 @@
-// MKW_MEM_REPORT=1 (diagnosis, off by default): VK_EXT_device_memory_report where the driver offers it. Every memory
+// MTF_MEM_REPORT=1 (diagnosis, off by default): VK_EXT_device_memory_report where the driver offers it. Every memory
 // object the driver makes, its own included (command buffers, descriptor pools, pipelines, swapchain), is counted live
 // by object type and heap, and printed next to the "mem: vram os" line (vk_mem_log.c). That line's "not in VMA" is the
 // process's dedicated memory past VMA's blocks: on the GTX 1050 Ti it grew from 0.5-1.0 GB to 1.9-2.2 GB with the frame
-// wait a frame late (MKW_FENCE_LATE, w60tl 05/12/2026) and the card spilled to system memory; this says what it is.
+// wait a frame late (MTF_FENCE_LATE, w60tl 05/12/2026) and the card spilled to system memory; this says what it is.
 #include <stdlib.h>
 #include <string.h>
 
@@ -69,7 +69,7 @@ static void VKAPI_PTR report(const VkDeviceMemoryReportCallbackDataEXT *d, void 
 void *vk_memreport_setup(int offered, const char **ext, uint32_t *n_ext, void ***tail) {
     if (rt_knob("MEM_REPORT", "0") != 1) return NULL;
     if (!offered) {   // the GTX 1050 Ti's Windows driver (05/12/2026) does not offer it
-        rt_log("vk: MKW_MEM_REPORT: the driver does not offer VK_EXT_device_memory_report");
+        rt_log("vk: MTF_MEM_REPORT: the driver does not offer VK_EXT_device_memory_report");
         return NULL;
     }
     objs = calloc(MR_SLOTS, sizeof *objs);
@@ -80,7 +80,7 @@ void *vk_memreport_setup(int offered, const char **ext, uint32_t *n_ext, void **
     **tail = &feat, *tail = &feat.pNext;
     ci = (VkDeviceDeviceMemoryReportCreateInfoEXT){.sType = VK_STRUCTURE_TYPE_DEVICE_DEVICE_MEMORY_REPORT_CREATE_INFO_EXT,
                                                    .pfnUserCallback = report};
-    rt_log("vk: driver memory report on (MKW_MEM_REPORT)");
+    rt_log("vk: driver memory report on (MTF_MEM_REPORT)");
     return &ci;
 }
 

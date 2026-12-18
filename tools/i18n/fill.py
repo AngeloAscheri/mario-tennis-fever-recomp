@@ -1,6 +1,6 @@
 """Fill new or changed menu texts in every catalog language (i18n/ui/<lang>.po) from a JSON table.
 
-Why: a new English text in mkw.pot leaves twenty .po entries empty, and a changed one marks them fuzzy; editing twenty
+Why: a new English text in mtf.pot leaves twenty .po entries empty, and a changed one marks them fuzzy; editing twenty
 files by hand loses printf conversions and wrapped lines. The table is {msgctxt: {lang: text}}; only an empty entry
 or a fuzzy one (its English changed) is written, and a written fuzzy one loses its flag and old English. A checked
 translation (not fuzzy, not empty) is never overwritten. catalog.py's own reader and writer keep the file's format.

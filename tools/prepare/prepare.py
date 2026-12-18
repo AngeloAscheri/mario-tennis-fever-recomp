@@ -11,16 +11,16 @@ loose folders (the newest version below the folder chosen), the RomFS one archiv
 the shaders read from the archive; no packages (.nup, .nx), game texts, phase table or HDR tone mapper, which are Mario
 Kart World's.
 
-Steps, into --game (by default the folder of mkw / mkw.exe):
+Steps, into --game (by default the folder of mtf / mtf.exe):
   check     exefs/main is a version of Mario Tennis Fever the port knows (NSO build id, recomp/versions.py: base,
             327680) and romfs/42 has that version's size
   exefs     exefs/ copied (13 MB), and the engine `basic` rebuilt from its main beside it (tools/unpack_engine.py)
-  romfs     romfs/ copied (8 GB), or --romfs link: its path written to mkw.ini (romfs = ...)
+  romfs     romfs/ copied (8 GB), or --romfs link: its path written to mtf.ini (romfs = ...)
   generate  recomp/gen.py: the game code (main, basic, sdk) as C, in <game>/setup-work
-  compile   that C with the package's zig (or clang) into mkwgame.so / mkwgame.dll
+  compile   that C with the package's zig (or clang) into mtfgame.so / mtfgame.dll
   shaders   the SM86 spec built here from NVIDIA's nvdisasm (sm86/spec/spec.py, into sm86/; never shipped), then
             tools/shaders/extract.py (through tools/cra.py) and translate.py into spirv/
-  warm      mkw --prewarm, without the game: the shader libraries of every program pair of the copy into the driver's
+  warm      mtf --prewarm, without the game: the shader libraries of every program pair of the copy into the driver's
             pipeline cache for the first start
   cleanup   setup-work removed but its obj/, zig-cache/ and shaders/: the next update compiles only the chunks whose C
             changed (gamecode.py), zig does not build its libc again, and extract.py writes only new programs
@@ -156,19 +156,19 @@ def recomplauncher_progress():
 
 
 def ini_set(ini: Path, key: str, value: str) -> None:
-    """key = value in mkw.ini (runtime/core/base/cfg.c format), replacing a line with that key."""
+    """key = value in mtf.ini (runtime/core/base/cfg.c format), replacing a line with that key."""
     lines = ini.read_text(encoding="utf-8").splitlines() if ini.is_file() else []
-    norm = key.upper().removeprefix("MKW_")
-    keep = [ln for ln in lines if ln.split("=", 1)[0].strip().upper().removeprefix("MKW_") != norm]
+    norm = key.upper().removeprefix("MTF_")
+    keep = [ln for ln in lines if ln.split("=", 1)[0].strip().upper().removeprefix("MTF_") != norm]
     ini.write_text("\n".join([*keep, f"{key} = {value}"]) + "\n", encoding="utf-8")
 
 
 def ini_get(ini: Path, key: str) -> str:
-    """key's value in mkw.ini, "" when it has none."""
-    norm = key.upper().removeprefix("MKW_")
+    """key's value in mtf.ini, "" when it has none."""
+    norm = key.upper().removeprefix("MTF_")
     for ln in ini.read_text(encoding="utf-8").splitlines() if ini.is_file() else []:
         k, sep, v = ln.partition("=")
-        if sep and k.strip().upper().removeprefix("MKW_") == norm:
+        if sep and k.strip().upper().removeprefix("MTF_") == norm:
             return v.strip()
     return ""
 
@@ -177,7 +177,7 @@ def code_mods(game: Path) -> tuple[list[dict], str]:
     """The enabled mods' code bytes (mod.json "image", tools/mod/ips.py), each with its mod's name, for gen.py --image;
     and a key over them and every installed mod's switchable "patches" (gen.py compiles those in, recomp/patches.py
     load_mods): "" without any, so a setup without code mods keeps its keys."""
-    enabled = [m.strip() for m in ini_get(game / "mkw.ini", "mods").split(",") if m.strip()]
+    enabled = [m.strip() for m in ini_get(game / "mtf.ini", "mods").split(",") if m.strip()]
     image, switchable = [], {}
     mods = game / "mods"
     for mj in sorted(mods.glob("*/mod.json")) if mods.is_dir() else []:
@@ -306,7 +306,7 @@ def main() -> None:
         help="the folder with the player's exefs/ and romfs/, or one above it (default: the last's)",
     )
     ap.add_argument("--game", type=Path, required=True, help="the game installation folder")
-    ap.add_argument("--runtime", type=Path, help="the folder of mkw / mkw.exe (default: --game)")
+    ap.add_argument("--runtime", type=Path, help="the folder of mtf / mtf.exe (default: --game)")
     ap.add_argument("--romfs", choices=("copy", "link"), help="(default: the last setup's, else copy)")
     ap.add_argument("--jobs", type=int, default=0, help="parallel jobs (default: from cores and memory)")
     ap.add_argument("--cc", help="the C compiler command (default: the package's zig cc, else clang)")
@@ -420,7 +420,7 @@ def main() -> None:
         exefs_src, romfs_src, version = check(src, game, runtime)
         romfs = game / "romfs" if args.romfs == "copy" else romfs_src
         # The version (from exefs/main's build id) says which game a step built from; the folder only matters to the
-        # steps that copy from it or point mkw.ini at it. With the folder in every key, moving or renaming it redid
+        # steps that copy from it or point mtf.ini at it. With the folder in every key, moving or renaming it redid
         # generate, compile and the shaders (#188: 16 min on Linux, 31 on Windows)
         # code mods: their key joins generate's and compile's only when there are some (a mod enabled, disabled,
         # imported or deleted builds the game code again; tools/mod/ips.py)
@@ -457,10 +457,10 @@ def main() -> None:
             state["done"]["warm"] = keys["warm"]
             save_state(dest, state)  # the step is skipped below, and the start screen reads the GPU from the record
         if args.recomplauncher:
-            library = "mkwgame.dll" if args.target == "windows" else "mkwgame.so"
+            library = "mtfgame.dll" if args.target == "windows" else "mtfgame.so"
             for output, step_name in (
                 (library, "compile"),
-                ("mkwgame.id", "compile"),
+                ("mtfgame.id", "compile"),
                 ("romfs", "romfs"),
                 ("spirv", "shaders"),
                 ("spirv/shaders.pack", "warm"),
@@ -541,10 +541,10 @@ def main() -> None:
                     state["done"].pop("romfs", None)
                     save_state(game, state)
                     copy_tree(romfs_src, romfs, version.name, verify_existing=verify_existing)
-                    ini_set(game / "mkw.ini", "romfs", "romfs")
+                    ini_set(game / "mtf.ini", "romfs", "romfs")
                     del state["romfs_copy_in_progress"]
                 else:
-                    ini_set(game / "mkw.ini", "romfs", str(romfs_src))
+                    ini_set(game / "mtf.ini", "romfs", str(romfs_src))
             elif step == "generate":
                 generate(game / "exefs", work, gen_jobs, version, image)
             elif step == "compile":

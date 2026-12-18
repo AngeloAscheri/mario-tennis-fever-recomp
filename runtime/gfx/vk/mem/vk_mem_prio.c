@@ -1,4 +1,4 @@
-// Memory priorities (MKW_VK_MEM_PRIORITY: 0 off, 1 on, ab). When a card's VRAM is full, the driver and Windows keep in
+// Memory priorities (MTF_VK_MEM_PRIORITY: 0 off, 1 on, ab). When a card's VRAM is full, the driver and Windows keep in
 // VRAM the allocations that matter most and move the others to system memory, where the GPU reads them over PCIe. A
 // priority (VK_EXT_memory_priority) says which matter; pageable memory (VK_EXT_pageable_device_local_memory) lets it
 // change while the game runs. A priority holds for a whole VkDeviceMemory, so it only means something for a block
@@ -11,11 +11,11 @@
 // Never 0.0, which VMA gives a dedicated allocation or a pool that asks for none (vk_device.c turns it into 0.5).
 // Why on by default: without them NVIDIA's driver on Windows moves into VRAM, as soon as it can, what VMA put in a
 // system-memory type (texture blocks, tile slots), so a full card is over-committed and Windows demotes blocks of its
-// own choosing; when it takes the render targets' the race falls. On this PC as a 3.5 GB card (MKW_VRAM_SIM=3584) at
+// own choosing; when it takes the render targets' the race falls. On this PC as a 3.5 GB card (MTF_VRAM_SIM=3584) at
 // 1080p the process held 1.5-2.6 GB of VRAM past VMA's blocks, and two races with the same placement in VMA ran at
 // 0.93x and 0.47x (d-def-a/b, 03/12/2026). With them on it holds VMA's blocks and ~0.5 GB, and the placement is VMA's:
 // the slowdowns left were render targets in system memory (vk_tex_image.c's reserve takes them first). An earlier note
-// here credited MKW_VK_RT_RESERVE=512 with 2 races of 2 at 30 fps (qr-rt512-1080-a/b, 01/12/2026): neither run had a
+// here credited MTF_VK_RT_RESERVE=512 with 2 races of 2 at 30 fps (qr-rt512-1080-a/b, 01/12/2026): neither run had a
 // reserve ("no pool in memory type 1"), so they were the lucky side of that choice.
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +25,7 @@
 #include "vk.h"
 #include "platform/platform.h"
 
-// The default when MKW_VK_MEM_PRIORITY is unset or not understood.
+// The default when MTF_VK_MEM_PRIORITY is unset or not understood.
 #define PRIO_DEFAULT VK_MEM_PRIO_ON
 
 int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable) {
@@ -34,12 +34,12 @@ int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable) {
         if (!strcmp(v, "0")) m = VK_MEM_PRIO_OFF;
         else if (!strcmp(v, "1")) m = VK_MEM_PRIO_ON;
         else if (!strcmp(v, "ab")) m = VK_MEM_PRIO_AB;
-        else rt_log("vk: MKW_VK_MEM_PRIORITY=%s is not 0, 1 or ab: default used", v);
+        else rt_log("vk: MTF_VK_MEM_PRIORITY=%s is not 0, 1 or ab: default used", v);
     }
     if (!has_priority) return VK_MEM_PRIO_OFF;
     if (m == VK_MEM_PRIO_AB && !has_pageable) {
         // The priorities are set once, at allocation, without pageable memory: no side can change them later.
-        rt_log("vk: MKW_VK_MEM_PRIORITY=ab needs VK_EXT_pageable_device_local_memory: on instead");
+        rt_log("vk: MTF_VK_MEM_PRIORITY=ab needs VK_EXT_pageable_device_local_memory: on instead");
         m = VK_MEM_PRIO_ON;
     }
     return m;
@@ -52,7 +52,7 @@ int vk_mem_prio_mode(void) {
     if (m >= 0) return m;
     VkCtx *c = vk_ctx();
     if (!c || !c->device) return VK_MEM_PRIO_OFF;
-    m = vk_mem_prio_parse(cfg_get("MKW_VK_MEM_PRIORITY"), c->has_memory_priority, c->has_pageable);
+    m = vk_mem_prio_parse(cfg_get("MTF_VK_MEM_PRIORITY"), c->has_memory_priority, c->has_pageable);
     int expect = -1;
     if (!__atomic_compare_exchange_n(&mode, &expect, m, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) m = expect;
     return m;
@@ -68,8 +68,8 @@ float vk_mem_prio_block(int place, int hot, int on) {
 // of what it holds now, through vkSetDeviceMemoryPriorityEXT, called only when that changed.
 // - cold: no texture of the block, released ones aside, was looked up in the last 4096 submissions. vc-1080-3 made 4
 //   a frame (submit_epoch 12095 at frame 3000, 38495 at frame 9600), so 17-34 s at 60-30 fps.
-// - MKW_VK_MEM_PRIORITY=ab: side B of rt_ab() is on (as vk_pstate.c and vk_framegen.c); side A puts every block at 0.5.
-// - MKW_VK_MEM_PRIORITY_DRY=1: the same rounds and log, without the calls (how many texture pool blocks go cold).
+// - MTF_VK_MEM_PRIORITY=ab: side B of rt_ab() is on (as vk_pstate.c and vk_framegen.c); side A puts every block at 0.5.
+// - MTF_VK_MEM_PRIORITY_DRY=1: the same rounds and log, without the calls (how many texture pool blocks go cold).
 // The work is the block walk under tex_lock (vk_texture_mem_blocks), on a thread of its own, off the game and replay
 // threads. A block freed and another made with the same handle between two rounds may keep its creation priority until
 // its class changes: the table is rebuilt from each round's walk, so a stale entry lives one round at most.
@@ -98,7 +98,7 @@ static uint32_t slot_of(const Applied *t, uint32_t n, VkDeviceMemory mem) {
     return h;
 }
 
-// Texture pool blocks that hold a mirror (vk_mem_mirror.c, MKW_MIRROR_FREE), with how many: the walk sees only
+// Texture pool blocks that hold a mirror (vk_mem_mirror.c, MTF_MIRROR_FREE), with how many: the walk sees only
 // textures, so a block of cold textures and hot mirrors went to 0.2, and one of mirrors alone was not walked and kept
 // what it had. A held block is used; a hold goes before its buffer is freed, so a held block is allocated. hold_lock is
 // taken last (in apply, under tex_lock) and nothing is taken under it.
@@ -178,7 +178,7 @@ static void apply(VkMemBlock *b, uint32_t n, void *arg) {
 
 static void prio_main(void *arg) {
     (void)arg;
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     uint64_t last_log = plat_now_ns();
     plat_mutex_lock(&P.lock);
     while (!P.stop) {
@@ -197,7 +197,7 @@ static void prio_main(void *arg) {
             rt_log("mem: prio: reserve %u blocks %.0f MiB, texture pool used %u %.0f MiB, cold %u %.0f MiB; %u %s; walk "
                    "%.2f ms (tex_lock wait included)%s",
                    r.n[0], r.bytes[0] / 1048576.0, r.n[1], r.bytes[1] / 1048576.0, r.n[2], r.bytes[2] / 1048576.0,
-                   r.calls, r.dry ? "would change (MKW_VK_MEM_PRIORITY_DRY)" : "changed", (t1 - t0) / 1e6,
+                   r.calls, r.dry ? "would change (MTF_VK_MEM_PRIORITY_DRY)" : "changed", (t1 - t0) / 1e6,
                    ab ? (r.on ? ", A/B side B (on)" : ", A/B side A (all 0.5)") : "");
             last_log = t1;
         }
@@ -211,11 +211,11 @@ void vk_mem_prio_start_ms(uint32_t ms) {
     if (!c || !c->set_memory_priority || vk_mem_prio_mode() == VK_MEM_PRIO_OFF) return;
     plat_mutex_lock(&P.lock);
     if (!P.thr) {
-        const char *d = cfg_get("MKW_VK_MEM_PRIORITY_DRY");
+        const char *d = cfg_get("MTF_VK_MEM_PRIORITY_DRY");
         P.stop = 0, P.dry = d && *d && strcmp(d, "0"), P.period_ms = ms ? ms : 5000;
         if ((P.thr = plat_thread_new(prio_main, NULL, "vk mem prio")))
             rt_log("vk: memory priorities: a thread every %u ms sets them as textures are used%s", P.period_ms,
-                   P.dry ? " (MKW_VK_MEM_PRIORITY_DRY: counted, not set)" : "");
+                   P.dry ? " (MTF_VK_MEM_PRIORITY_DRY: counted, not set)" : "");
         else rt_log("vk: memory priorities: no thread, they stay as allocated");
     }
     plat_mutex_unlock(&P.lock);
@@ -238,8 +238,8 @@ void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls) {
     *calls = __atomic_load_n(&P.calls, __ATOMIC_RELAXED);
 }
 
-// A discrete GPU's reserve has no cap unless MKW_VK_RT_RESERVE sets one: every render target of a GPU-only pool then
-// gets a block of the reserve, and none spills into the shared blocks. Unless MKW_VK_RT_RESERVE sets its size
+// A discrete GPU's reserve has no cap unless MTF_VK_RT_RESERVE sets one: every render target of a GPU-only pool then
+// gets a block of the reserve, and none spills into the shared blocks. Unless MTF_VK_RT_RESERVE sets its size
 // (vk_rt_reserve_min_blocks) its blocks are made as targets ask (vk_tex_image.c rt_pool). An integrated GPU makes its
 // whole reserve at its first target and has no cap past it (VMA's maxBlockCount 0), as before.
 size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks) {
@@ -251,7 +251,7 @@ size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks) {
 // by the reserve. Taken at start, that part sat idle while the terrain's tile slots filled a 4 GB card: a GTX 1050 Ti
 // at the console's 1440 lines held 640 MiB there, its slots stopped at 6633 and the race's ground drew black
 // (build/cap/race 0.219 against the replay without a reserve, 12265 slots); made as targets ask, 10729 slots and 0.030
-// (rp-dmain, rp-dfix, 05/12/2026), as with the 224 MiB taken at start before 2c256eb5. Only MKW_VK_RT_RESERVE takes a discrete GPU's blocks at start, the whole size it sets (players
+// (rp-dmain, rp-dfix, 05/12/2026), as with the 224 MiB taken at start before 2c256eb5. Only MTF_VK_RT_RESERVE takes a discrete GPU's blocks at start, the whole size it sets (players
 // with 4 GB were told 512 in #481; taken only at the first target it found no room there, 01/12/2026). An integrated
 // GPU takes its whole reserve at its first target, as before.
 size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks) {

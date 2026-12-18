@@ -137,7 +137,7 @@ Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh) {
         delete x;
         return nullptr;
     }
-    const char *dbg = cfg_get("MKW_FSR3_DEBUG");   // the SDK's checks of its inputs, in the log
+    const char *dbg = cfg_get("MTF_FSR3_DEBUG");   // the SDK's checks of its inputs, in the log
     cd.flags = dbg && *dbg && strcmp(dbg, "0") ? FFX_FSR3UPSCALER_ENABLE_DEBUG_CHECKING : 0;
     cd.maxRenderSize = {rw, rh};
     cd.maxUpscaleSize = {ow, oh};
@@ -219,7 +219,7 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
                                        float sharpness) {
     if (hdr) {
         static int told;
-        if (!told++) rt_log("fsr3: the game draws HDR and the built-in upscaler has SDR shaders only (MKW_HDR=off)");
+        if (!told++) rt_log("fsr3: the game draws HDR and the built-in upscaler has SDR shaders only (MTF_HDR=off)");
         return 0;
     }
     int changed = 0;
@@ -248,8 +248,8 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
     d.cameraFar = zfar;
     d.cameraFovAngleVertical = fov_y;
     d.viewSpaceToMetersFactor = 1.0f;   // as vk_tmp_ffx.cpp on Windows
-    static int view = -1;   // MKW_FSR3_VIEW=1: the SDK's own debug view of its inputs and state in the output
-    if (view < 0) { const char *v = cfg_get("MKW_FSR3_VIEW"); view = v && *v && strcmp(v, "0"); }
+    static int view = -1;   // MTF_FSR3_VIEW=1: the SDK's own debug view of its inputs and state in the output
+    if (view < 0) { const char *v = cfg_get("MTF_FSR3_VIEW"); view = v && *v && strcmp(v, "0"); }
     if (view) d.flags |= FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW;
     FfxErrorCode e = ffxFsr3UpscalerContextDispatch(&x->ctx, &d);
     if (e != FFX_OK) {

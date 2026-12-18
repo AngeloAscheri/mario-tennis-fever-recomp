@@ -1,7 +1,7 @@
 """An update set up beside the version still played: prepare.py --next writes the outputs the game reads into
 <game>/setup-next/, and the next prepare.py run of the new version moves them into place before its steps.
 
-Why: an update ran prepare.py in the game folder itself, so mkwgame and spirv/ were half rewritten until it ended and
+Why: an update ran prepare.py in the game folder itself, so mtfgame and spirv/ were half rewritten until it ended and
 the player could not play meanwhile (#429: "no way to just go back to the menu and play the version you already have").
 The steps write only these outputs where the runtime reads them; the rest (exefs, the RomFS, setup-work with its
 objects, the SM86 spec) is the same for both versions or never read by the game.
@@ -21,7 +21,7 @@ from pathlib import Path
 NEXT = "setup-next"
 STATE = "setup-state.json"
 # spirv-renodx: the HDR tone mapper's programs (shaderstep.tonemap), made from that spirv/
-OUTPUTS = ("mkwgame.so", "mkwgame.dll", "mkwgame.dll.pdb", "mkwgame.id", "pipeline-pairs.bin", "spirv",
+OUTPUTS = ("mtfgame.so", "mtfgame.dll", "mtfgame.dll.pdb", "mtfgame.id", "pipeline-pairs.bin", "spirv",
            "spirv-renodx")  # with STATE
 # the warm step's (prepare.warm): copies, not links, since the runtime appends to the keys and rewrites the cache; the
 # mark is the prewarm's guard against a driver that dies in it (vk_pipe_keys.c prewarm_mark); the cache's index and

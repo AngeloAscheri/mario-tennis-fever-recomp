@@ -293,7 +293,7 @@ int vk_of_init(VkQueue of_queue, uint32_t of_family) {
     rt_log("vk: hardware optical-flow output view support: sampled %d storage %d",
            format_has(VK_FORMAT_R16G16_SFIXED5_NV, VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT),
            format_has(VK_FORMAT_R16G16_SFIXED5_NV, VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT));
-    const char *requested_grid = cfg_get("MKW_FG_NVOF_GRID");
+    const char *requested_grid = cfg_get("MTF_FG_NVOF_GRID");
     unsigned requested = requested_grid ? (unsigned)strtoul(requested_grid, NULL, 10) : 4u;
     VkOpticalFlowGridSizeFlagsNV requested_bit = requested == 1 ? VK_OPTICAL_FLOW_GRID_SIZE_1X1_BIT_NV
         : requested == 2 ? VK_OPTICAL_FLOW_GRID_SIZE_2X2_BIT_NV : VK_OPTICAL_FLOW_GRID_SIZE_4X4_BIT_NV;

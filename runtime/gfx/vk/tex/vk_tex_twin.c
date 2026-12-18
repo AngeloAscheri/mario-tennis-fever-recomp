@@ -12,7 +12,7 @@
 //   vk_exec_depth_twins before the draw or dispatch that samples it, outside a render pass: a full-screen pass per level
 //   and layer writes the first channel as depth (runtime/shaders/texture/depth_twin.frag). It is drawn again on its
 //   first use in each command buffer and after each write to the colour image recorded since (tex_twin_touched bumps
-//   dtwin_gen): the chunks of MKW_REPLAY_PAR record one submission on several threads in any order, so whether a twin
+//   dtwin_gen): the chunks of MTF_REPLAY_PAR record one submission on several threads in any order, so whether a twin
 //   is current can only be known for the command buffer this thread records, where the writes before the draw are in
 //   order with it. A command buffer's earlier writes by other chunks run before it on the GPU, so its first drawing
 //   sees them.

@@ -8,7 +8,7 @@ extern "C" {
 enum { LAUNCHER_QUIT = 0, LAUNCHER_PLAY = 1, LAUNCHER_FAILED = 2 };
 // after cfg_init, before mem_init; LAUNCHER_PLAY: start the game, LAUNCHER_QUIT: end, LAUNCHER_FAILED: end, no window (told)
 int launcher_run(void);
-// The romfs the game will boot (argv, MKW_ROMFS/mkw.ini, the exe folder or the baked-in default): the Mods page
+// The romfs the game will boot (argv, MTF_ROMFS/mtf.ini, the exe folder or the baked-in default): the Mods page
 // merges and imports against it, so overlays validate against the same originals the game reads.
 void launcher_set_romfs(const char *romfs);
 // Boot's resolver, on the launcher thread after setup reloads ROMFS; keeps explicit argv overrides.

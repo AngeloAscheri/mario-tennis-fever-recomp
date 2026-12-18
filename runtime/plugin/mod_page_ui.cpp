@@ -1,4 +1,4 @@
-// A mod's page drawn with ImGui (mod_page_ui.h): mkw_plugin.h's MkwPage, for the start screen's options page
+// A mod's page drawn with ImGui (mod_page_ui.h): mtf_plugin.h's MkwPage, for the start screen's options page
 // (ui/launcher/mod_page.cpp) and the mods' tabs in the in-game menu's settings (ui/menu/settings_tabs.cpp).
 #include <math.h>
 #include <stdarg.h>
@@ -10,7 +10,7 @@
 
 #include "imgui.h"
 
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 #include "mod_page_ui.h"
 #include "mod_settings.h"
 
@@ -74,8 +74,8 @@ static void page_heading(const char *text) {
 static void page_text(const char *text) { ImGui::TextWrapped("%s", text ? text : ""); }
 
 static void page_note(int kind, const char *text) {
-    ImU32 c = kind == MKW_NOTE_INFO ? PAGE_INFO : kind == MKW_NOTE_OK ? PAGE_OK : kind == MKW_NOTE_WARN ? PAGE_WARN
-            : kind == MKW_NOTE_ERROR ? PAGE_BAD : PAGE_DIM;
+    ImU32 c = kind == MTF_NOTE_INFO ? PAGE_INFO : kind == MTF_NOTE_OK ? PAGE_OK : kind == MTF_NOTE_WARN ? PAGE_WARN
+            : kind == MTF_NOTE_ERROR ? PAGE_BAD : PAGE_DIM;
     ImGui::PushStyleColor(ImGuiCol_Text, col4(c));
     ImGui::TextWrapped("%s", text ? text : "");
     ImGui::PopStyleColor();
@@ -140,11 +140,11 @@ static int page_input(const char *key, const char *label, const char *hint, int 
     }
     if (label && *label) ImGui::TextUnformatted(label);
     ImGuiInputTextFlags f = ImGuiInputTextFlags_None;
-    if (flags & MKW_INPUT_PASSWORD) f |= ImGuiInputTextFlags_Password;
-    if (flags & MKW_INPUT_DIGITS) f |= ImGuiInputTextFlags_CallbackCharFilter;
+    if (flags & MTF_INPUT_PASSWORD) f |= ImGuiInputTextFlags_Password;
+    if (flags & MTF_INPUT_DIGITS) f |= ImGuiInputTextFlags_CallbackCharFilter;
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##field", hint ? hint : "", in->buf, (size_t)max_bytes + 1, f,
-                             (flags & MKW_INPUT_DIGITS) ? digits_only : nullptr);
+                             (flags & MTF_INPUT_DIGITS) ? digits_only : nullptr);
     in->editing = ImGui::IsItemActive();
     int changed = 0;
     if (ImGui::IsItemDeactivatedAfterEdit()) {   // Enter, a click away, the cursor moving on
@@ -295,7 +295,7 @@ extern "C" void mod_page_ui_draw(ModPageUi *ui, MkwModPage fn, float scale) {
     MkwPage *p = &ui->page;
     *p = MkwPage{};
     p->size = sizeof(MkwPage);
-    p->version = MKW_PLUGIN_API_VERSION;
+    p->version = MTF_PLUGIN_API_VERSION;
     p->port_version = rt_port_version;
     p->mod_dir = ui->mod_dir;
     p->mod_name = ui->mod;

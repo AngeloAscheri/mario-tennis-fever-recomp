@@ -5,8 +5,8 @@
 // guest's store; reading them is a scan of one byte per 4 KiB page. The idea is Longshot's (builder/rt/a64.h A64_MARK
 // and host/rx_backend.c; GPL-3.0, the idea only: docs/project/research.md).
 //
-// MKW_PAGE_MARKS: 0 (default) the OS answers, the marks are kept and never read; 1 the marks answer; ab or ba: the
-// marks answer in the B or A blocks of MKW_AB (rt_knob; at each switch the new source reports every page written since
+// MTF_PAGE_MARKS: 0 (default) the OS answers, the marks are kept and never read; 1 the marks answer; ab or ba: the
+// marks answer in the B or A blocks of MTF_AB (rt_knob; at each switch the new source reports every page written since
 // it last answered, a superset: some pages go up twice once); check: the OS answers, the marks are read and cleared
 // alongside, and every page the OS reports that no mark covers is counted (the first ones logged with their address):
 // a writer that does not mark, host code writing the guest's memory without mem_mark. A page the OS reported with no
@@ -40,17 +40,17 @@ static int ntop;
 
 int mem_marks_init(void) {
     if (!plat_mem_reserve(RT_MARKS_BASE, MARKS_SIZE, 0) || !plat_mem_commit(RT_MARKS_BASE, MARKS_SIZE)) return 0;
-    plat_mem_name(marks, MARKS_SIZE, "mkw page marks");
+    plat_mem_name(marks, MARKS_SIZE, "mtf page marks");
     return 1;
 }
 
 void mem_marks_config(void) {
-    const char *e = cfg_get("MKW_PAGE_MARKS");
+    const char *e = cfg_get("MTF_PAGE_MARKS");
     mode = e && !strcmp(e, "check") ? MODE_CHECK : rt_knob("PAGE_MARKS", "0");
     if (mode == MODE_CHECK) missed_tab = plat_mem_alloc_lazy(MARKS_SIZE);
     static const char *const what[] = {"", "answer the write tracking", "answer in the B blocks", "answer in the A blocks",
                                        "checked against the OS"};
-    if (mode) rt_log("mem: page marks %s (MKW_PAGE_MARKS)", what[mode]);
+    if (mode) rt_log("mem: page marks %s (MTF_PAGE_MARKS)", what[mode]);
 }
 
 void mem_mark(uint64_t addr, uint64_t n) {

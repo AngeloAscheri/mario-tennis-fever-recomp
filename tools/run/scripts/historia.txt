@@ -1,4 +1,4 @@
-# MKW_INPUT_SCRIPT: from a new save into Historia (the story mode), the main menu's first entry: the tutorial as in
+# MTF_INPUT_SCRIPT: from a new save into Historia (the story mode), the main menu's first entry: the tutorial as in
 # match.txt, then A on Historia and A through its first screens. Needs a profile with no save. Timings measured on
 # 327680 (18/12/2026).
 # Intro movie, title screen, the tutorial's first messages

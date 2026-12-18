@@ -55,7 +55,7 @@ typedef struct { PFN_vkUpdateDescriptorSetWithTemplate fn; VkDevice dev; VkDescr
 
 extern VkCommandBuffer rec_cb;   // the part being recorded (set while the recorder is idle)
 extern int rec_live;             // producer: rec_begin started the recorder for rec_cb
-extern uint32_t lz[256];         // MKW_REC_DIFF: words of the packet being built hashed as zero in the loose hash
+extern uint32_t lz[256];         // MTF_REC_DIFF: words of the packet being built hashed as zero in the loose hash
 extern int nlz;
 #define OWNED(cb) (rec_live && (cb) == rec_cb)
 #define A8(x) (((x) + 7) & ~(size_t)7)

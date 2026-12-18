@@ -325,7 +325,7 @@ The runtime now gives any float or normalized 2D, 2D array or cube texture in a 
 from its first channel (gfx/vk/tex/vk_tex_twin.c, runtime/shaders/texture/depth_twin.frag), before the draw or
 dispatch that samples it and outside a render pass (gfx/vk/exec/vk_exec_view.c vk_exec_depth_twins). A twin is drawn
 again on its first use in each command buffer and after each write to its colour image recorded since: the chunks of
-MKW_REPLAY_PAR record one submission on several threads in any order, so whether a twin is current is only known for
+MTF_REPLAY_PAR record one submission on several threads in any order, so whether a twin is current is only known for
 the command buffer a thread records. Shadow slots that hold a depth texture are remembered per thread without the
 texture lock. The drawing goes through the recorder thread's calls only (`vkCmdSetViewportWithCount`, not
 `vkCmdSetViewport`: a call without a packet ran at once on the replay thread, out of order, VUID 08608 and a threading
@@ -334,7 +334,7 @@ match plays at ~60 fps as before (twin-matches against quiver).
 
 ### HDR output and an SDR game (15/12/2026)
 
-On an HDR desktop the picture was saturated and clipped, while MKW_SHOTS pictures (read before the present) were
+On an HDR desktop the picture was saturated and clipped, while MTF_SHOTS pictures (read before the present) were
 right. mkw-recomp makes an HDR10 swapchain whenever the display is in HDR, because Mario Kart World asks nn::vi for the
 display's HDR status and then draws its own PQ picture. Tennis imports no nn::vi HDR call (main and basic) and always
 presents 8-bit sRGB: the HDR10 swapchain took those bytes as PQ codes. The swapchain is now HDR10 only once the game
@@ -347,7 +347,7 @@ asked", swapchain format 44, the window's capture (ctl screen) in normal colours
 The intro movie stood still for up to two seconds at a time and showed blocks of an older picture (the name cards'
 lettering came out as a smear). libvpx said why: "Corrupt frame detected", then "Keyframe / intra-only frame required
 to reset decoder state" for every frame up to the next keyframe. With every call of the decoder's API logged
-(`MKW_TRACE=movie`), each first corrupt frame followed a `SubmitVp9DecoderInputBuffer` the runtime had answered busy
+(`MTF_TRACE=movie`), each first corrupt frame followed a `SubmitVp9DecoderInputBuffer` the runtime had answered busy
 (more than 3 frames ahead of the player), and the engine's next Submit carried the next packet: the busy one was never
 sent again, so the frames after it referred to a picture libvpx never had. Writing 0 to the consumed size did not make
 the engine resend it.
@@ -371,7 +371,7 @@ which is the game's own animation.
 
 ### The intro movie's silent left channel (18/12/2026)
 
-The intro movie's sound came out of the right speaker only: in the runtime's raw output (`MKW_AUDIO_RAW`) the left
+The intro movie's sound came out of the right speaker only: in the runtime's raw output (`MTF_AUDIO_RAW`) the left
 channel held zeros for the whole movie, while the title screen's music after it was stereo. The movie plays its sound
 as two mono voices into the same mix, and each voice's channel resource gives its volume per output channel: resource
 0, 0.707 to the left, for voice 0, and resource 1, 0.707 to the right, for voice 1. The game sends all 96 resources in
@@ -451,7 +451,7 @@ archives with `tools/cra.py`, whose docstring has the full layout. In short:
 
 ### Shader programs the archive does not hold (15/12/2026)
 
-Of the 847 programs our runs dumped (`MKW_SPIRV_DUMP`), 567 are among the extracted stages. Of the other 280, 252
+Of the 847 programs our runs dumped (`MTF_SPIRV_DUMP`), 567 are among the extracted stages. Of the other 280, 252
 have code found nowhere in the archive (every file and NARC member unpacked) nor in `main`, `basic` or `sdk`; the 28
 others have the code of an extracted stage with a different control section (bytes 0x20-0x28 differ) or a nearby
 code. The engine seems to make programs at run time from the stored ones (specialisation). Until that is
@@ -464,7 +464,7 @@ pieces of a streamed file decrypt with their own keys.
 ### The switch form, and the prewarm's memory (17/12/2026)
 
 The setup's prewarm of every program pair (#16) ran out of memory on a 32 GB machine. Measured on an RX 6700 XT
-(RADV, Mesa 26.2.7) with `mkw --prewarm` on subsets of `pipeline-pairs.bin` and the driver's cache empty: loading the
+(RADV, Mesa 26.2.7) with `mtf --prewarm` on subsets of `pipeline-pairs.bin` and the driver's cache empty: loading the
 28,924 programs takes ~1.4 GB, and a median fragment program (48 KB of SPIR-V) compiles in 5 ms with no visible
 memory. But when memory ran out, the 28 threads were each compiling one of the largest programs (320-490 KB of
 SPIR-V), and one of them alone took 7 s and 3.3 GB. 268 of the archive's 270 largest programs were in the translator's
@@ -501,7 +501,7 @@ translate to valid SPIR-V. The full prewarm, every pair with the driver's cache 
 most 3.7 GB, 632 MB once the prewarm's SPIR-V is released. The libraries themselves were never the problem; the
 setup prewarms again.
 
-The programs a run dumps (`MKW_SPIRV_DUMP`) kept the switch in 9 cases of 847, all vertex programs with one `BRX`:
+The programs a run dumps (`MTF_SPIRV_DUMP`) kept the switch in 9 cases of 847, all vertex programs with one `BRX`:
 `extract.py` writes an archive program's constants apart (`<sha1>.c1`), and a dump has no such file, so the jump table
 was unknown and every instruction became a case. A dump's code is the whole blob, constants included; `translate.py`
 now reads them from it. All 9 are structured; the 3 that are in the archive too come out byte for byte as there, and 3

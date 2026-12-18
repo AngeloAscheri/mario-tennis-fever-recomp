@@ -38,7 +38,7 @@
 
 #define PAGE NVN_VPOOL_PAGE
 #define BLOCK_SLOTS 256   // 16 MiB of 64 KiB slots
-#define SMALL_SPARSE (4u << 20)   // storage of an image that gets slots past MKW_SPARSE_MIB
+#define SMALL_SPARSE (4u << 20)   // storage of an image that gets slots past MTF_SPARSE_MIB
 
 typedef struct SlotBlock {
     VkBuffer buf;                 // over the whole block, for the zero fill; none when no memory type serves both (#215)
@@ -115,9 +115,9 @@ static int ndirty;               // images with a non-empty dirty list
 static Slot **dying;              // refs reached 0 since the last flush: reaped behind the next submission
 static int ndying, cdying;
 static VkSemaphore order_tl;      // timeline: one value per graphics-queue submission and per bind (vk_sparse_order)
-static VkSemaphore bind_sem;      // MKW_SPARSE_ORDER=0: binary, signalled by a bind for the next replayed submission
+static VkSemaphore bind_sem;      // MTF_SPARSE_ORDER=0: binary, signalled by a bind for the next replayed submission
 static uint64_t order_val, bind_val;
-static int binary_pending;        // MKW_SPARSE_ORDER=0: a bind signalled bind_sem for the submission being made   // last value handed out; value of the last bind (0: none yet)
+static int binary_pending;        // MTF_SPARSE_ORDER=0: a bind signalled bind_sem for the submission being made   // last value handed out; value of the last bind (0: none yet)
 static uint64_t sparse_va;   // address space the live sparse images reserve (their memory requirements' size)
 static int64_t n_slots, n_failed, n_binds, n_images, n_blocks, n_over, n_written, n_tail_writes, n_host_blocks;
 // The newest vkQueueBindSparse (vk_sparse_last_bind_log): atomics, read at a device loss without sp_lock, which the
@@ -198,7 +198,7 @@ static void grow(void **arr, int *cap, size_t elem) {
     if (!(*arr = realloc(*arr, (size_t)*cap * elem))) rt_fatal("vk: out of memory (sparse)");
 }
 
-// MKW_SPARSE_MIB: most slot memory. run-sp3 (3 GB cap) bound 1 472 MiB, nearly all in three 8192x8192x68 arrays
+// MTF_SPARSE_MIB: most slot memory. run-sp3 (3 GB cap) bound 1 472 MiB, nearly all in three 8192x8192x68 arrays
 // (BC6H 509, two ASTC as BC7 505 and 374), and 64 other textures (menu icons, the ASTC the arrays are copied from) had
 // no memory left. Past it a block stays non-resident (reads zero); a new image binds its coarse levels first.
 // Unset, it comes from the GPU type and its largest device-local heap, or an integrated GPU's memory cap
@@ -231,12 +231,12 @@ static int parse_mib(const char *e, uint64_t *mib) {
 static uint64_t budget(void) {
     static uint64_t v;
     if (!v) {
-        const char *e = cfg_get("MKW_SPARSE_MIB");
+        const char *e = cfg_get("MTF_SPARSE_MIB");
         uint64_t mib = 0;
         int set = e && *e && parse_mib(e, &mib);
-        if (e && *e && !set) rt_log("vk: sparse: MKW_SPARSE_MIB=%s is not a whole number of MiB: default used", e);
+        if (e && *e && !set) rt_log("vk: sparse: MTF_SPARSE_MIB=%s is not a whole number of MiB: default used", e);
         if (!set) mib = budget_default();
-        rt_log("vk: sparse: tile slots up to %llu MiB (MKW_SPARSE_MIB%s; 0 lifts it)", (unsigned long long)mib,
+        rt_log("vk: sparse: tile slots up to %llu MiB (MTF_SPARSE_MIB%s; 0 lifts it)", (unsigned long long)mib,
                set ? "" : e && *e ? " invalid, from the GPU" : " unset, from the GPU");
         v = mib ? mib << 20 : UINT64_MAX;
     }
@@ -261,8 +261,8 @@ static void va_hint(void) {
 static int on(void) {
     static int v = -1;
     if (v < 0) {
-        v = !(cfg_get("MKW_SPARSE_IMAGES") && !atoi(cfg_get("MKW_SPARSE_IMAGES")));   // default on
-        if (!v) rt_log("vk: sparse images off (MKW_SPARSE_IMAGES=0): sparse textures get all their memory");
+        v = !(cfg_get("MTF_SPARSE_IMAGES") && !atoi(cfg_get("MTF_SPARSE_IMAGES")));   // default on
+        if (!v) rt_log("vk: sparse images off (MTF_SPARSE_IMAGES=0): sparse textures get all their memory");
     }
     return v;
 }
@@ -282,14 +282,14 @@ static VkResult alloc_local_or_any(VkCtx *c, const VkMemoryRequirements *req, Vm
 }
 
 // A block of slots in free space VMA already holds, its own device-local blocks first and then the texture pool's
-// (MKW_SPARSE_FREE=0: neither), before alloc_local_or_any makes a new block: neither moves the heap's budget. On a 4 GB
+// (MTF_SPARSE_FREE=0: neither), before alloc_local_or_any makes a new block: neither moves the heap's budget. On a 4 GB
 // GTX 1050 Ti at the console's 1440 lines the slots failed 32 768 times from the title on with 7401 live, while the
 // texture pool's 2048 MiB held 1760 empty (w1091c, 05/12/2026): the budget was spent and the room was the pool's. VMA's
 // custom-pool path does not check memory types, so the pool's type is checked against req here. *held: the texture
 // pool block it went into, kept at the used priority (vk_mem_prio_hold) for as long as the block lives.
 static int sparse_free_on(void) {
     static int v = -1;
-    if (v < 0) v = !(cfg_get("MKW_SPARSE_FREE") && !strcmp(cfg_get("MKW_SPARSE_FREE"), "0"));
+    if (v < 0) v = !(cfg_get("MTF_SPARSE_FREE") && !strcmp(cfg_get("MTF_SPARSE_FREE"), "0"));
     return v;
 }
 static int64_t n_free_vma, n_free_pool;   // sp_lock: blocks made in free space (the vram log's sparse line)
@@ -305,7 +305,7 @@ static VkResult alloc_in_free_space(VkCtx *c, const VkMemoryRequirements *req, V
     if (!tp || !(req->memoryTypeBits >> type & 1)) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     VmaAllocationCreateInfo pa = {.flags = VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT, .pool = tp};
     if (vmaAllocateMemory(c->vma, req, &pa, a, info) != VK_SUCCESS) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-    if (!n_free_pool++) rt_log("vk: sparse: tile blocks in the texture pool's free space (MKW_SPARSE_FREE=0: not)");
+    if (!n_free_pool++) rt_log("vk: sparse: tile blocks in the texture pool's free space (MTF_SPARSE_FREE=0: not)");
     vk_mem_prio_hold(*held = info->deviceMemory, 1);
     return VK_SUCCESS;
 }
@@ -333,14 +333,14 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
     // #215 (GTX 750 Ti, 0.1.10): buffer types 0xe81, sparse image types 0x104, none in common, so every block failed
     // and the terrain had no tile at all. Then the block takes the image's types alone and has no buffer: its slots
     // start as the driver hands the memory out (not zero-filled here) and a reused slot keeps its last texels until
-    // the game writes it. MKW_SPARSE_NO_BUFFER=1 takes that path on any GPU, to test it where the types meet.
+    // the game writes it. MTF_SPARSE_NO_BUFFER=1 takes that path on any GPU, to test it where the types meet.
     static int no_buf_env = -1;
-    if (no_buf_env < 0) no_buf_env = cfg_get("MKW_SPARSE_NO_BUFFER") && atoi(cfg_get("MKW_SPARSE_NO_BUFFER"));
+    if (no_buf_env < 0) no_buf_env = cfg_get("MTF_SPARSE_NO_BUFFER") && atoi(cfg_get("MTF_SPARSE_NO_BUFFER"));
     if (!req.memoryTypeBits || no_buf_env) {
         static int logged;
         if (!logged++)
             rt_log("vk: sparse: tile blocks without a buffer (buffer types %#x, image types %#x%s): slots not zero-filled",
-                   rb.memoryTypeBits, type_bits, no_buf_env ? ", MKW_SPARSE_NO_BUFFER" : "");
+                   rb.memoryTypeBits, type_bits, no_buf_env ? ", MTF_SPARSE_NO_BUFFER" : "");
         vkDestroyBuffer(c->device, b->buf, NULL);
         b->buf = VK_NULL_HANDLE;
         req.memoryTypeBits = type_bits;
@@ -350,12 +350,12 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
     VkResult r = alloc_in_free_space(c, &req, &b->alloc, &info, &b->held);
     if (r != VK_SUCCESS) r = alloc_local_or_any(c, &req, &b->alloc, &info);
     // The types meet only in VRAM (GTX 1050 Ti: buffer 0x781, image 0x82, both 0x80): with VRAM full the block failed
-    // and the tile stayed zero (w63, 14 slot failures; --probe-vkmem with heap 0 capped, 29/11/2026). MKW_SPARSE_SYSMEM=1
+    // and the tile stayed zero (w63, 14 slot failures; --probe-vkmem with heap 0 capped, 29/11/2026). MTF_SPARSE_SYSMEM=1
     // takes the path of #215 above then: no buffer, the image's types, system memory included. Off by default: the GPU
     // reads those tiles over the bus every frame, 25 min Grand Prix on the GTX 1050 Ti 44 -> 70 ms of GPU a frame with
     // it (wmem1, wmem2) and 39 without it (wmem3); the zero tiles want VRAM made for them instead.
     static int sysmem = -1;
-    if (sysmem < 0) sysmem = cfg_get("MKW_SPARSE_SYSMEM") && !strcmp(cfg_get("MKW_SPARSE_SYSMEM"), "1");
+    if (sysmem < 0) sysmem = cfg_get("MTF_SPARSE_SYSMEM") && !strcmp(cfg_get("MTF_SPARSE_SYSMEM"), "1");
     if (r != VK_SUCCESS && sysmem && b->buf && (type_bits & ~req.memoryTypeBits)) {
         static int logged;
         if (!logged++)
@@ -444,7 +444,7 @@ static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, L
     if (big && ((uint64_t)(n_slots + 1) * s->slot_size > budget() ||
                 (!b && (uint64_t)(n_blocks + 1) * BLOCK_SLOTS * s->slot_size > budget()))) {
         if (++n_over <= 4 || !(n_over & (n_over - 1)))
-            rt_log("vk: sparse: tile slots over MKW_SPARSE_MIB (%lld MiB in blocks; %lld tiles left non-resident)",
+            rt_log("vk: sparse: tile slots over MTF_SPARSE_MIB (%lld MiB in blocks; %lld tiles left non-resident)",
                    (long long)(budget() >> 20), (long long)n_over);
         return NULL;
     }
@@ -552,7 +552,7 @@ static void blk_pos(const SparseImg *s, uint32_t i, uint32_t *layer, uint32_t *l
     *l = lv, *bx = r % s->bx[lv], *by = r / s->bx[lv];
 }
 
-// The bind of blocks i..i+run-1 of s (one row; run 1 without MKW_SPARSE_MERGE) to what bound[] names now. The blocks
+// The bind of blocks i..i+run-1 of s (one row; run 1 without MTF_SPARSE_MERGE) to what bound[] names now. The blocks
 // of one bind are laid out in its memory x first (Vulkan 1.3 §33.4.4), so a run of slots contiguous in one block binds
 // as one. RADV makes one VA update (a GEM_VA ioctl, ~50 us, plus the kernel's wait for the VM) per row of blocks of
 // each bind: bind 2 of the boot, 11 471 blocks of the 8192x8192x68 arrays one by one, took 576-995 ms in
@@ -571,7 +571,7 @@ static VkSparseImageMemoryBind make_bind(const SparseImg *s, uint32_t i, uint32_
         .memoryOffset = sl ? sl->blk->base + (VkDeviceSize)sl->idx * s->slot_size : 0};
 }
 
-// MKW_SPARSE_MERGE (default 1; 0: one bind per block, as before 14/11/2026; "ab": in the B blocks only).
+// MTF_SPARSE_MERGE (default 1; 0: one bind per block, as before 14/11/2026; "ab": in the B blocks only).
 static int merge_on(void) {
     static int v = -1;
     if (v < 0) v = rt_knob("SPARSE_MERGE", "1");
@@ -696,7 +696,7 @@ static int order_on(void);
 // the game copies into them right after creating the array, and a copy recorded in the upload batch (ASTC decoded
 // into BC7, vk_texture_astc_copy) went out before a bind left for the next replayed submission and was lost (m17).
 static void tail_bind_now(VkCtx *c, SparseImg *s) {
-    if (!s->tail_pending || !order_on()) return;   // MKW_SPARSE_ORDER=0: with the other binds (vk_sparse_order)
+    if (!s->tail_pending || !order_on()) return;   // MTF_SPARSE_ORDER=0: with the other binds (vk_sparse_order)
     VkSparseImageMemoryBindInfo ib;
     VkSparseImageOpaqueMemoryBindInfo ob;
     VkSparseImageMemoryBind *bb = malloc(sizeof *bb * ((size_t)s->layers * s->tail_blocks + 1));
@@ -1011,12 +1011,12 @@ void vk_sparse_written(VkImage img, uint32_t level, uint32_t layer0, uint32_t la
 // that submission (wait for the last bind, signal its own value). binds: first issue the queued binds behind every
 // earlier submission (vk_sync.c; not vk_upload_flush, which holds cmd_lock, taken under sp_lock by slot_get). fence:
 // the timeline value whose completion frees the slots unbound so far (a part or the end of a replayed submission).
-// MKW_SPARSE_ORDER=0 (A/B): the order before 31/10/2026, binds behind the previous frame's value only, and no wait or
+// MTF_SPARSE_ORDER=0 (A/B): the order before 31/10/2026, binds behind the previous frame's value only, and no wait or
 // signal on the other submissions. binds 2: only issue the queued binds, before the upload batch that a replayed part
 // flushes ahead of itself (vk_sync.c), so the batch's copies into sparse levels land in bound memory.
 static int order_on(void) {
     static int v = -1;
-    if (v < 0) v = !(cfg_get("MKW_SPARSE_ORDER") && !atoi(cfg_get("MKW_SPARSE_ORDER")));
+    if (v < 0) v = !(cfg_get("MTF_SPARSE_ORDER") && !atoi(cfg_get("MTF_SPARSE_ORDER")));
     return v;
 }
 

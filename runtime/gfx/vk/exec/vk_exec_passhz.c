@@ -1,6 +1,6 @@
-// MKW_PASS_HAZARDS (default 1; 0, "ab", "census"): no full barrier before a pass that has nothing to do with what was
+// MTF_PASS_HAZARDS (default 1; 0, "ab", "census"): no full barrier before a pass that has nothing to do with what was
 // recorded since the last one. The replay puts one before every pass (715 a frame in a four-player race), besides the
-// game's own; each empties the GPU and its caches. Without any (MKW_PASS_NOBARRIER, a measurement) the GPU took 2.0 ms a
+// game's own; each empties the GPU and its caches. Without any (MTF_PASS_NOBARRIER, a measurement) the GPU took 2.0 ms a
 // frame less there (RX 6700 XT). Left out only when, since the last full barrier, nothing but passes and image clears
 // were recorded in this command buffer, none of their draws stored into a buffer or an image, and the pass's targets
 // meet neither what they rendered or cleared nor what they sampled. Then every texture its draws sample is checked
@@ -57,9 +57,9 @@ int ph_mode(void) {   // 0 off, 1 on, 2 in the B blocks, 3 census
     static int mode = -1;
     int m = __atomic_load_n(&mode, __ATOMIC_RELAXED);
     if (m < 0) {
-        const char *e = cfg_get("MKW_PASS_HAZARDS");
+        const char *e = cfg_get("MTF_PASS_HAZARDS");
         m = e && !strcmp(e, "census") ? 3 : rt_knob("PASS_HAZARDS", "1");
-        if (m) rt_log("vk: no barrier before passes independent of what came before%s (MKW_PASS_HAZARDS)",
+        if (m) rt_log("vk: no barrier before passes independent of what came before%s (MTF_PASS_HAZARDS)",
                       m == 2 ? " in the B blocks" : m == 3 ? ": counted only" : "");
         __atomic_store_n(&mode, m, __ATOMIC_RELAXED);
     }
@@ -78,7 +78,7 @@ void ph_log(void) {
     for (int i = 0; i < C_N; i++)
         k += snprintf(b + k, sizeof b - (size_t)k, "%s%s %lld", i ? ", " : "", c_name[i],
                       (long long)__atomic_exchange_n(&cnt[i], 0, __ATOMIC_RELAXED));
-    rt_log("vk: pass barriers since the last line: %s (MKW_PASS_HAZARDS)", b);
+    rt_log("vk: pass barriers since the last line: %s (MTF_PASS_HAZARDS)", b);
 }
 
 static int meets(const PhRange *a, const PhRange *b) {

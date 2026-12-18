@@ -1,4 +1,4 @@
-// Late edge check (set graphchk, MKW_GRAPH_CHECK=1; 1.0.0): which adder links a successor onto a predecessor that has
+// Late edge check (set graphchk, MTF_GRAPH_CHECK=1; 1.0.0): which adder links a successor onto a predecessor that has
 // already finished, the edge the 120 Hz race hang loses (fps-libres).
 //
 // A finishing job (main+0x663e0, 0x66464-0x66528) sets its done bit, reads the head of its successor list once,

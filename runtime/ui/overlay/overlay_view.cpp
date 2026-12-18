@@ -80,7 +80,7 @@ shell::ModPage *View::PageFor(const std::string &key) {
     std::unique_ptr<shell::ModPage> &page = pages_[key];
     if (!page) {
         page.reset(new shell::ModPage());
-        page->Host(MKW_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
+        page->Host(MTF_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
     }
     page->Asking(open_); // on the way back nothing is asked
     return page.get();
@@ -111,7 +111,7 @@ std::vector<View::Tab> View::Tabs() {
     const uint32_t version = ui_reg_version();
     if (version != regs_version_ || regs_.empty()) {
         regs_.resize(kMaxTabs);
-        const int n = ui_reg_list(MKW_UI_TAB, UI_OWNER_ANY, nullptr, regs_.data(), kMaxTabs);
+        const int n = ui_reg_list(MTF_UI_TAB, UI_OWNER_ANY, nullptr, regs_.data(), kMaxTabs);
         regs_.resize(static_cast<size_t>(std::max(0, n)) + 1); // (never empty: the list was taken at this version)
         regs_.back() = UiReg{};
         regs_version_ = version;
@@ -119,7 +119,7 @@ std::vector<View::Tab> View::Tabs() {
     }
     for (size_t i = 0; i + 1 < regs_.size(); ++i) {
         const UiReg &r = regs_[i];
-        if ((r.flags & MKW_UI_HIDDEN) || r.variant != MKW_UI_TAB_OVERLAY) continue; // (the registry knows no other place)
+        if ((r.flags & MTF_UI_HIDDEN) || r.variant != MTF_UI_TAB_OVERLAY) continue; // (the registry knows no other place)
         Tab t;
         t.kind = Tab::Mod;
         t.key = "tab:" + std::to_string(r.owner) + ":" + r.id;
@@ -127,7 +127,7 @@ std::vector<View::Tab> View::Tabs() {
         t.icon = shell::NamedIcon(r.icon_kind, r.icon);
         t.art = shell::IconArt(r.icon_kind, r.icon, r.icon_texture, services_.texture);
         if (t.icon.empty()) t.icon = "package";
-        t.off = (r.flags & MKW_UI_DISABLED) != 0, t.busy = (r.flags & MKW_UI_BUSY) != 0;
+        t.off = (r.flags & MTF_UI_DISABLED) != 0, t.busy = (r.flags & MTF_UI_BUSY) != 0;
         t.reg = r;
         out.push_back(std::move(t));
     }
@@ -166,7 +166,7 @@ void View::OpenAside(const std::string &id, bool popup, uint32_t popup_serial) {
     drawer_ = id;
     popup_ = popup, popup_serial_ = popup_serial;
     drawer_page_.reset(new shell::ModPage());
-    drawer_page_->Host(MKW_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
+    drawer_page_->Host(MTF_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
     drawer_entered_ = true;
 }
 
@@ -177,8 +177,8 @@ void View::Asks(kit::Ui &ui) {
             rt_log("overlay: mod %s has no page \"%s\" (the mod is off, or registered none): not opened", mod.c_str(), page.c_str());
             return;
         }
-        if (reg.present != MKW_UI_PRESENT_PAGE) { // over what is shown, not over the tab: one at a time
-            OpenAside(id, reg.present == MKW_UI_PRESENT_POPUP, 0);
+        if (reg.present != MTF_UI_PRESENT_PAGE) { // over what is shown, not over the tab: one at a time
+            OpenAside(id, reg.present == MTF_UI_PRESENT_POPUP, 0);
             return;
         }
         alone_ = false;      // a page opened from a popup: the overlay stays for it
@@ -322,7 +322,7 @@ int View::TabBar(kit::Ui &ui, const std::vector<Tab> &tabs, int at, bool inert) 
             const float bw = std::max(36.0f, ui.TextWidth(kit::Weight::Bold, 21, count) + 20), bx = x1 - kTabPad - bw + 8;
             ui.RectFill(bx, cy - 18, bx + bw, cy + 18, p.accent, 18);
             ui.Text(kit::Weight::Bold, 21, bx + (bw - ui.TextWidth(kit::Weight::Bold, 21, count)) / 2, cy - 21 * kit::kLine / 2, p.on_accent, count);
-        } else if (t.kind == Tab::Mod && t.reg.badge == MKW_UI_BADGE_DOT) {
+        } else if (t.kind == Tab::Mod && t.reg.badge == MTF_UI_BADGE_DOT) {
             ui.Disc(x1 - 16, y0 + 16, 8, p.accent);
         }
         if (selected) ui.RectFill(x0 + 22, m.header - 5, x1 - 22, m.header - 1, p.accent, 2);
@@ -379,7 +379,7 @@ kit::Rect View::GameTab(kit::Ui &ui, PageRect r, const Picture &pic) {
 }
 
 // The Mods tab: what is installed, read only (the game read its mods when it started); a mod with an Options page
-// (mkw_ui.h, the page "options") opens it over the list.
+// (mtf_ui.h, the page "options") opens it over the list.
 void View::ModsTab(kit::Ui &ui, PageRect r, bool entered) {
     if (entered) mods_ = services_.mods ? services_.mods() : std::vector<ModLine>(), mods_stale_ = true;
     if (mods_stale_) { // which of them has a page now: asked when the list or the registry changed
@@ -387,7 +387,7 @@ void View::ModsTab(kit::Ui &ui, PageRect r, bool entered) {
         mods_options_.assign(mods_.size(), false);
         for (size_t i = 0; i < mods_.size(); ++i) {
             UiReg reg;
-            mods_options_[i] = mods_[i].on && shell::FindModPage(mods_[i].folder, "options", &reg) && !(reg.flags & MKW_UI_HIDDEN);
+            mods_options_[i] = mods_[i].on && shell::FindModPage(mods_[i].folder, "options", &reg) && !(reg.flags & MTF_UI_HIDDEN);
         }
     }
     const pages::lay::Column c = pages::lay::column(ui, r);
@@ -418,10 +418,10 @@ bool View::ModTab(kit::Ui &ui, const Tab &tab, PageRect r, bool entered) {
     UiReg reg = tab.reg;
     if (tab.reg.page[0]) {
         // the page may come after the tab (two calls of the mod's): nothing to draw until it is there
-        if (!ui_reg_find(tab.reg.owner, MKW_UI_PAGE, tab.reg.page, &reg) || (reg.flags & MKW_UI_HIDDEN)) return true;
+        if (!ui_reg_find(tab.reg.owner, MTF_UI_PAGE, tab.reg.page, &reg) || (reg.flags & MTF_UI_HIDDEN)) return true;
     } else {
         if (!reg.build) return true;
-        reg.variant = MKW_UI_LAYOUT_CONTENT; // (a tab's variant is where it shows, not a layout)
+        reg.variant = MTF_UI_LAYOUT_CONTENT; // (a tab's variant is where it shows, not a layout)
     }
     return PageFor(tab.key)->Draw(ui, reg, r, entered, services_.texture);
 }
@@ -431,7 +431,7 @@ bool View::OverPage(kit::Ui &ui, PageRect r) {
     const kit::Palette &p = ui.theme.pal;
     Over &o = over_.back();
     UiReg reg;
-    if (!shell::FindModPage(o.mod, o.page, &reg) || (reg.flags & MKW_UI_HIDDEN)) return false; // turned off, faulted, removed
+    if (!shell::FindModPage(o.mod, o.page, &reg) || (reg.flags & MTF_UI_HIDDEN)) return false; // turned off, faulted, removed
     const float x = ui.theme.m.margin + 48, em = ui.theme.type.heading;
     ui.Icon("chevronLeft", x, r.y + (kOverHead - 40) / 2, 40, p.text_muted, 2.0f);
     ui.TextFit(kit::Weight::SemiBold, em, x + 54, r.y + (kOverHead - em * kit::kLine) / 2, p.text, reg.title[0] ? reg.title : o.mod.c_str(), ui.W() - 2 * x - 54);
@@ -591,7 +591,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         drawer_page_->Asking(open_);
         const int mark_drawer = ui.Mark();
         const auto draw = popup_ ? shell::DrawModPopup : shell::DrawModDrawer;
-        if (!shell::FindModPage(route.mod, route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN) ||
+        if (!shell::FindModPage(route.mod, route.arg, &reg) || (reg.flags & MTF_UI_HIDDEN) ||
             !draw(ui, *drawer_page_, reg, "ov.drawer:" + drawer_, route.mod, entered_drawer, services_.texture))
             CloseDrawer(); // its page went (turned off, faulted, removed)
         else drawer_back = open_ && (ui.Pressed(Pad::Back) || ui.LayerDismissed("ov.drawer:" + drawer_));

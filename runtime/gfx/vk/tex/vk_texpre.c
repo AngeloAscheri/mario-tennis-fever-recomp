@@ -7,11 +7,11 @@
 //   exists it holds the BC7 blocks of every region of the upload, in its order (levels, then layers; slices of a 3D level
 //   one after the other), zstd-compressed, and goes to the image as is.
 // - Otherwise the upload goes on through the GPU encoder, and a writer thread stores the storage with its descriptor and
-//   regions in <dir>/src/<hash>.astc.zst (MKW_TEXPRE_RECORD=0: not).
-// - build/mkw --texpre encodes every src file into its .bc7.zst on all cores, with the runtime's own deswizzle and ASTC
+//   regions in <dir>/src/<hash>.astc.zst (MTF_TEXPRE_RECORD=0: not).
+// - build/mtf --texpre encodes every src file into its .bc7.zst on all cores, with the runtime's own deswizzle and ASTC
 //   decoder (bit-exact with the GPU decoder: --probe-astc), and deletes the src file; a .bc7.zst of one frame (written
 //   before CHUNK) is split into frames.
-// MKW_TEXPRE=1 (directory <exe dir>/texpre) or =<dir>; off by default: in the menus up to frame 1400 the uploads took
+// MTF_TEXPRE=1 (directory <exe dir>/texpre) or =<dir>; off by default: in the menus up to frame 1400 the uploads took
 // the render thread 3 088 ms with it against 1 543 ms without (live21 / live22, 31/10/2026; tools/run/texms.sh), as the
 // BC7 is 4 times the bytes of the ASTC and the GPU encoder costs the CPU little. What it gives is quality (every BC7
 // mode). The directory listing is read once at the first upload.
@@ -55,7 +55,7 @@ static struct {
     PlatCond wb_cv;            // wb_active fell to 0
     volatile int32_t nbad, nfailed;   // entries in bad and in failed (read without the lock while 0)
     uint32_t enc;              // vk_astc_encoder_id: part of a raw file's name
-    uint64_t cap;              // MKW_TEXPRE_MAX_MIB in bytes (0: none)
+    uint64_t cap;              // MTF_TEXPRE_MAX_MIB in bytes (0: none)
     uint64_t disk;             // bytes of the raw files of earlier runs, once wb_pass has added them up (disk_known)
     int disk_known;
 } T = {.have = {.klen = 8}, .raw = {.klen = 8}, .seen = {.klen = 8}, .wb_seen = {.klen = 8}, .bad = {.klen = 8}, .failed = {.klen = 8}};
@@ -105,21 +105,21 @@ static int list_cb(const char *name, void *ctx) {   // plat_file_list: 1 goes on
     return 1;
 }
 
-#define WB_CAP_MIB 40960   // MKW_TEXPRE_MAX_MIB's default (wb_pass says why)
+#define WB_CAP_MIB 40960   // MTF_TEXPRE_MAX_MIB's default (wb_pass says why)
 static void wb_pass(void *arg);
 
-// MKW_TEXPRE_MAX_MIB in bytes: a whole number of MiB, digits only, small enough that the shift to bytes cannot wrap (as
+// MTF_TEXPRE_MAX_MIB in bytes: a whole number of MiB, digits only, small enough that the shift to bytes cannot wrap (as
 // vk_sparse.c's parse_mib). Anything else warns and keeps the default: a typo must not lift the cap, as strtoull's 0
 // for "off" would.
 static uint64_t cap_bytes(void) {
-    const char *e = cfg_get("MKW_TEXPRE_MAX_MIB");
+    const char *e = cfg_get("MTF_TEXPRE_MAX_MIB");
     uint64_t v = 0;
     int ok = e && *e;
     for (const char *c = e; ok && *c; c++) {
         ok = *c >= '0' && *c <= '9' && v < (1ull << 40);
         v = v * 10 + (uint64_t)(*c - '0');
     }
-    if (e && *e && !ok) rt_log("vk: texture cache: MKW_TEXPRE_MAX_MIB=%s is not a whole number of MiB: default used", e);
+    if (e && *e && !ok) rt_log("vk: texture cache: MTF_TEXPRE_MAX_MIB=%s is not a whole number of MiB: default used", e);
     return (ok ? v : WB_CAP_MIB) << 20;
 }
 
@@ -131,14 +131,14 @@ static const char *cap_text(char *out, size_t n) {
 
 static void t_init(void *arg) {
     (void)arg;
-    const char *e = cfg_get("MKW_TEXPRE");
+    const char *e = cfg_get("MTF_TEXPRE");
     if (!e || !*e || !strcmp(e, "0")) return;
     if (strcmp(e, "1") && strlen(e) < sizeof T.dir) {
         strcpy(T.dir, e);
     } else {
         snprintf(T.dir, sizeof T.dir, "%s/texpre", cfg_game_dir());
     }
-    const char *wb = cfg_get("MKW_TEXPRE_WRITEBACK"), *r = cfg_get("MKW_TEXPRE_RECORD");
+    const char *wb = cfg_get("MTF_TEXPRE_WRITEBACK"), *r = cfg_get("MTF_TEXPRE_RECORD");
     T.writeback = !(wb && !strcmp(wb, "0"));
     T.record = r && *r ? strcmp(r, "0") != 0 : !T.writeback;   // the source files only feed --texpre
     T.enc = vk_astc_encoder_id();
@@ -153,7 +153,7 @@ static void t_init(void *arg) {
            T.dir, T.have.n + T.raw.n, T.record ? "on" : "off", T.writeback ? "on" : "off", T.enc, cap_text(cap, sizeof cap));
     // T.raw is complete and no longer written: the pass reads it
     if (T.writeback && !plat_thread_spawn(wb_pass, NULL, "texpre-pass", 0))
-        rt_log("vk: texture cache: no thread for its start pass: MKW_TEXPRE_MAX_MIB is not enforced in this run");
+        rt_log("vk: texture cache: no thread for its start pass: MTF_TEXPRE_MAX_MIB is not enforced in this run");
 }
 
 int vk_texpre_on(void) {
@@ -188,7 +188,7 @@ typedef struct { const uint8_t *src; size_t sn; uint8_t *dst; size_t dn; } Frame
 typedef struct { Frame *f; int n; volatile int32_t next, bad; } FrameJob;
 
 static void frame_worker(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     FrameJob *j = arg;
     for (int i; (i = plat_inc32(&j->next) - 1) < j->n;)
         if (ZSTD_decompress(j->f[i].dst, j->f[i].dn, j->f[i].src, j->f[i].sn) != j->f[i].dn) plat_inc32(&j->bad);
@@ -275,7 +275,7 @@ static int read_raw_at(uint64_t h, int bc, void *dst, uint64_t off, uint64_t n, 
 
 static int load_raw(uint64_t h, int bc, void *dst, uint64_t size) { return read_raw_at(h, bc, dst, 0, size, size); }
 
-// ---- cache reads off the replay thread (MKW_TEXPRE_ASYNC, default on, 0 off): a hit records its copy at once and a
+// ---- cache reads off the replay thread (MTF_TEXPRE_ASYNC, default on, 0 off): a hit records its copy at once and a
 // reader thread fills the staging; vk_upload_flush waits for the batch's reads before it submits it
 // (vk_texpre_reads_wait). The race's remaining 50-110 ms frames held 14-73 ms of texture uploads on the replay thread:
 // many small cache reads in the frame where the course opens up, the same place in every run (q45, 24/11/2026), with
@@ -351,13 +351,13 @@ static void rd_worker(void *arg) {
 
 static void rd_init(void *arg) {
     (void)arg;
-    const char *e = cfg_get("MKW_TEXPRE_ASYNC");
+    const char *e = cfg_get("MTF_TEXPRE_ASYNC");
     if (e && !strcmp(e, "0")) return;
     plat_cond_init(&R.work), plat_cond_init(&R.idle);
     int n = 0;
     for (int i = 0; i < RD_THREADS; i++) n += plat_thread_spawn(rd_worker, NULL, "texpre-reader", 0) != 0;
     rd_on = n > 0;
-    rt_log("vk: texture cache reads on %d threads of their own (MKW_TEXPRE_ASYNC)", n);
+    rt_log("vk: texture cache reads on %d threads of their own (MTF_TEXPRE_ASYNC)", n);
 }
 
 // 1: h has a raw write-back file of size bytes (read with vk_texpre_read_at); counted as a hit.
@@ -475,7 +475,7 @@ void vk_texpre_record(uint64_t h, const nvn_texdesc *d, const VkTexpreRegion *rg
     if (!plat_thread_spawn(writer, j, "texpre", 0)) writer(j);
 }
 
-// ---- MKW_TEXPRE_WRITEBACK (default on with MKW_TEXPRE): the BC7 or BC1 blocks the GPU encoder made of an ASTC texture
+// ---- MTF_TEXPRE_WRITEBACK (default on with MTF_TEXPRE): the BC7 or BC1 blocks the GPU encoder made of an ASTC texture
 // are read back (vk_astc_bc_readback) and stored as <hash>.<encoder id>.bc7.raw / .bc1.raw (raw_path), so the next launch
 // uploads them as they are instead of decoding and encoding again on the GPU. On the Steam Deck (no native ASTC) that work came in upload
 // batches of up to 121 ms on the single queue during the first lap of every race after a launch (q29-tl, 24/11/2026:
@@ -502,7 +502,7 @@ static int wb_claim(uint64_t h, int bc, uint64_t size) {
     if (ok) nvn_hm_put(&T.wb_seen, &k, (void *)1), T.wb_pending += size;
     static int full_logged;
     if (!room && !full_logged++)
-        rt_log("vk: texture cache at its cap (%.0f of %llu MiB, MKW_TEXPRE_MAX_MIB): textures not in it are not stored and "
+        rt_log("vk: texture cache at its cap (%.0f of %llu MiB, MTF_TEXPRE_MAX_MIB): textures not in it are not stored and "
                "go through the GPU encoder at every launch", (T.disk + T.wb_bytes) / 1048576.0, (unsigned long long)(T.cap >> 20));
     plat_mutex_unlock(&T.lock);
     return ok;
@@ -514,7 +514,7 @@ static int wb_claim(uint64_t h, int bc, uint64_t size) {
 // - A raw file whose name carries another encoder id, or none (written before the id was part of the name), is deleted:
 //   it would never be read again. New files have other names, so this cannot race with this run's writers.
 // - The files of earlier runs (the ones t_init listed) are added up, and the write-back stops storing once they and
-//   this run's files reach MKW_TEXPRE_MAX_MIB (default WB_CAP_MIB, 0: no cap). The default is above what the game can
+//   this run's files reach MTF_TEXPRE_MAX_MIB (default WB_CAP_MIB, 0: no cap). The default is above what the game can
 //   fill: the whole romfs in BC7 is 34.5 GiB (top of this file), and a Deck's folder after every cup held 30 GiB in
 //   56 904 files (28/11/2026). It is there for the folder that grows past that, and for a small disk to lower.
 // - A folder over the cap (the cap was lowered) loses the files written longest ago until it fits, together with what
@@ -573,7 +573,7 @@ static int by_when(const void *a, const void *b) {
 
 static void wb_pass(void *arg) {
     (void)arg;
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     uint64_t t0 = plat_now_ns(), cut_bytes = 0;
     WbPass P = {0};
     int cut = 0, at = 0, sorted = 0, listed = plat_file_list(T.dir, ".raw", pass_cb, &P);
@@ -603,12 +603,12 @@ static void wb_pass(void *arg) {
     }
     free(P.f);
     if (!listed || P.oom) {   // not added up: said, as the cap is then not checked in this run
-        rt_log("vk: texture cache: %s: MKW_TEXPRE_MAX_MIB is not enforced in this run",
+        rt_log("vk: texture cache: %s: MTF_TEXPRE_MAX_MIB is not enforced in this run",
                P.oom ? "out of memory adding its folder up" : "its folder could not be listed");
         return;
     }
     if (P.stop) return;   // closing
-    rt_log("vk: texture cache: %d files of earlier runs, %.0f MiB (cap %s, MKW_TEXPRE_MAX_MIB); deleted %d of another "
+    rt_log("vk: texture cache: %d files of earlier runs, %.0f MiB (cap %s, MTF_TEXPRE_MAX_MIB); deleted %d of another "
            "encoder (%.0f MiB) and %d over the cap (%.0f MiB), %d could not be deleted; %.0f ms on a thread of its own",
            P.n - cut, (P.bytes + P.stuck) / 1048576.0, cap_text(cap, sizeof cap), P.stale, P.stale_bytes / 1048576.0, cut,
            cut_bytes / 1048576.0, P.stuck_n, (plat_now_ns() - t0) / 1e6);
@@ -631,7 +631,7 @@ static void wb_done(VkTexpreWb *j, int written, int writer) {
 }
 
 static void wb_writer(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     VkTexpreWb *j = arg;
     char path[PLAT_PATH_MAX + 48], tmp[PLAT_PATH_MAX + 80];   // uncompressed: read back without decoding (load_raw)
     raw_path(path, sizeof path, j->h, j->bc);
@@ -711,7 +711,7 @@ void vk_texpre_wb_end(VkTexpreWb *w) {
     free(w);
 }
 
-// ---- build/mkw --texpre
+// ---- build/mtf --texpre
 typedef struct { char (*names)[64]; int n, cap; volatile int32_t next; uint64_t in_bytes, out_bytes, texels; int failed; } EncList;
 static PlatMutex enc_lock;
 
@@ -802,7 +802,7 @@ static int rechunk_one(const char *name) {
 }
 
 static void enc_worker(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     EncList *L = arg;
     uint64_t in_b = 0, out_b = 0, tx = 0;
     int failed = 0;
@@ -816,14 +816,14 @@ static void enc_worker(void *arg) {
 }
 
 int vk_texpre_encode(void) {
-    if (!vk_texpre_on()) { printf("texpre: off (set MKW_TEXPRE=1 or MKW_TEXPRE=<dir>)\n"); return 1; }
+    if (!vk_texpre_on()) { printf("texpre: off (set MTF_TEXPRE=1 or MTF_TEXPRE=<dir>)\n"); return 1; }
     bc7enc_c_init();
     char dir[PLAT_PATH_MAX + 8];
     snprintf(dir, sizeof dir, "%s/src", T.dir);
     EncList L = {0};
     plat_file_list(dir, ".zst", src_cb, &L);
     plat_file_list(T.dir, ".bc7.zst", src_cb, &L);
-    const char *j = cfg_get("MKW_TEXPRE_JOBS");
+    const char *j = cfg_get("MTF_TEXPRE_JOBS");
     int jobs = j && atoi(j) > 0 ? atoi(j) : plat_cpu_count();
     printf("texpre: %d files in %s (to encode) and %s (to check for frames) with %d threads\n", L.n, dir, T.dir, jobs), fflush(stdout);
     uint64_t t0 = kern_now_ns();

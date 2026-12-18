@@ -1,4 +1,4 @@
-// Whether the game is in a race (game.c: MKW_FPS's 20 and 15 apply only there; menus, movies and loads go at 30 at
+// Whether the game is in a race (game.c: MTF_FPS's 20 and 15 apply only there; menus, movies and loads go at 30 at
 // most, as on the console). Adrià's decision of 15/11/2026, after the cup's opening movie (KinokoOp) was not skipped
 // when the interval was 4 as it opened (the opening itself now goes at 1: game.c, core/hacks/skip.c).
 //
@@ -24,7 +24,7 @@ int race_scene_on(void) { return __atomic_load_n(&in_race, __ATOMIC_RELAXED); }
 // #1093). Free roam counts too.
 int race_scene_course(void) { return __atomic_load_n(&on_course, __ATOMIC_RELAXED); }
 
-// Time trial, from its menu (MenuTimeAttackMain) until the title menu, VS or the return to the title: MKW_LOGIC_HZ goes
+// Time trial, from its menu (MenuTimeAttackMain) until the title menu, VS or the return to the title: MTF_LOGIC_HZ goes
 // back to 60 there (game.c), as the ghosts keep one input per 1/60 s frame. Not ended by CleanupTimeAttack, which may
 // also run between two attempts: a mode left another way stays at 60, the console's rate.
 int race_scene_time_trial(void) { return __atomic_load_n(&time_trial, __ATOMIC_RELAXED); }

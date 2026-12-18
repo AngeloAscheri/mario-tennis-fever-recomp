@@ -76,9 +76,9 @@ static void make_dummy(int i, VkFormat fmt, VkImage *image, VmaAllocation *alloc
     vkCmdPipelineBarrier2(cb, &di);
     // Cleared to 0: a texture the game binds before the runtime has it reads nothing, as an empty slot does on the
     // console; left undefined it reads whatever the memory held. Not the white square on the first frame of each
-    // countdown number: with them magenta it stayed white (cnt5, 06/11/2026). MKW_STANDIN_MAGENTA=1 (diagnosis) fills the sampled ones magenta, to see where they are drawn.
+    // countdown number: with them magenta it stayed white (cnt5, 06/11/2026). MTF_STANDIN_MAGENTA=1 (diagnosis) fills the sampled ones magenta, to see where they are drawn.
     static int magenta = -1;
-    if (magenta < 0) magenta = cfg_get("MKW_STANDIN_MAGENTA") && atoi(cfg_get("MKW_STANDIN_MAGENTA"));
+    if (magenta < 0) magenta = cfg_get("MTF_STANDIN_MAGENTA") && atoi(cfg_get("MTF_STANDIN_MAGENTA"));
     VkClearColorValue cv = {0};
     if (magenta && fmt == VK_FORMAT_R8G8B8A8_UNORM) cv.float32[0] = cv.float32[2] = cv.float32[3] = 1.0f;
     VkImageSubresourceRange rr = {aspect, 0, 1, 0, dinfo[i].layers};
@@ -107,7 +107,7 @@ static const VkFormat tex_format[40] = {
     VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2B10G10R10_UINT_PACK32, VK_FORMAT_B10G11R11_UFLOAT_PACK32};
 static struct { int used, di; VkFormat fmt; VkImage image; VmaAllocation alloc; VkImageView view, sview; } SD[48];
 
-static PlatMutex sd_lock = PLAT_MUTEX_INIT;   // SD: chunks record on several threads (MKW_REPLAY_PAR)
+static PlatMutex sd_lock = PLAT_MUTEX_INIT;   // SD: chunks record on several threads (MTF_REPLAY_PAR)
 
 static VkImageView storage_dummy(int di, int code) {
     VkFormat fmt = code > 0 && code < 40 ? tex_format[code] : VK_FORMAT_R8G8B8A8_UNORM;
@@ -143,10 +143,10 @@ static VkImageView shadow_dummy(int di) {
     return v;
 }
 
-// Made once, by the first thread that needs them: chunks record on several threads (MKW_REPLAY_PAR), and when a
+// Made once, by the first thread that needs them: chunks record on several threads (MTF_REPLAY_PAR), and when a
 // submission goes in chunks from the start their first draws are the stand-ins' first use. Two threads made the images
-// at once and recorded into the one upload command buffer, and RADV faulted in make_dummy (mkw --replay, which sets
-// MKW_REPLAY_PAR_WARM=0, of a four-player race capture on a Steam Machine; one run in three). The game's runs replay
+// at once and recorded into the one upload command buffer, and RADV faulted in make_dummy (mtf --replay, which sets
+// MTF_REPLAY_PAR_WARM=0, of a four-player race capture on a Steam Machine; one run in three). The game's runs replay
 // 120 submissions serially first, which made them. Made here by the thread that first needs them, as before: made on the
 // replay thread ahead of the chunks instead, their uploads landed elsewhere and the replay's pictures changed.
 static PlatMutex z_lock = PLAT_MUTEX_INIT;
@@ -331,14 +331,14 @@ static VkImageView get_view(VkExec *ex, const VkTexImage *img, const view_t *v, 
     if (!nl) nl = img->levels - l0;
     if (l0 + nl > img->levels) nl = img->levels - l0;
     if (storage) nl = 1;
-    // MKW_TEX_QUALITY=half|quarter (Graphics tab; "full" by default; the re-encoded ASTC textures lose those levels at
+    // MTF_TEX_QUALITY=half|quarter (Graphics tab; "full" by default; the re-encoded ASTC textures lose those levels at
     // creation instead, which saves their memory: vk_tex_image.c tex_quality_drop): sampled views of
     // the game's own textures start 1 or 2 levels down. Only images nothing renders into (a render target's mip chain,
     // a bloom's, is read level by level on purpose), a full chain the view did not narrow, and at least 32 texels left
     // on the short side.
     static int skip = -1;
     if (skip < 0) {
-        const char *q = cfg_value("MKW_TEX_QUALITY");
+        const char *q = cfg_value("MTF_TEX_QUALITY");
         skip = !strcmp(q, "quarter") ? 2 : !strcmp(q, "half") ? 1 : 0;
     }
     if (skip > 0 && !storage && !(hv && v->set_levels) &&
@@ -457,7 +457,7 @@ void vk_exec_image_gone(VkImage image) {
     for (ViewNode *n = nvn_hm_del(&views_by_image, &image), *next; n; n = next) {
         next = n->next;
         nvn_hm_del(&view_of, &n->k);
-        vk_bl_view_gone(n->view);   // MKW_BINDLESS: its index in the global set, once the GPU is done
+        vk_bl_view_gone(n->view);   // MTF_BINDLESS: its index in the global set, once the GPU is done
         vk_defer_view(n->view);
         free(n);
     }
@@ -512,7 +512,7 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
 // (vk_exec_draw.c ph_draw). The pass ends without the texture lock (its end marks its targets written, which takes it),
 // so the textures are looked up again for the drawing. Shaders without a shadow slot cost a walk of their texture list;
 // a shadow slot that holds a depth texture or nothing is remembered per recording thread while its slot resolves the
-// same (slot_still), so it takes no texture lock: MKW_REPLAY_PAR's chunks waited on it when every draw took it.
+// same (slot_still), so it takes no texture lock: MTF_REPLAY_PAR's chunks waited on it when every draw took it.
 #define TWIN_DUE_MAX 8
 #define TWM_BITS 8
 static _Thread_local struct { uint64_t h, tok; uint32_t gen; uint8_t plain; } TWM[1 << TWM_BITS];

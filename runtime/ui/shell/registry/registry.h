@@ -2,7 +2,7 @@
 // entries, tabs, home items, toasts, welcome steps, questions, documents), and the build pass that turns a page's
 // build callback into a flat array of descriptors for the renderer (ui/kit) to walk. Plain C, no UI library, bounded
 // memory: fixed tables, one arena per pass, every limit checked where input enters. plugin/ui_ext.c is the plugins'
-// way in (mkw_ui.h); the renderer and the runtime's own pages (owner UI_OWNER_CORE) call it directly.
+// way in (mtf_ui.h); the renderer and the runtime's own pages (owner UI_OWNER_CORE) call it directly.
 //
 // Threads: registering, removing, listing, toasts, questions, documents and notices from any thread (one lock, never
 // held while a callback of a plugin's runs). ui_pass_*, ui_reg_build, ui_reg_canvas, ui_reg_event, ui_reg_activate
@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "mkw_ui.h"
+#include "mtf_ui.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -70,18 +70,18 @@ int ui_reg_owner_state(uint32_t owner);
 int ui_reg_owner_name(uint32_t owner, char *out, size_t cap);
 void ui_reg_owner_on_fault(uint32_t owner, void (*cb)(void *user), void *user);
 
-// ---- registrations. kind is mkw_ui.h's MKW_UI_PAGE .. MKW_UI_WELCOME; one record serves all six.
+// ---- registrations. kind is mtf_ui.h's MTF_UI_PAGE .. MTF_UI_WELCOME; one record serves all six.
 typedef struct UiReg {
     uint32_t serial;       // this registration, from set until it is removed (never reused; never 0)
     uint32_t rev;          // counts its updates
     uint32_t owner, kind;
-    uint32_t variant;      // PAGE: MKW_UI_LAYOUT_*; TAB: MKW_UI_TAB_*; HOME_ITEM: MKW_UI_HOME_*; WELCOME:
-                           // MKW_UI_WELCOME_* (flags)
-    uint32_t flags, tone;  // MKW_UI_* flags, MKW_UI_TONE_*
+    uint32_t variant;      // PAGE: MTF_UI_LAYOUT_*; TAB: MTF_UI_TAB_*; HOME_ITEM: MTF_UI_HOME_*; WELCOME:
+                           // MTF_UI_WELCOME_* (flags)
+    uint32_t flags, tone;  // MTF_UI_* flags, MTF_UI_TONE_*
     int32_t order, badge;
     float seconds;         // TOAST: how long, 0 the renderer's default
-    uint32_t present;      // PAGE: MKW_UI_PRESENT_* (how it is opened: in the page's place, as a drawer or a popup)
-    uint32_t button;       // HOME_ITEM SHORTCUT: MKW_UI_BUTTON_* (NONE .. X); 0 for every other registration
+    uint32_t present;      // PAGE: MTF_UI_PRESENT_* (how it is opened: in the page's place, as a drawer or a popup)
+    uint32_t button;       // HOME_ITEM SHORTCUT: MTF_UI_BUTTON_* (NONE .. X); 0 for every other registration
     uint32_t icon_kind, icon_texture;   // PAGE: the icon of a drawer's header
     char id[UI_ID_MAX];
     char parent[UI_ID_MAX];   // NAV_ITEM: its page's id
@@ -91,7 +91,7 @@ typedef struct UiReg {
     char icon[UI_ID_MAX];     // icon_kind NAMED: the icon's name; AVATAR: the person's name (cut at 63 bytes)
     char title[UI_TITLE_MAX]; // NAV_ITEM: its label
     char text[UI_TEXT_MAX];   // HOME_ITEM: subtitle; TOAST: text; PAGE: a drawer's subtitle (the header's right)
-    // "" or a key of the owner's catalogs (mkw_ui.h MkwUiApi.text): what ui_reg_list, ui_reg_get and ui_reg_find give
+    // "" or a key of the owner's catalogs (mtf_ui.h MkwUiApi.text): what ui_reg_list, ui_reg_get and ui_reg_find give
     // then has title (text) in the menu language of that moment, and the title (text) set here when no catalog has
     // the key. So nothing that draws a registration knows of keys.
     char title_key[UI_ID_MAX], text_key[UI_ID_MAX];
@@ -104,8 +104,8 @@ typedef struct UiReg {
 // of r are ignored. Returns the serial, or 0 with *why (may be NULL) a constant English reason for the log: a bad id,
 // kind or variant, a closed owner, a sidebar entry without its page, a page without build, a limit.
 uint32_t ui_reg_set(const UiReg *r, const char **why);
-// Removes owner's registrations with that id of kind (MKW_UI_ANY: any kind; a page takes its sidebar entries along;
-// one entry is "page/entry"; MKW_UI_ASK a question, without an answer; MKW_UI_DOCUMENT a document). Returns how many
+// Removes owner's registrations with that id of kind (MTF_UI_ANY: any kind; a page takes its sidebar entries along;
+// one entry is "page/entry"; MTF_UI_ASK a question, without an answer; MTF_UI_DOCUMENT a document). Returns how many
 // went.
 int ui_reg_remove(uint32_t owner, uint32_t kind, const char *id);
 int ui_reg_remove_serial(uint32_t serial);   // a toast that was shown; 1 when it was there
@@ -129,10 +129,10 @@ enum {   // UiItem.kind
     UI_ITEM_TOGGLE,        // id, label, desc, ivalue 0 / 1
     UI_ITEM_CHOICE,        // id, label, desc, names[n_names], ivalue the current index or -1
     UI_ITEM_RANGE,         // id, label, desc, num in lo..hi by step, fmt
-    UI_ITEM_TEXT_FIELD,    // id, label, value (the text), desc (the hint), ivalue the most bytes, style: MKW_INPUT_*,
+    UI_ITEM_TEXT_FIELD,    // id, label, value (the text), desc (the hint), ivalue the most bytes, style: MTF_INPUT_*,
                            // lo / hi: the fewest and the most characters the keyboard accepts, fmt: its rule line
     UI_ITEM_ACTION,        // id, label, value, desc
-    UI_ITEM_BUTTON,        // id, label, style: MKW_UI_BUTTON_*
+    UI_ITEM_BUTTON,        // id, label, style: MTF_UI_BUTTON_*
     UI_ITEM_CARD,          // id, label (title), value (text), icon, style: tone
     UI_ITEM_LIST_BEGIN,    // id, value: the text of an empty list; ivalue: how many items follow
     UI_ITEM_LIST_ITEM,     // id, label (title), value (detail), desc (a second line), icon, ivalue the badge,
@@ -140,11 +140,11 @@ enum {   // UiItem.kind
     UI_ITEM_LIST_END,
     UI_ITEM_CANVAS,        // id, w, h (w 0: the page's width); ui_reg_canvas with this item's index draws it
     UI_ITEM_PROGRESS,      // label, value (the text at the right), num 0..1 or -1 (no end known), style: tone
-    UI_ITEM_ASK,           // id, label (title), value (text), names[n_names] the answers, style: MKW_UI_BUTTON_* of the
+    UI_ITEM_ASK,           // id, label (title), value (text), names[n_names] the answers, style: MTF_UI_BUTTON_* of the
                            // first; the answer is an UI_EV_ACTIVATE with ivalue the answer's index, -1 dismissed
     UI_ITEM_DOCUMENT,      // id: the document's (ui_reg_doc_rev / ui_reg_doc_copy with the pass's owner)
-    UI_ITEM_COLUMN,        // the next column: w its weight (> 0), h its inset, style: MKW_UI_ALIGN_*, ivalue:
-                           // MKW_UI_COLUMN_*, num 1 with a background (ui_reg_canvas with this item's index draws it)
+    UI_ITEM_COLUMN,        // the next column: w its weight (> 0), h its inset, style: MTF_UI_ALIGN_*, ivalue:
+                           // MTF_UI_COLUMN_*, num 1 with a background (ui_reg_canvas with this item's index draws it)
     UI_ITEM_COLUMNS_END,   // the whole width again (a build that ends with columns open has one as its last item)
     UI_ITEM_HEADING,       // label
 };
@@ -171,7 +171,7 @@ uint64_t ui_pass_build_ns(const UiPass *p); // how long the last build's callbac
 uint32_t ui_pass_owner(const UiPass *p);    // whose build the pass last ran (for a document's lookup)
 
 typedef struct UiBuildInfo {
-    uint32_t host;       // MKW_UI_HOST_*
+    uint32_t host;       // MTF_UI_HOST_*
     float scale;
     int opened;          // the content came on screen with this frame
     const char *language, *profile_name;
@@ -214,7 +214,7 @@ enum { UI_ASK_QUESTION, UI_ASK_URL };   // URL: text is an address to show; the 
 typedef struct UiAsk {
     uint32_t token;        // this question, from ui_reg_ask until it is answered or removed (never 0, never reused)
     uint32_t owner, kind;  // UI_ASK_*
-    uint32_t style;        // MKW_UI_BUTTON_* of the first answer
+    uint32_t style;        // MTF_UI_BUTTON_* of the first answer
     int32_t n_answers;     // 1..UI_ANSWERS (URL: 0)
     char id[UI_ID_MAX];
     char title[UI_TITLE_MAX];
@@ -260,7 +260,7 @@ int ui_reg_popup_get(uint32_t *owner, char id[UI_ID_MAX], uint32_t *serial);
 void ui_reg_popup_done(uint32_t serial);
 enum { UI_NOTICE_FAULT = 1, UI_NOTICE_DECLINED };
 typedef struct UiNotice {
-    uint32_t owner, kind;      // FAULT: a callback faulted; DECLINED: mkw_ui_init said no or faulted
+    uint32_t owner, kind;      // FAULT: a callback faulted; DECLINED: mtf_ui_init said no or faulted
     char mod[UI_ID_MAX];
     char detail[160];          // for the log's reader, English: what faulted and where
 } UiNotice;

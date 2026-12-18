@@ -15,12 +15,12 @@
 // ---------------------------------------------------------------- census
 static volatile int64_t traffic[VK_MCLS_N][VK_MUSE_N];
 
-// MKW_COUNT_LOCAL (default 1; 0: as before; "ab"): what every draw counts (this census, the uniform snapshot's hits
+// MTF_COUNT_LOCAL (default 1; 0: as before; "ab"): what every draw counts (this census, the uniform snapshot's hits
 // in vk_usnap.c, the ring of the last programs drawn in vk_exec_dstat.c) is kept by the thread that records and added
 // up when its chunk or its submission ends. The callers were the replay alone, one writer at a time; with
-// MKW_REPLAY_PAR every chunk thread makes these adds, about ten per draw here, to the same few cache lines, which then
-// move between the cores at every draw. Four-player race, 5 chunk threads, MKW_TRACE=draw's stage times on the chunk
-// threads (MKW_REPLAY_PAR_DRAW_TIMES): 7.06 -> 6.89 us a draw, uniform blocks 0.77 -> 0.57, pipeline bind and state
+// MTF_REPLAY_PAR every chunk thread makes these adds, about ten per draw here, to the same few cache lines, which then
+// move between the cores at every draw. Four-player race, 5 chunk threads, MTF_TRACE=draw's stage times on the chunk
+// threads (MTF_REPLAY_PAR_DRAW_TIMES): 7.06 -> 6.89 us a draw, uniform blocks 0.77 -> 0.57, pipeline bind and state
 // 0.92 -> 0.83 (#600, Ryzen 7 3700X, cl-s4-0 and cl-s4-1, 26/11/2026).
 int vk_count_local(void) {
     static int m = -1;
@@ -31,7 +31,7 @@ int vk_count_local(void) {
 static _Thread_local int64_t traffic_t[VK_MCLS_N][VK_MUSE_N];
 static _Thread_local int traffic_any;
 
-// About ten adds per draw. Without MKW_COUNT_LOCAL: a plain add, not a locked one (an add racing another thread's or
+// About ten adds per draw. Without MTF_COUNT_LOCAL: a plain add, not a locked one (an add racing another thread's or
 // the census's reset may be lost).
 void vk_mem_count(int cls, int use, uint64_t bytes) {
     if ((unsigned)cls >= VK_MCLS_N || (unsigned)use >= VK_MUSE_N) return;
@@ -64,21 +64,21 @@ void flag_names(uint32_t f, char *buf, size_t n) {
 
 // One line per (kind, flags) group of the live pools, then the bytes the replay bound or copied per frame by pool
 // class since the previous census (the first one: since frame 1200). Logged at frame 1800 (in the world from the
-// run-game saves), at frame 600, and with MKW_TRACE=perf every 1800 frames.
+// run-game saves), at frame 600, and with MTF_TRACE=perf every 1800 frames.
 
 
 
-// MKW_VRAM_LOG=<frames> (diagnosis, off by default): the "mem: vram" line every that many presented frames, without
-// the rest of MKW_TRACE=perf (its GPU timestamps change the frame being measured). For a session whose frame rate falls
+// MTF_VRAM_LOG=<frames> (diagnosis, off by default): the "mem: vram" line every that many presented frames, without
+// the rest of MTF_TRACE=perf (its GPU timestamps change the frame being measured). For a session whose frame rate falls
 // after some courses on an 8 GB GPU (7.5 of 8 GB in use, the menu drawn in 80 ms, 12/11/2026): what grows from course
 // to course, and whether it is ever given back. The ctl command "vram" logs one now.
 static uint64_t vram_every(void) {
     static int64_t n = -1;
     if (n < 0) {
-        const char *e = cfg_get("MKW_VRAM_LOG");
+        const char *e = cfg_get("MTF_VRAM_LOG");
         n = e && *e ? atoll(e) : 0;
         if (n < 0) n = 0;
-        if (n) rt_log("mem: the vram line every %lld frames (MKW_VRAM_LOG)", (long long)n);
+        if (n) rt_log("mem: the vram line every %lld frames (MTF_VRAM_LOG)", (long long)n);
     }
     return (uint64_t)n;
 }
@@ -99,8 +99,8 @@ void vram_log_later(void) { __atomic_store_n(&vram_log_wanted, 1, __ATOMIC_RELAX
 
 void vk_mem_census(uint64_t frame) {
     static uint64_t window_start;
-    mem_early_log(frame);   // MKW_EARLY_READ
-    if (frame % 300 == 0) vk_pool_diag_log(frame);   // MKW_MEM_POOL_LABELS
+    mem_early_log(frame);   // MTF_EARLY_READ
+    if (frame % 300 == 0) vk_pool_diag_log(frame);   // MTF_MEM_POOL_LABELS
     uint64_t every = vram_every();
     if (((rt_trace & RT_TRACE_PERF) && frame % 150 == 0) || (every && frame % every == 0) ||
         __atomic_exchange_n(&vram_log_wanted, 0, __ATOMIC_RELAXED))
@@ -157,7 +157,7 @@ void vk_mem_census(uint64_t frame) {
 
 static int g_discrete;   // vk_mem_class_log: the device class is discrete
 
-// MKW_VRAM_USED (default: vma on a discrete GPU, driver otherwise; "ab"): what counts as VRAM in use against the
+// MTF_VRAM_USED (default: vma on a discrete GPU, driver otherwise; "ab"): what counts as VRAM in use against the
 // driver's budget. The driver's heap usage on NVIDIA's Windows driver includes the host memory the runtime imports
 // (VK_EXT_external_memory_host): in a race on a GTX 1050 Ti it said 7 657 MiB of device-local memory in use for a
 // 3 437 MiB budget, while Windows counted 3 517 MiB of dedicated memory and VMA held 3 335 (wrace4, wcnt3,
@@ -166,9 +166,9 @@ static int g_discrete;   // vk_mem_class_log: the device class is discrete
 static int vram_used_vma(void) {
     static int mode = -1;
     if (mode < 0) {
-        const char *e = cfg_get("MKW_VRAM_USED");
+        const char *e = cfg_get("MTF_VRAM_USED");
         mode = e && !strcmp(e, "driver") ? 0 : e && !strcmp(e, "vma") ? 1 : e && !strcmp(e, "ab") ? 2 : g_discrete;
-        rt_log("mem: VRAM in use counted from %s (MKW_VRAM_USED)",
+        rt_log("mem: VRAM in use counted from %s (MTF_VRAM_USED)",
                mode == 2 ? "VMA in the B blocks, the driver in the A blocks" : mode ? "VMA's device-local blocks" : "the driver's heap usage");
     }
     return RT_KNOB_ON(mode);
@@ -209,7 +209,7 @@ int vk_mem_vram(uint64_t *used, uint64_t *budget, int *exact) {
     return *budget != 0;
 }
 
-// With MKW_TRACE=perf every 600 frames: what holds device-local memory, to see what grows over a long session.
+// With MTF_TRACE=perf every 600 frames: what holds device-local memory, to see what grows over a long session.
 // VMA's blocks and allocations on the device-local heaps, texture entries with their own memory, the VRAM mirrors and
 // the objects waiting for their last submission to retire.
 void vram_log_now(void) { vram_log(0); }
@@ -298,63 +298,63 @@ void vram_log(uint64_t frame) {
     vk_tex_dup_log();
 }
 
-// MKW_MEMORY and the knobs of every part of the memory layer, once the device class is known.
+// MTF_MEMORY and the knobs of every part of the memory layer, once the device class is known.
 static void mirror_mode(int discrete) {
-    const char *e = cfg_value("MKW_MEMORY");
+    const char *e = cfg_value("MTF_MEMORY");
     int mode = discrete ? 1 : 0;   // 0 import, 1 mirror, 2 verify
     const char *why = discrete ? "auto, discrete gpu" : "auto, uma";
     if (strcmp(e, "auto")) {
-        if (!strcmp(e, "import")) mode = 0, why = "MKW_MEMORY=import";
-        else if (!strcmp(e, "mirror")) mode = 1, why = "MKW_MEMORY=mirror";
-        else if (!strcmp(e, "verify")) mode = 2, why = "MKW_MEMORY=verify";
-        else rt_log("mem: MKW_MEMORY=%s is not import, mirror, verify or auto: auto", e);
+        if (!strcmp(e, "import")) mode = 0, why = "MTF_MEMORY=import";
+        else if (!strcmp(e, "mirror")) mode = 1, why = "MTF_MEMORY=mirror";
+        else if (!strcmp(e, "verify")) mode = 2, why = "MTF_MEMORY=verify";
+        else rt_log("mem: MTF_MEMORY=%s is not import, mirror, verify or auto: auto", e);
     }
     vk_mirror_on = mode > 0;
     mirror_verify = mode == 2;
-    const char *g = cfg_get("MKW_MIRROR_GAP");
+    const char *g = cfg_get("MTF_MIRROR_GAP");
     mirror_gap = g && *g ? atoi(g) : 2;
     if (mirror_gap < 0) mirror_gap = 0;
     presnap_period_mode = rt_knob("PRESNAP_PERIOD", "1");
     if (presnap_period_mode != 1)
-        rt_log("mem: mirror pre-snap: the pools synced in the submission before%s (MKW_PRESNAP_PERIOD)",
+        rt_log("mem: mirror pre-snap: the pools synced in the submission before%s (MTF_PRESNAP_PERIOD)",
                presnap_period_mode == 2 ? " in the A blocks, each pool's own sync period in the B blocks" :
                presnap_period_mode == 3 ? " in the B blocks, each pool's own sync period in the A blocks" : "");
     mirror_cpu_gen = rt_knob("MIRROR_CPU_GEN", "1");
     shadow_cpu_gen = rt_knob("SHADOW_CPU_GEN", "1");
     // Submissions a region stays unwritten before it is frozen. 60 rather than 300: in a fight 100 of the 257 MiB
     // queried a frame lay in regions idle for 30-299 submissions, and a thaw by a write costs about 60 us.
-    const char *fi = cfg_get("MKW_FREEZE_IDLE");
+    const char *fi = cfg_get("MTF_FREEZE_IDLE");
     freeze_idle = fi && *fi ? atoi(fi) : 60;
     if (freeze_idle < 0) freeze_idle = 0;
     // Volatile write-watch regions (vk_mem_gen.c): on by default on Windows, where they were measured; elsewhere the
-    // write watch is userfaultfd's, with costs of its own, and MKW_WW_VOLATILE=1 turns them on.
+    // write watch is userfaultfd's, with costs of its own, and MTF_WW_VOLATILE=1 turns them on.
 #ifdef _WIN32
     const char *vol_def = "1";
 #else
     const char *vol_def = "0";
 #endif
     ww_vol_mode = rt_knob("WW_VOLATILE", vol_def);
-    const char *vr = cfg_get("MKW_WW_VOLATILE_RUN"), *vt = cfg_get("MKW_WW_VOLATILE_RESET");
+    const char *vr = cfg_get("MTF_WW_VOLATILE_RUN"), *vt = cfg_get("MTF_WW_VOLATILE_RESET");
     ww_vol_run = vr && *vr ? atoi(vr) : 4;
     if (ww_vol_run < 1 || ww_vol_run > 255) {
-        rt_log("mem: MKW_WW_VOLATILE_RUN=%s is not 1-255: 4", vr);
+        rt_log("mem: MTF_WW_VOLATILE_RUN=%s is not 1-255: 4", vr);
         ww_vol_run = 4;
     }
     ww_vol_reset = vt && *vt ? atoi(vt) : 30;
     if (ww_vol_reset < 1) {
-        rt_log("mem: MKW_WW_VOLATILE_RESET=%s is not 1 or more: 30", vt);
+        rt_log("mem: MTF_WW_VOLATILE_RESET=%s is not 1 or more: 30", vt);
         ww_vol_reset = 30;
     }
     if (ww_vol_mode != (*vol_def == '1') || ww_vol_run != 4 || ww_vol_reset != 30) {   // the defaults write nothing
         if (ww_vol_mode)
             rt_log("mem: volatile write-watch regions%s: peeked after %d snapshots in a row that found pages, a reset "
-                   "every %d submissions (MKW_WW_VOLATILE)",
+                   "every %d submissions (MTF_WW_VOLATILE)",
                    ww_vol_mode == 2 ? " in the B blocks" : ww_vol_mode == 3 ? " in the A blocks" : "", ww_vol_run,
                    ww_vol_reset);
         else
-            rt_log("mem: volatile write-watch regions off (MKW_WW_VOLATILE)");
+            rt_log("mem: volatile write-watch regions off (MTF_WW_VOLATILE)");
     }
-    const char *sh = cfg_get("MKW_SHADOW");
+    const char *sh = cfg_get("MTF_SHADOW");
 #ifdef _WIN32
     shadow_on = sh && *sh && strcmp(sh, "0");
 #else
@@ -365,18 +365,18 @@ static void mirror_mode(int discrete) {
     int nv_blob = discrete && vk_caps.driver_id == VK_DRIVER_ID_NVIDIA_PROPRIETARY;
     shadow_on = sh && *sh ? strcmp(sh, "0") != 0 : !nv_blob;
     if (!shadow_on && !(sh && *sh))
-        rt_log("mem: shadow storage off: NVIDIA's driver on a discrete GPU imports the CPU-visible pools (MKW_SHADOW=1 "
+        rt_log("mem: shadow storage off: NVIDIA's driver on a discrete GPU imports the CPU-visible pools (MTF_SHADOW=1 "
                "turns it on)");
 #endif
     shadow_live = shadow_on;
     if (shadow_on) rt_log("mem: shadow storage: CPU-visible pools are host-visible copies of guest memory, not imports%s",
-                          sh && *sh ? " (MKW_SHADOW)" : "");
-    const char *dc = cfg_get("MKW_DIRTY_CENSUS");
+                          sh && *sh ? " (MTF_SHADOW)" : "");
+    const char *dc = cfg_get("MTF_DIRTY_CENSUS");
     vk_dirty_census = (rt_trace & RT_TRACE_PERF) && dc && *dc && strcmp(dc, "0");
-    const char *rt = cfg_get("MKW_READ_TRAPS");
+    const char *rt = cfg_get("MTF_READ_TRAPS");
     read_traps = !rt || !*rt || strcmp(rt, "0");
     wb_defer = rt_knob("SHADOW_WB_DEFER", "1");
-    if (shadow_on) rt_log("mem: fence write-backs %s shadow_lock (MKW_SHADOW_WB_DEFER)",
+    if (shadow_on) rt_log("mem: fence write-backs %s shadow_lock (MTF_SHADOW_WB_DEFER)",
                           wb_defer == 2 ? "queued while another thread holds it in the B blocks; else wait for" :
                           wb_defer ? "queued while another thread holds" : "wait for");
     rt_log("mem: mode %s (%s): %s", mode == 2 ? "verify" : mode ? "mirror" : "import", why,

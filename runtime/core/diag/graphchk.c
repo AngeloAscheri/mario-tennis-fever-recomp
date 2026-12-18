@@ -1,4 +1,4 @@
-// Job graph check (set graphchk, MKW_GRAPH_CHECK=1; 1.0.0): why the race hangs at MKW_LOGIC_HZ=120 (fps-libres).
+// Job graph check (set graphchk, MTF_GRAPH_CHECK=1; 1.0.0): why the race hangs at MTF_LOGIC_HZ=120 (fps-libres).
 //
 // The ModuleSystem's nested calcs (main+0x1ca594, main+0x256417c) reset a job graph context (main+0x1ca6d8), fill it
 // from a template (main+0x1cadc0, main+0x1321c0), start it (main+0x1ca878) and wait for it (main+0x15a3c0). At 120 Hz
@@ -23,7 +23,7 @@
 #include "host.h"
 #include "platform/platform.h"
 
-#define GRAPH_BUILT_HOST 0xdc0   // patch page offset (recomp/patches-mkw.txt, set graphchk): main+0x1ca594's built graph
+#define GRAPH_BUILT_HOST 0xdc0   // patch page offset (recomp/patches-mtf.txt, set graphchk): main+0x1ca594's built graph
 #define GRAPH_BUILT2_HOST 0xdb0  // main+0x256417c's built graph, before it starts it
 #define GRAPH_RESET_HOST 0xda0   // the three resets (main+0x1ca6d8), before them
 #define RING_W10_HOST 0xd90      // main+0x68a88's ring checks: fill w9 against capacity - 6 in w10

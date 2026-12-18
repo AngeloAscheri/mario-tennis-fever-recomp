@@ -39,7 +39,7 @@ int probe_oflow(void) {
     CHECK(vk_init());
     VkCtx *c = vk_ctx();
     printf("probe-oflow: Vulkan validation active %d\n", c->validation);
-    if (cfg_bool("MKW_VK_VALIDATION")) CHECK(c->validation);
+    if (cfg_bool("MTF_VK_VALIDATION")) CHECK(c->validation);
     CHECK(c->has_oflow && c->of_queue);
     CHECK(vk_of_init(c->of_queue, c->of_family));
     int recording = rec_suspend();   // the module pushes descriptors directly, as do temporal SDK calls

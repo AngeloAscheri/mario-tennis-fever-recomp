@@ -3,7 +3,7 @@
 // (#31).
 #include "vk_defaults.h"
 
-// Tile slots of the sparse textures (vk_sparse.c). AMD integrated: 768, the 660M's (1024 hung it with MKW_ASTC_BC1,
+// Tile slots of the sparse textures (vk_sparse.c). AMD integrated: 768, the 660M's (1024 hung it with MTF_ASTC_BC1,
 // run-race41, cause unknown: projects of gpu/cuelgues). Other integrated GPUs: a quarter of the memory cap (cap_mib, what
 // VMA may allocate), 768 to 3072: a fixed 768 left an Intel Arc 140V's and an MSI Claw's races patchy, 32768 tiles
 // (2 GiB) and more non-resident with a 12544 MiB cap, so they need 2.8 GiB and more (#925; that cap now gives 3072).
@@ -35,7 +35,7 @@ uint64_t vk_default_mem_limit_mib(uint64_t ram_mib, uint64_t carveout_mib) {
     return (mib > 4096 ? mib : 4096) + carveout_mib;
 }
 
-// Texture pool blocks made at start (vk_tex_image.c, MKW_VK_TEX_POOL_MIN). Discrete only. Half the VRAM, in 256 MiB
+// Texture pool blocks made at start (vk_tex_image.c, MTF_VK_TEX_POOL_MIN). Discrete only. Half the VRAM, in 256 MiB
 // blocks, up to 8 (2 GiB): 8 blocks took the two long frames after «VALE» on the GTX 1050 Ti from 2 642 + 2 471 to
 // 1 661 + 1 476 ms (wtp8 / wtp0), and the pool grows past them on demand, so the cap costs only the reserve. Half a
 // 16 GB card (31 blocks, 7 750 MiB) was 92% of the runtime's own budget there (8 386 MiB, "heap 1 limited" in a
@@ -57,10 +57,10 @@ uint32_t vk_tex_pool_fit_blocks(uint32_t want, uint64_t budget_mib, uint64_t usa
     return want < room ? want : (uint32_t)room;
 }
 
-// The render target reserve (vk_tex_image.c, MKW_VK_RT_RESERVE), from the device-local heap the runtime may use (its
-// budget under MKW_GPU_MEM_LIMIT): a sixteenth, rounded up to the reserve's 32 MiB blocks, up to 512. The 660M's 2 730
+// The render target reserve (vk_tex_image.c, MTF_VK_RT_RESERVE), from the device-local heap the runtime may use (its
+// budget under MTF_GPU_MEM_LIMIT): a sixteenth, rounded up to the reserve's 32 MiB blocks, up to 512. The 660M's 2 730
 // MiB give 192, over the 166-168 MiB of GPU-pool targets its race holds in own memory (replay of build/cap/race at
-// MKW_GPU_MEM_LIMIT=2048 and 1536, 29/11/2026); a larger card renders larger targets at higher resolutions. No floor,
+// MTF_GPU_MEM_LIMIT=2048 and 1536, 29/11/2026); a larger card renders larger targets at higher resolutions. No floor,
 // and none under 512 MiB: AMD APUs on Windows have a device-local heap of 145-209 MiB under the cap (#201, #786), of
 // which a floor of 128 took 61-88%; their render targets go to the shared heap, the same RAM. At 1536 on the 660M the
 // 128 MiB reserve pushed textures into heap0 and a staging buffer found no room (r1536, 29/11/2026).
@@ -81,7 +81,7 @@ uint64_t vk_default_rt_block_mib(int discrete) { return discrete ? 64 : 32; }
 // The room a discrete GPU's texture pool leaves free at start for the reserve, the size of the targets a race at that
 // resolution holds; the reserve's blocks grow into it as targets ask, and past it. Taken later it found a small card full: the texture
 // pool's blocks are made at start, so the race's targets went to system memory (a 3.5 GB card at 1080 lines,
-// MKW_VRAM_SIM=3584, 02/12/2026: 0.65x game speed, 53.5 ms median; 448 MiB asked at the first target found no room,
+// MTF_VRAM_SIM=3584, 02/12/2026: 0.65x game speed, 53.5 ms median; 448 MiB asked at the first target found no room,
 // h-sim-allrt-a 03/12/2026). The reserve's peak in a race on an RTX 3080 Ti, 16:9, in 64 MiB blocks with the shadow
 // map in them (c-12g-*, 03/12/2026): 195 MiB in 4 blocks at 720 lines, 303 in 6 at 1080, 507 in 9 at 1440 (500 at
 // original), about 82 + 202 MiB per million lines squared; 25 % over it for the blocks' gaps (14-31 % measured) and
@@ -100,7 +100,7 @@ uint64_t vk_default_rt_early_mib(uint32_t lines, uint32_t aspect_w, uint32_t asp
     return mib < cap ? mib : cap;
 }
 
-// Top levels an ASTC texture re-encoded on the GPU loses at creation (vk_tex_image.c, MKW_TEX_DROP=auto): one on a
+// Top levels an ASTC texture re-encoded on the GPU loses at creation (vk_tex_image.c, MTF_TEX_DROP=auto): one on a
 // discrete GPU of 4 GB or less, none elsewhere (the console's). At 1440 lines a GTX 1050 Ti held 854 MiB of textures
 // in system memory and its driver counted 5 401 MiB of 4 096 (w1091d, 05/12/2026); the re-encoded textures were 936
 // MiB of the open world's 1 707 (vr4), and a level 0 is three quarters of its chain. A 6 GB card keeps them: nothing was

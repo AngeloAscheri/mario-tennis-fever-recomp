@@ -19,7 +19,7 @@ Ported from [MKWMP](https://github.com/anarqz/mkwmp) (`native/probe/src/ingame`,
 | [widgets/](widgets/README.md) | The kit's interface (`widgets/kit.h`) and its core: frame, focus, widgets, layers, input, animation, toasts and the gallery |
 
 The hint bar and a binding's controller cell draw the glyphs of the controller in use: the host calls
-`Ui::SetPadFamily(family, layout)` from the device used last, as `MKW_BUTTON_ICONS` = auto and `MKW_PAD_LAYOUT` decide
+`Ui::SetPadFamily(family, layout)` from the device used last, as `MTF_BUTTON_ICONS` = auto and `MTF_PAD_LAYOUT` decide
 (`PadFamily::Keyboard` for key caps whatever is held; after a key or the mouse the kit shows key caps by itself). The
 default is `Generic` with the bottom button accepting: Xbox letters.
 

@@ -1,5 +1,5 @@
-// MKW_EARLY_SUBMASK (default 1; 0 off, "ab": used in the B blocks): what a submit's GPU work writes in guest memory,
-// known at the submit, for the early-read waits (core/memory/memory_early.c). With the game ahead (MKW_FENCE_EARLY) a
+// MTF_EARLY_SUBMASK (default 1; 0 off, "ab": used in the B blocks): what a submit's GPU work writes in guest memory,
+// known at the submit, for the early-read waits (core/memory/memory_early.c). With the game ahead (MTF_FENCE_EARLY) a
 // read of a rotating copy written two frames before shares its edge page with the copy the frame before writes; only
 // the replay's recording told which 64-byte pieces a writer writes, and when the game reads, the newest writer is not
 // recorded yet in 98 % of the waits (sim2-piece35): the read waited for bytes it does not read.
@@ -69,7 +69,7 @@ int nvn_subw_on(void) { return mem_early_sub_mode(); }
 
 // A walk's state (NvnSubw): binds made in it, per queue in a stream nvn_qorder.c built (OP_QUEUE), and why it is
 // unknown (UNK_*). Each range found goes to its sink: the game's submit keeps them (S, below); the replay's walk of
-// its submission (MKW_EARLY_PART, vk_exec_par.c) places them at their op's position.
+// its submission (MTF_EARLY_PART, vk_exec_par.c) places them at their op's position.
 enum { UNK_PROG, UNK_BIND, UNK_T2B, UNK_SIZE, UNK_FULL, UNK_KINDS };
 static const char *const unk_name[UNK_KINDS] = {"program not translated yet", "bind from another submit",
                                                 "texture-to-buffer copy", "storage buffer without a size", "too many ranges"};

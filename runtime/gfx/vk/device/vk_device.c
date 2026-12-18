@@ -20,7 +20,7 @@
 #include "platform/platform.h"
 #include "core/base/brand.h"
 
-#ifndef VK_KHR_unified_image_layouts   // older Vulkan headers (the CI's Linux sysroot): what MKW_DEPTH_LAYOUT asks
+#ifndef VK_KHR_unified_image_layouts   // older Vulkan headers (the CI's Linux sysroot): what MTF_DEPTH_LAYOUT asks
 #define VK_KHR_unified_image_layouts 1
 #define VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME "VK_KHR_unified_image_layouts"
 #define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR ((VkStructureType)1000527000)
@@ -123,9 +123,9 @@ static int create_instance(void) {
         g_vk.has_colorspace = 1, ext[n_ext++] = VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME;
     free(ie);
     const char *layers[] = {"VK_LAYER_KHRONOS_validation"};
-    int validate = cfg_bool("MKW_VK_VALIDATION");
+    int validate = cfg_bool("MTF_VK_VALIDATION");
     if (validate && !layer_present(layers[0])) {
-        rt_log("vk: MKW_VK_VALIDATION set but %s is not installed; continuing without", layers[0]);
+        rt_log("vk: MTF_VK_VALIDATION set but %s is not installed; continuing without", layers[0]);
         validate = 0;
     }
     if (validate) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
@@ -196,7 +196,7 @@ static int name_has(const char *s, const char *sub) {
 }
 
 // pick_device's rules for device i, but the queue family (which needs the window to ask about presenting); shared with
-// the start screen's check (vk_gpu_report) so both say the same. want, name: MKW_GPU_INDEX and MKW_GPU_NAME.
+// the start screen's check (vk_gpu_report) so both say the same. want, name: MTF_GPU_INDEX and MTF_GPU_NAME.
 static VkGpuWhy gpu_why(VkPhysicalDevice pd, const VkPhysicalDeviceProperties *p, uint32_t i, int want, const char *name,
                         char *ext, size_t ext_size) {
     ext[0] = 0;
@@ -207,15 +207,15 @@ static VkGpuWhy gpu_why(VkPhysicalDevice pd, const VkPhysicalDeviceProperties *p
     return VK_GPU_OK;
 }
 
-// The device a usable one beats: the one MKW_GPU_INDEX names, then discrete, integrated, the rest (CPU renderers too).
+// The device a usable one beats: the one MTF_GPU_INDEX names, then discrete, integrated, the rest (CPU renderers too).
 static int gpu_score(const VkPhysicalDeviceProperties *p, uint32_t i, int want) {
     return (int)i == want ? 100 : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
            : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
 }
 
 static int gpu_want(const char **name) {
-    const char *e = cfg_get("MKW_GPU_INDEX");   // no fixed default: the best device when unset
-    *name = cfg_get("MKW_GPU_NAME");
+    const char *e = cfg_get("MTF_GPU_INDEX");   // no fixed default: the best device when unset
+    *name = cfg_get("MTF_GPU_NAME");
     return e && *e ? atoi(e) : -1;
 }
 
@@ -258,8 +258,8 @@ void vk_gpu_report(VkInstance inst, VkGpuReport *r) {
     r->n = (int)n;
 }
 
-// A setting in whole MiB: digits only, below 2^40. Why: atoll read "abc" as 0, which lifts MKW_GPU_MEM_LIMIT's cap
-// (on an integrated GPU, the one that keeps the global OOM killer off other programs) and leaves no MKW_VRAM_MARGIN,
+// A setting in whole MiB: digits only, below 2^40. Why: atoll read "abc" as 0, which lifts MTF_GPU_MEM_LIMIT's cap
+// (on an integrated GPU, the one that keeps the global OOM killer off other programs) and leaves no MTF_VRAM_MARGIN,
 // and read "-300" as a margin that wrapped past every budget, so no heap was capped. Invalid: warns, 0 returned;
 // mib may be NULL to check only.
 static int mib_setting(const char *name, const char *v, uint64_t *mib) {
@@ -274,8 +274,8 @@ static int mib_setting(const char *name, const char *v, uint64_t *mib) {
     return 1;
 }
 
-// First discrete GPU with Vulkan 1.3, the required extensions and a graphics+present queue; MKW_GPU_INDEX (index) or
-// MKW_GPU_NAME (case-insensitive part of the name) overrides.
+// First discrete GPU with Vulkan 1.3, the required extensions and a graphics+present queue; MTF_GPU_INDEX (index) or
+// MTF_GPU_NAME (case-insensitive part of the name) overrides.
 static int pick_device(void) {
     uint32_t n = 0;
     vkEnumeratePhysicalDevices(g_vk.instance, &n, NULL);
@@ -306,8 +306,8 @@ static int pick_device(void) {
         if (score > best_score) { best_score = score; best = (int)i; }
     }
     if (best < 0) {
-        if (want >= 0) rt_log("vk: MKW_GPU_INDEX=%d is not usable (see above)", want);
-        else if (name && *name) rt_log("vk: no usable gpu matches MKW_GPU_NAME=%s (see above)", name);
+        if (want >= 0) rt_log("vk: MTF_GPU_INDEX=%d is not usable (see above)", want);
+        else if (name && *name) rt_log("vk: no usable gpu matches MTF_GPU_NAME=%s (see above)", name);
         else rt_log("vk: no device with Vulkan 1.3 and the required extensions (see above)");
         free(pd);
         return 0;
@@ -380,8 +380,8 @@ typedef struct {
 // entries use linear compute derivatives. Both only when fsr4 is asked for at the start and the library is found
 // (wants: vk_tmp_fsr4_wants_device_exts, one rule for both) and the GPU has them: every other device keeps main's
 // extensions, and fsr4 chosen later applies at the next start. This widens the older rule of the derivatives,
-// "source-provider experiments only" (ffx_library: MKW_FFX_LIBRARY or MKW_FFX_FG_LIBRARY), for that one case;
-// MKW_FFX_COMPUTE_DERIV=0 (deriv_off) keeps them off for both. Returns whether FSR 4's rule held.
+// "source-provider experiments only" (ffx_library: MTF_FFX_LIBRARY or MTF_FFX_FG_LIBRARY), for that one case;
+// MTF_FFX_COMPUTE_DERIV=0 (deriv_off) keeps them off for both. Returns whether FSR 4's rule held.
 static int fsr4_device_exts(int wants, int ffx_library, int has_descriptor_buffer_ext, int has_derivatives_ext,
                             int deriv_off, int *descriptor_buffer, int *derivatives) {
     *descriptor_buffer = wants && has_descriptor_buffer_ext;
@@ -409,12 +409,12 @@ static int create_device(void) {
 #define OPTIONAL_EXT(flag, name, member, stype) do { \
         if (has_ext(ep, ne, name)) { g_vk.flag = 1; ext[n_ext++] = name; CHAIN(member, stype); } } while (0)
     // NVN's -1..1 depth: negativeOneToOne where the driver has it, else converted in the shaders (vk_spirv_depth.c).
-    // MKW_DEPTH_CLIP_CONTROL=0 takes the conversion where the extension is there too (to compare the two).
+    // MTF_DEPTH_CLIP_CONTROL=0 takes the conversion where the extension is there too (to compare the two).
     {
-        const char *e = cfg_get("MKW_DEPTH_CLIP_CONTROL");
+        const char *e = cfg_get("MTF_DEPTH_CLIP_CONTROL");
         int use = 1;
         if (e && *e && strcmp(e, "0") && strcmp(e, "1"))
-            rt_log("vk: MKW_DEPTH_CLIP_CONTROL=%s is not 0 or 1: ignored, the extension is used where offered", e);
+            rt_log("vk: MTF_DEPTH_CLIP_CONTROL=%s is not 0 or 1: ignored, the extension is used where offered", e);
         else if (e && !strcmp(e, "0")) use = 0;
         if (use)
             OPTIONAL_EXT(has_depth_clip_control, VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME, clip,
@@ -423,9 +423,9 @@ static int create_device(void) {
     // Recent DXC gives the SDK's SPD QuadReadAcross operations explicit linear compute-quad semantics. Keep the
     // optional capability confined to source-provider experiments; ordinary shipped provider/device defaults stay.
     // FSR 4 on Linux asked for at the start is the one other case (fsr4_device_exts).
-    const char *ffx_library = cfg_get("MKW_FFX_FG_LIBRARY");
-    if (!ffx_library || !*ffx_library) ffx_library = cfg_get("MKW_FFX_LIBRARY");
-    const char *compute_derivatives = cfg_get("MKW_FFX_COMPUTE_DERIV");
+    const char *ffx_library = cfg_get("MTF_FFX_FG_LIBRARY");
+    if (!ffx_library || !*ffx_library) ffx_library = cfg_get("MTF_FFX_LIBRARY");
+    const char *compute_derivatives = cfg_get("MTF_FFX_COMPUTE_DERIV");
     int fsr4_db = 0;
     const int fsr4_start = fsr4_device_exts(
         vk_tmp_fsr4_wants_device_exts(), ffx_library && *ffx_library,
@@ -454,7 +454,7 @@ static int create_device(void) {
     // asked for at start: a device every player creates keeps main's extensions (PR 462 review). Turned on later in
     // the menu, frame generation works without them (the flow engine's own optical flow, one queue).
     const int fg_start = vk_fg_wanted();
-    const char *nvof = cfg_get("MKW_FG_NVOF");   // =1 asks for it without frame generation (--probe-oflow)
+    const char *nvof = cfg_get("MTF_FG_NVOF");   // =1 asks for it without frame generation (--probe-oflow)
     if ((fg_start || (nvof && !strcmp(nvof, "1"))) && rt_knob("FG_NVOF", "1")) {
         OPTIONAL_EXT(has_oflow, VK_NV_OPTICAL_FLOW_EXTENSION_NAME, oflow, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPTICAL_FLOW_FEATURES_NV);
     }
@@ -480,13 +480,13 @@ static int create_device(void) {
         CHAIN(fbl, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_FEATURES_EXT);
         CHAIN(lr, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR);
     }
-    // Placed maps (vk_memory.c placed_pool): MKW_VK_PLACED=1 only, an experiment. The write watch (userfaultfd,
+    // Placed maps (vk_memory.c placed_pool): MTF_VK_PLACED=1 only, an experiment. The write watch (userfaultfd,
     // PAGEMAP_SCAN) does not see writes into the driver's mapping, so every page there counts as written and its
     // textures would be uploaded again at every check. Not with host pages larger than 4 KiB: a pool's map replaces its
     // 4 KiB pages, and a host page shared with a neighbour would take the neighbour's bytes along (plat_page_size).
-    int has_placed = 0, want_placed = cfg_get("MKW_VK_PLACED") && atoi(cfg_get("MKW_VK_PLACED"));
+    int has_placed = 0, want_placed = cfg_get("MTF_VK_PLACED") && atoi(cfg_get("MTF_VK_PLACED"));
     if (want_placed && plat_page_size() != 0x1000) {
-        rt_log("vk: MKW_VK_PLACED off: host pages of %llu KiB (placed maps need 4)",
+        rt_log("vk: MTF_VK_PLACED off: host pages of %llu KiB (placed maps need 4)",
                (unsigned long long)(plat_page_size() >> 10));
         want_placed = 0;
     }
@@ -514,9 +514,9 @@ static int create_device(void) {
     // maintenance6 for uncompressed views over every layer of a BC image (vk_astc.c direct store).
     OPTIONAL_EXT(has_maint6, VK_KHR_MAINTENANCE_6_EXTENSION_NAME, m6, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_6_FEATURES_KHR);
     if (has_ext(ep, ne, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) { g_vk.has_memory_budget = 1; ext[n_ext++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME; }
-    // Memory priorities (vk_mem_prio.c), unless MKW_VK_MEM_PRIORITY=0: which blocks stay in VRAM when it is full, and
+    // Memory priorities (vk_mem_prio.c), unless MTF_VK_MEM_PRIORITY=0: which blocks stay in VRAM when it is full, and
     // with pageable memory (which needs the first) a block's priority can change later.
-    const char *mp = cfg_get("MKW_VK_MEM_PRIORITY");
+    const char *mp = cfg_get("MTF_VK_MEM_PRIORITY");
     if (!(mp && !strcmp(mp, "0")) && has_ext(ep, ne, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME)) {
         g_vk.has_memory_priority = 1;
         ext[n_ext++] = VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME;
@@ -543,9 +543,9 @@ static int create_device(void) {
         g_vk.has_calibrated = 1;
         ext[n_ext++] = VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME;
     }
-    // MKW_SPEC_STATS=1 (vk_pipeline.c): the driver's statistics of each optimised graphics pipeline. A measurement only.
-    if (has_ext(ep, ne, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) && cfg_get("MKW_SPEC_STATS") &&
-        atoi(cfg_get("MKW_SPEC_STATS"))) {
+    // MTF_SPEC_STATS=1 (vk_pipeline.c): the driver's statistics of each optimised graphics pipeline. A measurement only.
+    if (has_ext(ep, ne, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) && cfg_get("MTF_SPEC_STATS") &&
+        atoi(cfg_get("MTF_SPEC_STATS"))) {
         g_vk.has_exec_stats = 1;
         ext[n_ext++] = VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME;
         CHAIN(pexe, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR);
@@ -560,25 +560,25 @@ static int create_device(void) {
     }
     vk_tmp_device_exts(g_vk.instance, g_vk.phys, ep, ne, ext, &n_ext, 48);   // NGX's (vk_temporal.c)
     // NVIDIA Reflex (vk_reflex_frame.c): VK_NV_low_latency2, and VK_KHR_present_id so its markers name the presents.
-    // Only when MKW_REFLEX is not off at start: with it the swapchain is made with latencyModeEnable, which changes
+    // Only when MTF_REFLEX is not off at start: with it the swapchain is made with latencyModeEnable, which changes
     // the driver's present path for every NVIDIA player (PR 462 review). Turned on later in the menu: after a restart.
-    const int rfx_start = strcmp(cfg_value("MKW_REFLEX"), "off") != 0;
+    const int rfx_start = strcmp(cfg_value("MTF_REFLEX"), "off") != 0;
     for (uint32_t i = 0; i < ne; i++)
         if (!strcmp(ep[i].extensionName, VK_NV_LOW_LATENCY_2_EXTENSION_NAME)) {
             g_vk.low_latency2_have = 1;
             if (rfx_start && n_ext < 46)
                 g_vk.low_latency2_spec = ep[i].specVersion, ext[n_ext++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
         }
-    // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag only with MKW_ANTILAG on at start, as Reflex's extension: RADV
+    // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag only with MTF_ANTILAG on at start, as Reflex's extension: RADV
     // implements it itself since Mesa 26.3, and what enabling it costs every AMD player's submits with the row off
     // was not measured (PR 1209 review). Turned on later in the menu: after a restart.
     g_vk.anti_lag_have = has_ext(ep, ne, VK_AMD_ANTI_LAG_EXTENSION_NAME);
-    if (!strcmp(cfg_value("MKW_ANTILAG"), "on") && n_ext < 46)
+    if (!strcmp(cfg_value("MTF_ANTILAG"), "on") && n_ext < 46)
         OPTIONAL_EXT(has_anti_lag, VK_AMD_ANTI_LAG_EXTENSION_NAME, antilag,
                      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD);
     // VK_KHR_present_id and present_wait as in main: only for what reads them (Reflex's markers, the vblank clock of
-    // frame generation in gfx_present.c, MKW_LATENCY), never for every player; RADV hung on present waits (#43, #50).
-    const char *pl = cfg_get("MKW_PHASE_LOCK");
+    // frame generation in gfx_present.c, MTF_LATENCY), never for every player; RADV hung on present waits (#43, #50).
+    const char *pl = cfg_get("MTF_PHASE_LOCK");
     const int pl_forced = pl && *pl && strcmp(pl, "0");
     const int want_wait = vk_lat_on() || pl_forced || (fg_start && !(pl && !strcmp(pl, "0")));
     if (want_wait || g_vk.low_latency2_spec)
@@ -586,7 +586,7 @@ static int create_device(void) {
     if (g_vk.has_present_id && want_wait)   // when each present reached the display: the vblank phase (gfx_present.c)
         OPTIONAL_EXT(has_present_wait, VK_KHR_PRESENT_WAIT_EXTENSION_NAME, pwait,
                      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR);
-    // frame generation's compute at a lower SM occupancy beside the game's work (vk_framegen.c, MKW_FG_OCCUPANCY)
+    // frame generation's compute at a lower SM occupancy beside the game's work (vk_framegen.c, MTF_FG_OCCUPANCY)
     if (fg_start)
         OPTIONAL_EXT(has_occupancy, VK_NV_COMPUTE_OCCUPANCY_PRIORITY_EXTENSION_NAME, occ,
                      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_OCCUPANCY_PRIORITY_FEATURES_NV);
@@ -643,7 +643,7 @@ static int create_device(void) {
     rt_log("vk: depth -1..1 (NVN NEAR_IS_MINUS_W): %s", g_vk.has_depth_clip_control
                ? "by VK_EXT_depth_clip_control (negativeOneToOne)"
                : "converted in the vertex and mesh shaders, z = (z + w) / 2 (no VK_EXT_depth_clip_control, or "
-                 "MKW_DEPTH_CLIP_CONTROL=0)");
+                 "MTF_DEPTH_CLIP_CONTROL=0)");
     if (g_vk.has_present_id && !c->presentid.presentId) g_vk.has_present_id = 0;
     if (g_vk.has_anti_lag && !c->antilag.antiLag) g_vk.has_anti_lag = 0;
     if (g_vk.has_memory_priority && !c->prio.memoryPriority) g_vk.has_memory_priority = 0;
@@ -668,24 +668,24 @@ static int create_device(void) {
     c->placed.memoryMapRangePlaced = VK_FALSE;   // whole allocations only
     g_vk.has_astc_ldr = h->textureCompressionASTC_LDR;
     {
-        const char *e = cfg_get("MKW_FEEDBACK");
+        const char *e = cfg_get("MTF_FEEDBACK");
         int layout_ok = has_fbl && has_lr && c->fbl.attachmentFeedbackLoopLayout && c->lr.dynamicRenderingLocalRead;
         g_vk.feedback = e && !strcmp(e, "0") ? VK_FEEDBACK_OFF
                       : layout_ok && !(e && !strcmp(e, "restart")) ? VK_FEEDBACK_LAYOUT : VK_FEEDBACK_RESTART;
         rt_log("vk: feedback loops: %s (attachmentFeedbackLoopLayout %d, dynamicRenderingLocalRead %d)",
                g_vk.feedback == VK_FEEDBACK_LAYOUT ? "feedback layout + by-region barrier"
-               : g_vk.feedback == VK_FEEDBACK_RESTART ? "pass restart + full barrier" : "off (MKW_FEEDBACK=0)",
+               : g_vk.feedback == VK_FEEDBACK_RESTART ? "pass restart + full barrier" : "off (MTF_FEEDBACK=0)",
                has_fbl && c->fbl.attachmentFeedbackLoopLayout, has_lr && c->lr.dynamicRenderingLocalRead);
     }
     if (g_vk.has_unified_layouts && !c->unified.unifiedImageLayouts) g_vk.has_unified_layouts = 0;
     {
-        const char *e = cfg_get("MKW_DEPTH_LAYOUT");
+        const char *e = cfg_get("MTF_DEPTH_LAYOUT");
         int automatic = !e || !*e || !strcmp(e, "auto");
         g_vk.depth_layout = g_vk.feedback == VK_FEEDBACK_OFF ? 0
                           : automatic ? !g_vk.has_unified_layouts : rt_knob("DEPTH_LAYOUT", "auto");
         static const char *const how[] = {"GENERAL", "DEPTH_STENCIL_ATTACHMENT_OPTIMAL while their passes last",
                                           "optimal in the B blocks", "optimal in the A blocks"};
-        rt_log("vk: depth targets in %s (MKW_DEPTH_LAYOUT=%s; unified image layouts %d, feedback loops %s)",
+        rt_log("vk: depth targets in %s (MTF_DEPTH_LAYOUT=%s; unified image layouts %d, feedback loops %s)",
                how[g_vk.depth_layout], automatic ? "auto" : e, g_vk.has_unified_layouts,
                g_vk.feedback == VK_FEEDBACK_OFF ? "off" : "on");
     }
@@ -695,7 +695,7 @@ static int create_device(void) {
     // family (vk_framegen.c): on the game's queue each game submission waited behind the last frame's generation
     // (1.8-2.4 ms of GPU at 4K), and the game's fence waits pushed 4 % of its frames past 20 ms (ab-flip0, 15/11/2026).
     // NX2navi makes queues of its own for its frame generation the same way. Only with frame generation asked for at
-    // start (MKW_FG_QUEUE=1 forces it, =0 never): without it the device keeps main's one queue.
+    // start (MTF_FG_QUEUE=1 forces it, =0 never): without it the device keeps main's one queue.
     uint32_t gq = 1;
     g_vk.of_family = VK_QUEUE_FAMILY_IGNORED;
     g_vk.clk_family = VK_QUEUE_FAMILY_IGNORED;
@@ -705,7 +705,7 @@ static int create_device(void) {
         VkQueueFamilyProperties qp[16];
         if (nf > 16) nf = 16;
         vkGetPhysicalDeviceQueueFamilyProperties(g_vk.phys, &nf, qp);
-        const char *e = cfg_get("MKW_FG_QUEUE");
+        const char *e = cfg_get("MTF_FG_QUEUE");
         int split = e && *e ? strcmp(e, "0") != 0 : fg_start;
         if (g_vk.gfx_family < nf && qp[g_vk.gfx_family].queueCount >= 2 && split) gq = 2;
         if (g_vk.has_oflow && c->oflow.opticalFlow) {
@@ -722,10 +722,10 @@ static int create_device(void) {
                 break;
             }
 #endif
-        // MKW_FG_QUEUE_PRIO (0..1, default 0): the game's queue goes first where both have work. The game waits for
+        // MTF_FG_QUEUE_PRIO (0..1, default 0): the game's queue goes first where both have work. The game waits for
         // its GPU work inside its frame, so generation running beside it lengthened its frames; a made frame has
         // half a game frame to be ready
-        const char *pe = cfg_get("MKW_FG_QUEUE_PRIO");
+        const char *pe = cfg_get("MTF_FG_QUEUE_PRIO");
         prios[1] = pe ? (float)atof(pe) : 0.0f;
         if (prios[1] < 0.0f) prios[1] = 0.0f;
         if (prios[1] > 1.0f) prios[1] = 1.0f;
@@ -764,9 +764,9 @@ static int create_device(void) {
         g_vk.set_memory_priority =
             (PFN_vkSetDeviceMemoryPriorityEXT)vkGetDeviceProcAddr(g_vk.device, "vkSetDeviceMemoryPriorityEXT");
     if (!g_vk.set_memory_priority) g_vk.has_pageable = 0;
-    rt_log("vk: memory priority %s, pageable %s (MKW_VK_MEM_PRIORITY%s%s)", g_vk.has_memory_priority ? "on" : "off",
+    rt_log("vk: memory priority %s, pageable %s (MTF_VK_MEM_PRIORITY%s%s)", g_vk.has_memory_priority ? "on" : "off",
            g_vk.has_pageable ? "on" : "off", mp && *mp ? "=" : "", mp && *mp ? mp : "");
-    vk_lat_device(g_vk.device, g_vk.has_present_wait);   // MKW_LATENCY's waiter (vk_latency.c)
+    vk_lat_device(g_vk.device, g_vk.has_present_wait);   // MTF_LATENCY's waiter (vk_latency.c)
     vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 0, &g_vk.gfx_queue);
     g_vk.fg_queue = g_vk.gfx_queue;
     if (gq == 2) vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 1, &g_vk.fg_queue);
@@ -775,7 +775,7 @@ static int create_device(void) {
     else { g_vk.xfer_queue = g_vk.gfx_queue; g_vk.xfer_shared = 1; }
     if (g_vk.has_oflow) {
         vkGetDeviceQueue(g_vk.device, g_vk.of_family, 0, &g_vk.of_queue);
-        rt_log("vk: hardware optical-flow queue family %u (MKW_FG_NVOF)", g_vk.of_family);
+        rt_log("vk: hardware optical-flow queue family %u (MTF_FG_NVOF)", g_vk.of_family);
     }
     if (g_vk.clk_family != VK_QUEUE_FAMILY_IGNORED)
         vkGetDeviceQueue(g_vk.device, g_vk.clk_family, 0, &g_vk.clk_queue);
@@ -796,7 +796,7 @@ static int create_device(void) {
                                  .pDeviceMemoryCallbacks = vk_headroom_callbacks()};
     static const VmaVulkanFunctions vf = {.vkAllocateMemory = timed_alloc};   // the rest from VMA's static imports
     ai.pVulkanFunctions = &vf;
-    // MKW_GPU_MEM_LIMIT=<MiB>: a cap on what VMA allocates, split over the heaps by size. On an integrated GPU this
+    // MTF_GPU_MEM_LIMIT=<MiB>: a cap on what VMA allocates, split over the heaps by size. On an integrated GPU this
     // memory is system RAM outside the process's cgroup (run47: the global OOM killer took other applications), so
     // unset there it is 4096, what every scripted run sets (3072 makes the race black), or more with more RAM, plus the
     // GPU's firmware carve-out (vk_default_mem_limit_mib); a player
@@ -805,8 +805,8 @@ static int create_device(void) {
     VkDeviceSize limits[VK_MAX_MEMORY_HEAPS];
     VkPhysicalDeviceProperties dp;
     vkGetPhysicalDeviceProperties(g_vk.phys, &dp);
-    const char *lim = cfg_get("MKW_GPU_MEM_LIMIT");
-    if (lim && !mib_setting("MKW_GPU_MEM_LIMIT", lim, NULL)) lim = NULL;   // as unset: the default cap
+    const char *lim = cfg_get("MTF_GPU_MEM_LIMIT");
+    if (lim && !mib_setting("MTF_GPU_MEM_LIMIT", lim, NULL)) lim = NULL;   // as unset: the default cap
     char lim_ram[24];
     VkPhysicalDeviceIDProperties id = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
     VkPhysicalDeviceProperties2 pid = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &id};
@@ -835,25 +835,25 @@ static int create_device(void) {
         for (uint32_t h = 0; h < g_vk.mem_props.memoryHeapCount; h++) {
             VkDeviceSize size = g_vk.mem_props.memoryHeaps[h].size;
             limits[h] = (counted >> h & 1) && total > cap ? (VkDeviceSize)((double)cap * (double)size / (double)total) : size;
-            // MKW_GPU_MEM_LIMIT_HEAP<n>=<MiB> (diagnosis): one heap's cap alone. The split keeps the heaps' ratio, so a
+            // MTF_GPU_MEM_LIMIT_HEAP<n>=<MiB> (diagnosis): one heap's cap alone. The split keeps the heaps' ratio, so a
             // low limit fills them all at once; cap-race1 and cap-race6 died with heap0 at its cap and heap1 with room.
             char name[32];
-            snprintf(name, sizeof name, "MKW_GPU_MEM_LIMIT_HEAP%u", h);
+            snprintf(name, sizeof name, "MTF_GPU_MEM_LIMIT_HEAP%u", h);
             const char *hl = cfg_get(name);
             if (hl && atoll(hl) > 0) limits[h] = (VkDeviceSize)atoll(hl) << 20;
-            rt_log("vk: heap %u limited to %llu MiB (MKW_GPU_MEM_LIMIT)", h, (unsigned long long)(limits[h] >> 20));
+            rt_log("vk: heap %u limited to %llu MiB (MTF_GPU_MEM_LIMIT)", h, (unsigned long long)(limits[h] >> 20));
         }
         ai.pHeapSizeLimit = limits;
     } else if (!lim && dp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && g_vk.has_memory_budget) {
-        // A discrete GPU with MKW_GPU_MEM_LIMIT unset: each VRAM heap stops MKW_VRAM_MARGIN (MiB) below the driver's
+        // A discrete GPU with MTF_GPU_MEM_LIMIT unset: each VRAM heap stops MTF_VRAM_MARGIN (MiB) below the driver's
         // budget at start. Past the budget the GTX 1050 Ti's driver moved some of it to system memory and the race's
         // GPU went 29-32 -> 42-49 ms in 6 of 15 runs; heap 0 capped below it, 0 of 4 (wtop1-4).
         VkPhysicalDeviceMemoryBudgetPropertiesEXT b = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
         VkPhysicalDeviceMemoryProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, .pNext = &b};
         vkGetPhysicalDeviceMemoryProperties2(g_vk.phys, &p2);
-        const char *mg = cfg_get("MKW_VRAM_MARGIN");
+        const char *mg = cfg_get("MTF_VRAM_MARGIN");
         uint64_t margin_mib = 300;
-        if (mg) mib_setting("MKW_VRAM_MARGIN", mg, &margin_mib);   // invalid: kept at 300
+        if (mg) mib_setting("MTF_VRAM_MARGIN", mg, &margin_mib);   // invalid: kept at 300
         VkDeviceSize margin = (VkDeviceSize)margin_mib << 20;
         int any = 0;
         for (uint32_t h = 0; h < g_vk.mem_props.memoryHeapCount; h++) {
@@ -862,7 +862,7 @@ static int create_device(void) {
             // The small device-local heap of a resizable BAR window (214 MiB on the 1050 Ti) keeps its size
             if (!(g_vk.mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) || size < (1ull << 30)) continue;
             if (b.heapBudget[h] > margin && b.heapBudget[h] - margin < size) limits[h] = b.heapBudget[h] - margin, any = 1;
-            rt_log("vk: heap %u limited to %llu MiB: budget %llu MiB less MKW_VRAM_MARGIN (MKW_GPU_MEM_LIMIT=0 lifts it)", h,
+            rt_log("vk: heap %u limited to %llu MiB: budget %llu MiB less MTF_VRAM_MARGIN (MTF_GPU_MEM_LIMIT=0 lifts it)", h,
                    (unsigned long long)(limits[h] >> 20), (unsigned long long)(b.heapBudget[h] >> 20));
         }
         if (any) ai.pHeapSizeLimit = limits;

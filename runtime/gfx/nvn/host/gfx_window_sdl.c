@@ -1,6 +1,6 @@
 // The SDL3 back end of the window (gfx_wsys.h), for hosts without Win32: the window on a thread of its own that also
-// runs SDL's event loop, F11 fullscreen (borderless, the desktop's mode), the settings MKW_WINDOW_SIZE and
-// MKW_FULLSCREEN, the display's refresh rate, focus, the Vulkan surface. The swapchain and the present are
+// runs SDL's event loop, F11 fullscreen (borderless, the desktop's mode), the settings MTF_WINDOW_SIZE and
+// MTF_FULLSCREEN, the display's refresh rate, focus, the Vulkan surface. The swapchain and the present are
 // gfx_present.c's. Keyboard and mouse events go to input_sdl.c and to the menu (ui/menu/menu_sdl.cpp).
 //
 // SDL wants its video calls on the thread that initialised video, so this thread does them all: the others hand it
@@ -8,7 +8,7 @@
 // exists: the Vulkan instance asks for SDL's surface extensions first (gfx_window_vk_extensions), the window comes with
 // gfx_window_start (wsys_open).
 //
-// MKW_WINDOW_SIZE is in pixels. On a display that scales windows (Wayland, HiDPI) the window asks for its pixels in
+// MTF_WINDOW_SIZE is in pixels. On a display that scales windows (Wayland, HiDPI) the window asks for its pixels in
 // the display's units (SDL_GetWindowPixelDensity), and SDL reports mouse positions in those units: input_sdl.c and the
 // menu scale them back (gfx_window_sdl_density).
 #include <stdio.h>
@@ -18,6 +18,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
+#include "core/base/brand.h"
 #include "cfg.h"
 #include "gfx.h"
 #include "gfx_wsys.h"
@@ -70,7 +71,7 @@ static char g_applied_size[32];
 static int g_applied_fs;
 
 static void note_applied(void) {
-    snprintf(g_applied_size, sizeof g_applied_size, "%s", cfg_value("MKW_WINDOW_SIZE"));
+    snprintf(g_applied_size, sizeof g_applied_size, "%s", cfg_value("MTF_WINDOW_SIZE"));
     g_applied_fs = gfx_cfg_fullscreen();
 }
 
@@ -96,7 +97,7 @@ static void set_fullscreen(int on) {
 // Window thread: the window takes the size and fullscreen state of the settings when they changed. A window resized by
 // hand keeps its size when another setting changes.
 static void apply_settings(void) {
-    int size_changed = strcmp(cfg_value("MKW_WINDOW_SIZE"), g_applied_size) != 0, fs = gfx_cfg_fullscreen();
+    int size_changed = strcmp(cfg_value("MTF_WINDOW_SIZE"), g_applied_size) != 0, fs = gfx_cfg_fullscreen();
     int fs_changed = fs != g_applied_fs;
     note_applied();
     if (size_changed) {
@@ -148,7 +149,7 @@ int gfx_window_monitor_size(int *w, int *h) {
 static int video_up(void);
 
 // The lines of the picture the window will show, for the game's output size before the window exists
-// (patches.c): the monitor's in fullscreen (its desktop mode, in pixels), else MKW_WINDOW_SIZE's. 0 when unknown.
+// (patches.c): the monitor's in fullscreen (its desktop mode, in pixels), else MTF_WINDOW_SIZE's. 0 when unknown.
 int gfx_window_shape(int *w, int *h) {
     if (!gfx_cfg_fullscreen()) {
         gfx_cfg_window_size(w, h);
@@ -193,7 +194,7 @@ static void handle(const SDL_Event *e) {
     case SDL_EVENT_KEY_DOWN:
         if (e->key.scancode == SDL_SCANCODE_F11 && !e->key.repeat) {
             set_fullscreen(!is_fullscreen());
-            cfg_set("MKW_FULLSCREEN", is_fullscreen() ? "1" : "0");   // the menu shows it; the next start keeps it
+            cfg_set("MTF_FULLSCREEN", is_fullscreen() ? "1" : "0");   // the menu shows it; the next start keeps it
             cfg_save();
             note_applied();
         }
@@ -226,12 +227,12 @@ static void handle(const SDL_Event *e) {
 void app_icon_set(SDL_Window *w);   // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
 
 // Started by Steam on a Wayland desktop (cfg_steam_video_driver): XWayland lets Steam give the controller to the game,
-// but SDL's X11 driver cannot tell HDR (wsys_hdr: SDR there). So X11 only when the picture is SDR anyway: MKW_HDR off,
+// but SDL's X11 driver cannot tell HDR (wsys_hdr: SDR there). So X11 only when the picture is SDR anyway: MTF_HDR off,
 // or no display in HDR as Wayland reports it (SDL fills the displays' HDR from wp_color_management at init, no window).
 static const char *steam_video_driver(void) {
     const char *drv = cfg_steam_video_driver();
     if (!drv) return NULL;
-    int hdr = 0, hdr_off = !strcmp(cfg_value("MKW_HDR"), "off");
+    int hdr = 0, hdr_off = !strcmp(cfg_value("MTF_HDR"), "off");
     if (!hdr_off) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland");
         if (SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -246,11 +247,11 @@ static const char *steam_video_driver(void) {
     }
     if (hdr) {
         rt_log("gfx: started by Steam in a Wayland session with a display in HDR: native Wayland keeps HDR, Steam may "
-               "not give the controller to the game (MKW_HDR=off for SDL's %s driver)", drv);
+               "not give the controller to the game (MTF_HDR=off for SDL's %s driver)", drv);
         return NULL;
     }
     rt_log("gfx: started by Steam in a Wayland session, SDR (%s): SDL's %s driver, so Steam sees the window take the "
-           "focus (MKW_STEAM_X11=0 for native Wayland)", hdr_off ? "MKW_HDR off" : "no display in HDR", drv);
+           "focus (MTF_STEAM_X11=0 for native Wayland)", hdr_off ? "MTF_HDR off" : "no display in HDR", drv);
     return drv;
 }
 
@@ -260,18 +261,18 @@ static void window_main(void *arg) {
     // Wayland's app id: the desktop file and the taskbar match it. Our background runs take another one, so a
     // compositor rule can keep them from taking the focus without touching the player's window (KWin ignores
     // NOT_FOCUSABLE on a new window: tools/run/kwin-rule.sh).
-    const char *bg = cfg_get("MKW_BACKGROUND_WINDOW");
+    const char *bg = cfg_get("MTF_BACKGROUND_WINDOW");
     // mtf-recomp: ids of its own, so a desktop with mkw-recomp installed does not show this window as Mario Kart World
-    SDL_SetHint(SDL_HINT_APP_ID, bg && strcmp(bg, "0") ? "mtf-recomp-run" : "mtf-recomp");
+    SDL_SetHint(SDL_HINT_APP_ID, bg && strcmp(bg, "0") ? PORT_SLUG "-run" : PORT_SLUG);
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
     // A controller keeps working while another window has the focus. SDL drops joystick events for an unfocused
     // window unless this hint is set, so a pad went dead as soon as the player alt-tabbed to a second screen (couch
     // play with the game on a TV while the PC is used for something else). The keyboard and mouse stay gated on the
     // focus in input.c, where ikb_foreground() decides; the gamepad is read whatever the focus says.
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    // SDL's HIDAPI driver joins a left and a right Joy-Con into one Pro-like pad (its default); MKW_JOYCON_COMBINE=0
+    // SDL's HIDAPI driver joins a left and a right Joy-Con into one Pro-like pad (its default); MTF_JOYCON_COMBINE=0
     // keeps them apart, each a mini-gamepad, so two players can share the pair (discord help, discussion #814).
-    const char *joycon = cfg_get("MKW_JOYCON_COMBINE");
+    const char *joycon = cfg_get("MTF_JOYCON_COMBINE");
     if (joycon && !strcmp(joycon, "0")) SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS, "0");
     const char *steam_drv = steam_video_driver();   // started by Steam on a Wayland desktop, SDR: XWayland
     if (steam_drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, steam_drv);
@@ -343,11 +344,11 @@ static void open_window(void *arg) {
     (void)arg;
     int w, h;
     gfx_cfg_window_size(&w, &h);
-    // MKW_BACKGROUND_WINDOW=1 (our runs and replays, never the player's default): the window opens without taking the
+    // MTF_BACKGROUND_WINDOW=1 (our runs and replays, never the player's default): the window opens without taking the
     // focus or coming to the front, so a run started by an agent does not interrupt whoever is at the desktop (Adrià,
-    // 07/11/2026). The game would pause without focus: the run scripts pin it with MKW_ASSUME_FOCUS.
-    // =hidden (mkw --replay): no window on screen at all; the presents are read back from their textures.
-    const char *bg = cfg_get("MKW_BACKGROUND_WINDOW");
+    // 07/11/2026). The game would pause without focus: the run scripts pin it with MTF_ASSUME_FOCUS.
+    // =hidden (mtf --replay): no window on screen at all; the presents are read back from their textures.
+    const char *bg = cfg_get("MTF_BACKGROUND_WINDOW");
     int background = bg && strcmp(bg, "0"), hidden = bg && !strcmp(bg, "hidden");
     if (background) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
     g_win = SDL_CreateWindow("Mario Tennis Fever Recomp", w, h,   // mtf-recomp: the window's title
@@ -362,7 +363,7 @@ static void open_window(void *arg) {
     density_update();
     note_applied();
     refresh_rate_update();
-    if (background) rt_log("gfx: window opened in the background, not focusable (MKW_BACKGROUND_WINDOW)");
+    if (background) rt_log("gfx: window opened in the background, not focusable (MTF_BACKGROUND_WINDOW)");
     if (gfx_cfg_fullscreen() && !background) SDL_SetWindowFullscreen(g_win, true);
     SDL_SyncWindow(g_win);
     input_sdl_window(g_win);
@@ -407,9 +408,9 @@ int wsys_hdr_of(void *window, float *sdr_white, float *headroom) {
     // SDL's X11 driver sets the property but never to true (it cannot know). Inside gamescope (its Xwayland: Steam
     // Deck's game mode) that is unknown, so the surface's formats decide (gfx_hdr.c: HDR10 only with its HDR on); hdr5,
     // 12/11/2026, was "not in HDR" there. Elsewhere on X11 it stays SDR: a driver may list HDR10 on an SDR screen.
-    // MKW_HDR_FORCE=1 makes the same call anywhere: on a Wayland session whose display is in HDR but whose window SDL
+    // MTF_HDR_FORCE=1 makes the same call anywhere: on a Wayland session whose display is in HDR but whose window SDL
     // reports SDR, the window stayed SDR (Linux, 22/11/2026); with it, the surface's HDR10 format turns HDR on.
-    const char *drv = SDL_GetCurrentVideoDriver(), *force = cfg_get("MKW_HDR_FORCE");
+    const char *drv = SDL_GetCurrentVideoDriver(), *force = cfg_get("MTF_HDR_FORCE");
     int gamescope = drv && !strcmp(drv, "x11") && SDL_getenv("GAMESCOPE_WAYLAND_DISPLAY");
     int forced = force && *force && strcmp(force, "0");
     if (!SDL_GetBooleanProperty(p, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false)) return gamescope || forced ? -1 : 0;

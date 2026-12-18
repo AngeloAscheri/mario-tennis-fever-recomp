@@ -1,8 +1,8 @@
 # runtime/ui/overlay
 
-The native UI's in-game overlay: with `MKW_UI=native` (opt-in: `classic` is the default) F1, Esc and the controller's menu
+The native UI's in-game overlay: with `MTF_UI=native` (opt-in: `classic` is the default) F1, Esc and the controller's menu
 shortcut show this instead of the classic menu, in the look of the start screen ([ui/kit](../kit/README.md)). With
-`MKW_UI=classic` nothing here draws and the classic menu ([ui/menu](../menu/README.md)) is as it was.
+`MTF_UI=classic` nothing here draws and the classic menu ([ui/menu](../menu/README.md)) is as it was.
 
 It is drawn inside the menu's own frame: the open state, the game's idle pad while it is open and until every button
 is up after it closes (`input_menu`), the Dear ImGui context, its Vulkan back end and the HDR composition are
@@ -14,25 +14,25 @@ back to it; Continue; Restart game, after a question: the game ends as with Quit
 straight in, so the settings read at start apply (`rt_restart_game`, `core/boot/main.c`); Quit game, after a question:
 when a start screen started the game it offers Close game, which
 ends the game and brings the start screen back, and Quit application, which ends everything as the window's close
-button does; else Quit game alone), every tab a mod registered for the overlay (`mkw_ui.h`
-`MKW_UI_TAB_OVERLAY`: there while its registration is, so it comes and goes with the mod), **Settings** (the start
+button does; else Quit game alone), every tab a mod registered for the overlay (`mtf_ui.h`
+`MTF_UI_TAB_OVERLAY`: there while its registration is, so it comes and goes with the mod), **Settings** (the start
 screen's page, [ui/pages](../pages/README.md) `pages::settings`, with "after restart" under a setting the game reads at
 start, and the mods' own tabs of the classic menu), **Mods** (what is installed, read only; a mod's Options page opens
 over the list). A mod's tab and pages are drawn by the start screen's renderer of descriptors
-([ui/shell](../shell/README.md) `shell_modpage`); one that says `MKW_UI_PRESENT_DRAWER` opens as the start screen's
+([ui/shell](../shell/README.md) `shell_modpage`); one that says `MTF_UI_PRESENT_DRAWER` opens as the start screen's
 drawer over the tab (or the page over it), which gets no button while it is up, and Back closes it; one that says
-`MKW_UI_PRESENT_POPUP`, or that a mod shows with `MkwUiApi.popup`, opens the same way as a card centred on the stage.
+`MTF_UI_PRESENT_POPUP`, or that a mod shows with `MkwUiApi.popup`, opens the same way as a card centred on the stage.
 A popup asked while the game has the screen brings the overlay up for it alone (`overlay_popup_opens`, past a plugin
 that holds the menu), and closing that popup takes the overlay down again. The mods' toasts
 are drawn at the top right whether the overlay is
-open or not; one that can be pressed (`mkw_ui.h` `MkwUiToast`) is pressed while the overlay is open (a click on its
+open or not; one that can be pressed (`mtf_ui.h` `MkwUiToast`) is pressed while the overlay is open (a click on its
 card, or the button it names), since the input is the game's while it is closed. A mod's question (`MkwUiApi.ask`)
 shows over the overlay while it is open and waits while it is closed.
 
 The game's own text entry: when the game asks for text (`nn::swkbd`, [sdk/swkbd](../../sdk/swkbd/README.md); the request
 waits in `ui/menu/text_entry.h`) the overlay shows the kit's number pad, for a number or a code, or its keyboard, for
 any other text, over the game or over the open overlay, with all of the input (controller, keys, mouse, a finger)
-until it is answered. With `MKW_UI=classic`, or when the overlay's fonts could not be made, the menu's own keypad is
+until it is answered. With `MTF_UI=classic`, or when the overlay's fonts could not be made, the menu's own keypad is
 drawn as before.
 
 The picture behind: opening, the game's picture shrinks into the Game tab's tile in 480 ms and the page comes in under

@@ -168,7 +168,7 @@ float setup_steps(Ui &ui, SetupView &v, float x0, float y, float x1, SetupOut &o
     if (ui.Button(go, x0 + 20, y).activated) out.start = true;
     y += 88 + 16;
     y += lay::para(ui, lay::fmt(T(UI_LAUNCH_INSTALLS_TO).c_str(), v.game_dir.c_str()), x0 + 20, y, x1) + 8;
-    if (v.game_dir_env) y += lay::para(ui, T(UI_MENU_SET_BY_ENV) + " MKW_GAME_DIR", x0 + 20, y, x1) + 4;
+    if (v.game_dir_env) y += lay::para(ui, T(UI_MENU_SET_BY_ENV) + " MTF_GAME_DIR", x0 + 20, y, x1) + 4;
     if (v.game_dir_invalid) {
 #ifdef _WIN32
         y += lay::para(ui, lay::fmt(T(UI_LAUNCH_GAME_DIR_INVALID_WIN32).c_str(), 160), x0 + 20, y, x1, p.bad) + 4;

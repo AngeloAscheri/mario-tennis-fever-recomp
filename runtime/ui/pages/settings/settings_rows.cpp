@@ -26,7 +26,7 @@ std::string Cut(const char *p) {
     return std::string(p, n);
 }
 
-bool IsSetting(const SetRow &r) { return r.kind == MKW_SET_TOGGLE || r.kind == MKW_SET_CHOICE || r.kind == MKW_SET_SLIDER; }
+bool IsSetting(const SetRow &r) { return r.kind == MTF_SET_TOGGLE || r.kind == MTF_SET_CHOICE || r.kind == MTF_SET_SLIDER; }
 
 } // namespace
 
@@ -46,7 +46,7 @@ bool CopySetRow(const MkwSettingRow *given, SetRow &out) {
     x.value = Cut(r.value);
     x.value_text = Cut(r.value_text);
     x.fmt = Cut(r.fmt);
-    if (r.kind == MKW_SET_CHOICE && r.n_choices > 0 && r.choice_values) {
+    if (r.kind == MTF_SET_CHOICE && r.n_choices > 0 && r.choice_values) {
         const size_t n = std::min<size_t>(static_cast<size_t>(r.n_choices), kMaxSetChoices);
         for (size_t i = 0; i < n; ++i) {
             x.values.push_back(Cut(r.choice_values[i]));
@@ -86,13 +86,13 @@ bool ChoiceStep(const SetRow &r, int dir, std::string &out) {
     return true;
 }
 
-bool SliderAuto(const SetRow &r) { return r.Has(MKW_SETF_AUTO) && r.value.empty(); }
+bool SliderAuto(const SetRow &r) { return r.Has(MTF_SETF_AUTO) && r.value.empty(); }
 
 bool SliderStep(const SetRow &r, int dir, bool held, std::string &out) {
     if (dir == 0 || !(r.step > 0)) return false;
     dir = dir < 0 ? -1 : 1;
     const double eps = r.step * 0.01;
-    if (r.Has(MKW_SETF_AUTO)) {
+    if (r.Has(MTF_SETF_AUTO)) {
         const int steps = held ? 10 : 1;
         if (SliderAuto(r)) {
             if (dir < 0) return false; // left stops at automatic
@@ -125,7 +125,7 @@ bool SliderStep(const SetRow &r, int dir, bool held, std::string &out) {
 
 bool SliderAt(const SetRow &r, double at, std::string &out) {
     if (!(r.hi > r.lo) || !(r.step > 0)) return false;
-    if (r.Has(MKW_SETF_AUTO) && at < r.lo - r.step / 2) {
+    if (r.Has(MTF_SETF_AUTO) && at < r.lo - r.step / 2) {
         if (SliderAuto(r)) return false;
         out.clear();
         return true;
@@ -140,10 +140,10 @@ bool SliderAt(const SetRow &r, double at, std::string &out) {
 std::string BindCapture(int cell) { return "capture:" + std::to_string(cell); }
 std::string BindClear(int cell) { return "clear:" + std::to_string(cell); }
 
-bool SetRowLocked(const SetRow &r) { return r.Off() && (r.Has(MKW_SETF_ENV) || r.Has(MKW_SETF_DIM)); }
+bool SetRowLocked(const SetRow &r) { return r.Off() && (r.Has(MTF_SETF_ENV) || r.Has(MTF_SETF_DIM)); }
 
 bool SetRowVisible(const SetRow &r) {
-    if (r.kind == MKW_SET_GROUP || r.kind == MKW_SET_TEXT) return true;
+    if (r.kind == MTF_SET_GROUP || r.kind == MTF_SET_TEXT) return true;
     return !r.Off() || SetRowLocked(r);
 }
 
@@ -152,33 +152,33 @@ std::vector<int> SetLayout(const std::vector<SetRow> &rows) {
     const int n = static_cast<int>(rows.size());
     // something is left under a heading (up to the next one): a paragraph, or a row that shows
     auto shows = [&](int from) {
-        for (int i = from; i < n && rows[static_cast<size_t>(i)].kind != MKW_SET_GROUP; ++i) {
+        for (int i = from; i < n && rows[static_cast<size_t>(i)].kind != MTF_SET_GROUP; ++i) {
             const SetRow &r = rows[static_cast<size_t>(i)];
-            if (r.kind == MKW_SET_TEXT || (SetRowVisible(r) && r.id != kSetBindHeaderId)) return true;
+            if (r.kind == MTF_SET_TEXT || (SetRowVisible(r) && r.id != kSetBindHeaderId)) return true;
         }
         return false;
     };
     auto binds_after = [&](int from) {
         for (int i = from; i < n; ++i)
-            if (rows[static_cast<size_t>(i)].kind == MKW_SET_BIND && SetRowVisible(rows[static_cast<size_t>(i)])) return true;
+            if (rows[static_cast<size_t>(i)].kind == MTF_SET_BIND && SetRowVisible(rows[static_cast<size_t>(i)])) return true;
         return false;
     };
     bool group_shown = true; // the rows before the first heading
     for (int i = 0; i < n; ++i) {
         const SetRow &r = rows[static_cast<size_t>(i)];
-        if (r.kind == MKW_SET_GROUP) {
+        if (r.kind == MTF_SET_GROUP) {
             group_shown = shows(i + 1);
             if (group_shown) out.push_back(i);
             continue;
         }
         if (!group_shown || !SetRowVisible(r)) continue;
-        if (r.kind == MKW_SET_INFO && r.id == kSetBindHeaderId && !binds_after(i + 1)) continue;
+        if (r.kind == MTF_SET_INFO && r.id == kSetBindHeaderId && !binds_after(i + 1)) continue;
         out.push_back(i);
     }
     return out;
 }
 
-bool SetRowChanged(const SetRow &r) { return IsSetting(r) && !r.Has(MKW_SETF_DEFAULT) && !r.Off(); }
+bool SetRowChanged(const SetRow &r) { return IsSetting(r) && !r.Has(MTF_SETF_DEFAULT) && !r.Off(); }
 
 std::string SetTabKey(int tab) {
     static const char *const kKeys[] = {"screen", "graphics", "sound", "controls", "general", "advanced", "hacks"};

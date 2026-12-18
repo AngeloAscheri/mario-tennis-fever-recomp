@@ -24,7 +24,7 @@ int wsys_probe_click(int where);
 // ---- gfx_hdr.c, for gfx_present.c's swapchain
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out);   // 1: HDR10 picked into *out
 void gfx_hdr_metadata(VkSwapchainKHR sc);  // VK_EXT_hdr_metadata of a new HDR10 swapchain
-int gfx_hdr_cfg_changed(void);             // MKW_HDR, or whether the game asked for HDR, differs from the swapchain's
+int gfx_hdr_cfg_changed(void);             // MTF_HDR, or whether the game asked for HDR, differs from the swapchain's
 
 // ---- what gfx_present.c provides the back end
 void gfx_window_mark_dirty(void);          // the window changed size: the next present rebuilds the swapchain
@@ -34,5 +34,5 @@ void gfx_window_closed_to_start(void);     // Close game: the same, and the star
 void gfx_window_closed_restart(void);      // Restart game: the same, and the game starts again (main.c)
 void gfx_window_request_restart(void);     // Restart game asked from any thread: the window's thread runs it
 void gfx_window_set_refresh(double hz);    // the refresh rate of the window's monitor, 0 unknown
-int gfx_cfg_fullscreen(void);              // MKW_FULLSCREEN
-void gfx_cfg_window_size(int *w, int *h);  // MKW_WINDOW_SIZE, the default when unparsable or out of range
+int gfx_cfg_fullscreen(void);              // MTF_FULLSCREEN
+void gfx_cfg_window_size(int *w, int *h);  // MTF_WINDOW_SIZE, the default when unparsable or out of range

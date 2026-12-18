@@ -1,6 +1,6 @@
 // --probe-merge: the shadow write-back by bytes (gfx/vk/mem/vk_mem_merge.c). merge_back_runs, the default, against
 // merge_back_bytes, the byte loop it replaced, on synthetic ranges: the same guest memory after the write-back, the same
-// bytes copied and the same bytes counted as the GPU's, with MKW_SHADOW_CPU_WINS off and on, for ranges that start
+// bytes copied and the same bytes counted as the GPU's, with MTF_SHADOW_CPU_WINS off and on, for ranges that start
 // and end inside a page and patterns from none changed to all, the way a race's vertex data changes (most bytes, broken
 // by ones that happen to stay equal). Then the speed of each on the two shapes that cost a race the most (rpwb-0,
 // 18/11/2026: 4-64 KiB ranges the GPU rewrote, and 1-4 MiB ones it left alone). Needs no game.

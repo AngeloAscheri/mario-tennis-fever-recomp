@@ -4,7 +4,7 @@
 // (nvn_submit_prepare, called by nvnQueueSubmitCommands in nvn_api_core.c). Ported from MacNativeGames
 // games/totk/third_party/d2r_gfx/gfx/nvn/hle_nvn.c @ b75be8cf (MIT, Copyright (c) 2026 jhaizhou; origin d2r-mobile),
 // lines 647-1062, 1261-1286, 1486-1760 and 1975-1990, and the *Deferred and memory-callback entry points of
-// mkw_nvn_ext.c in the same directory. Metal, mach, the translation thread, Apple diagnostics, the per-frame
+// mtf_nvn_ext.c in the same directory. Metal, mach, the translation thread, Apple diagnostics, the per-frame
 // statistics and the long-session sweeps (copy marks in control memory, texture pin sweep) dropped.
 //
 // Records are written into a growable host buffer per command buffer, never into the game's command memory: games hand
@@ -101,7 +101,7 @@ void *cmd_rec(cmd_t *o, uint32_t op, size_t payload) {
 
 // Only what the view sets: the game builds views on its stack, and the fields of a part it does not set (and the
 // padding) hold whatever was there, different every frame. Every reader checks the set_ flags; caches that compare
-// views by their bytes (MKW_REUSE's key: 1.5 % of render-target states repeated two frames later, ru10) need the rest
+// views by their bytes (MTF_REUSE's key: 1.5 % of render-target states repeated two frames later, ru10) need the rest
 // zero.
 void cmd_copy_view(view_t *dst, uint8_t *has, const NVNtextureView *v) {
     *has = v != NULL;
@@ -234,7 +234,7 @@ NVN_API(nvnCommandBufferBeginRecording) {
     o->hw_used -= 8;   // BEGIN and END have no hardware equivalent
     o->hw_start = o->hw_used;
     nvn_rc_begin(o);
-    if (seqwatch_probe())   // MKW_PROBE: when each recording starts and ends against its submit
+    if (seqwatch_probe())   // MTF_PROBE: when each recording starts and ends against its submit
         rt_log("nvn: probe begin recording on %p at %.3f ms", (void *)o, (double)plat_now_ns() / 1e6);
     if (!o->game_size) memory_event(c, o, NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_COMMAND_MEMORY, MIN_COMMAND_SIZE);
 }
@@ -254,7 +254,7 @@ NVN_API(nvnCommandBufferEndRecording) {
     o->recording = 0;
     size_t rec_n = (size_t)(o->cur - o->seg), next_cap = 0;
     uint8_t *copy, *next;
-    // MKW_REC_HANDOVER: a large recording keeps its buffer as its copy, and the next one gets a buffer about its size
+    // MTF_REC_HANDOVER: a large recording keeps its buffer as its copy, and the next one gets a buffer about its size
     if (cmd_copy_takes(rec_n) && (next = cmd_seg_resize(NULL, 0, rec_n + rec_n / 16, &next_cap))) {
         copy = cmd_copy_take(o->seg, rec_n);
         o->seg = o->cur = next, o->end = next + next_cap;
@@ -272,7 +272,7 @@ NVN_API(nvnCommandBufferEndRecording) {
     o->ctl_used += CTL_PER_RECORDING;
     cmd_copy_add(by_command, lo, hi, copy);
     nvn_rc_end(o, copy);
-    if (seqwatch_probe()) {   // MKW_PROBE: the recording's draws and end time, against its submit
+    if (seqwatch_probe()) {   // MTF_PROBE: the recording's draws and end time, against its submit
         int draws = 0;
         for (const op_hdr *h = (const op_hdr *)(const void *)copy; h->op != OP_END && h->size >= 8; h = nvn_op_next(h))
             draws += h->op == OP_DRAW || h->op == OP_DRAW_IDX || h->op == OP_DRAW_IDX_IND || h->op == OP_DRAW_MESH ||
@@ -298,7 +298,7 @@ static void inline_recording(const Cpu *c, cmd_t *o, uint64_t handle, const char
     uint64_t bytes = cmd_copy_touch(handle, nvn_submit_count(), what);
     if (bytes <= 16) return;
     nvn_rc_inline(o, handle);
-    nvn_rf_call(handle);   // MKW_REC_CENSUS=fixed
+    nvn_rf_call(handle);   // MTF_REC_CENSUS=fixed
     size_t body = (size_t)bytes - 16;
     if (__builtin_expect(!o->seg || o->cur + body + CMD_OP_RESERVE > o->end, 0)) cmd_reserve_slow(o, body);
     size_t base = (size_t)(o->cur - o->seg);
@@ -415,10 +415,10 @@ NVN_API(nvnCommandBufferPushComputeConstantsDeferred) { push_const(c, 1); }
 // their arguments too (p_draw_idx_ind.snap): the console's GPU reads them right after the submit, the replay later.
 static uint64_t def_reads, def_changed;
 // What the submission being prepared holds (game thread, under the front end's submit lock): samples-passed counter
-// reports, other reports and event signals, for MKW_SUBMIT_CATCHUP=report and its census (nvn_api_core.c).
+// reports, other reports and event signals, for MTF_SUBMIT_CATCHUP=report and its census (nvn_api_core.c).
 uint32_t nvn_sub_sp_reports, nvn_sub_reports, nvn_sub_events, nvn_sub_waits;
 
-// MKW_REPORT_AT_SUBMIT (default 1; "ab"): counter reports other than samples passed (timestamps) are written
+// MTF_REPORT_AT_SUBMIT (default 1; "ab"): counter reports other than samples passed (timestamps) are written
 // at the submit, on the game thread, and not again at the fence. Ours went in at the fence with the host time, about a
 // frame late and with every report of a submission at nearly the same time; a game that times the GPU with them reads
 // old or equal ones (hypothesis for the dark trees, 06/11/2026: the CPU picks another instance set for one frame).
@@ -428,9 +428,9 @@ uint32_t nvn_sub_sp_reports, nvn_sub_reports, nvn_sub_events, nvn_sub_waits;
 int nvn_report_at_submit(void) {
     static int on = -1;
     if (on < 0) {
-        const char *e = cfg_get("MKW_REPORT_AT_SUBMIT");
+        const char *e = cfg_get("MTF_REPORT_AT_SUBMIT");
         on = e && !strcmp(e, "2") ? 2 : rt_knob("REPORT_AT_SUBMIT", "1");
-        rt_log("nvn: timestamp reports written %s (MKW_REPORT_AT_SUBMIT=%d)", on ? "at the submit" : "at the fence", on);
+        rt_log("nvn: timestamp reports written %s (MTF_REPORT_AT_SUBMIT=%d)", on ? "at the submit" : "at the fence", on);
     }
     return on;
 }
@@ -444,7 +444,7 @@ static void evop_note(const uint8_t *p) {
     else nvn_sub_evop[nvn_sub_nevop++] = p;
 }
 
-// MKW_EARLY_READ (core/memory/memory_early.c): what this submit's GPU work writes in CPU-visible memory, listed by the walk
+// MTF_EARLY_READ (core/memory/memory_early.c): what this submit's GPU work writes in CPU-visible memory, listed by the walk
 // below and watched from the submit (nvnQueueSubmitCommands) with its fence. Under the submit lock.
 NvnEarlyDst nvn_sub_dst[NVN_EARLY_MAX];
 int nvn_sub_ndst;
@@ -574,8 +574,8 @@ static int resolve_deferred(const uint8_t *p, int depth) {   // returns the defe
                      h.op, h.size);
         if (h.op == OP_END) return nd;
         if (ew) early_op(h.op, p + 8);
-        if (subw) nvn_subw_op(h.op, p + 8);   // MKW_EARLY_SUBMASK
-        if (rs) nvn_rs_op(p);                  // MKW_REC_CENSUS=seq
+        if (subw) nvn_subw_op(h.op, p + 8);   // MTF_EARLY_SUBMASK
+        if (rs) nvn_rs_op(p);                  // MTF_REC_CENSUS=seq
         switch (h.op) {
         case OP_JUMP:
             memcpy(&p, p + 8, 8);

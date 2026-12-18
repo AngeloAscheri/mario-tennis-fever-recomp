@@ -1,4 +1,4 @@
-// MKW_REC_CENSUS=fixed (diagnosis, default off): what the fixed recordings hold, the ones the game calls again and
+// MTF_REC_CENSUS=fixed (diagnosis, default off): what the fixed recordings hold, the ones the game calls again and
 // again (CallCommands / CopyCommands of a handle first called over 1 s before). In a split-screen race 71-72 % of the
 // draws of the big submits come from them; translating each once and reusing its Vulkan packets
 // is only possible for what a recording sets itself before its first draw
@@ -39,9 +39,9 @@ static int nlogged;
 int nvn_rf_on(void) {
     static int on = -1;
     if (on < 0) {
-        const char *v = cfg_get("MKW_REC_CENSUS");   // a diagnosis: cfg_get, no cfg.c row
+        const char *v = cfg_get("MTF_REC_CENSUS");   // a diagnosis: cfg_get, no cfg.c row
         on = v && !strcmp(v, "fixed");
-        if (on) rt_log("nvn: fixed-recording census on (MKW_REC_CENSUS=fixed)");
+        if (on) rt_log("nvn: fixed-recording census on (MTF_REC_CENSUS=fixed)");
     }
     return on;
 }

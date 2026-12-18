@@ -3,15 +3,15 @@
 // (runtime/ui/kit: 1080 high), every frame, and asks the shell to move through ShellCtx. Pages read and change state
 // only through the runtime's UI-free logic (cfg, setup, update, mods, players, lastrun, tools...), never by drawing
 // ImGui windows of their own.
-#ifndef MKW_UI_PAGES_H
-#define MKW_UI_PAGES_H
+#ifndef MTF_UI_PAGES_H
+#define MTF_UI_PAGES_H
 
 #include "kit.h"
 
 struct ShellCtx {
     // Push a page by id: "home", "settings", "settings/<tab>", "mods", "mods/<mod folder>", "get_mods",
     // "get_mods/<GameBanana mod id>", "mod:<mod folder>/<page>"
-    // (a page a mod registered through mkw_ui.h, e.g. "mod:photo-mode/options"), "setup", "update", "profiles",
+    // (a page a mod registered through mtf_ui.h, e.g. "mod:photo-mode/options"), "setup", "update", "profiles",
     // "whats_new", "about", "tools". An unknown id is logged and ignored.
     void (*open)(void *self, const char *page_id);
     void (*back)(void *self);   // pop; on the root page it does nothing

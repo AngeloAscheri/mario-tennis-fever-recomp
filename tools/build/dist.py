@@ -9,7 +9,7 @@ not go in: the setup builds it (sm86/spec/spec.py). Every download is pinned by 
 mismatch stops.
 
 Layout of build/dist/<target>/ (after build.py --dist):
-    mkw, mkwgame.id                 the runtime (mkw.exe and its DLLs on Windows; mkwgame.* comes from the setup)
+    mtf, mtfgame.id                 the runtime (mtf.exe and its DLLs on Windows; mtfgame.* comes from the setup)
     setup/python, setup/zig, setup/glslc
     setup/clang/                    (Linux x86-64, Windows) LLVM's own clang of zig's version: llvm_clang.py
     setup/src/                      recomp/, sm86/, tools/{build,prepare,romfs,shaders}, runtime/{cpu,core/boot/gamelib.h}
@@ -138,7 +138,7 @@ SOURCES = ["recomp", "sm86", "tools/build/build.py", "tools/build/icon.py", "too
            "tools/shaders/pipeline_pairs.py", "tools/shaders/pack.py",
            "runtime/cpu",
            "runtime/core/boot/gamelib.h"]  # fmt: skip
-# Windows DLLs mkw.exe needs beside it (build/win/deps/bin, tools/build/windeps.py); vulkan-1.dll is the driver's.
+# Windows DLLs mtf.exe needs beside it (build/win/deps/bin, tools/build/windeps.py); vulkan-1.dll is the driver's.
 WIN_DLLS = ["SDL3.dll", "libopus-0.dll", "libusb-1.0.dll"]   # libusb: SDL3.dll loads it (windeps.py)
 
 
@@ -261,7 +261,7 @@ def main() -> None:
     ap.add_argument("--check", action="store_true", help="list what would be fetched and copied; change nothing")
     args = ap.parse_args()
     out = ROOT / "build/dist" / args.target
-    exe = out / ("mkw.exe" if args.target == "windows" else "mkw")
+    exe = out / ("mtf.exe" if args.target == "windows" else "mtf")
     if args.check:
         for name, (url, want) in PINS[args.target].items():
             print(f"{name}: {url} {want}")

@@ -6,5 +6,5 @@
 void ui_id_check_init(void);
 
 // Just before ImGui::NewFrame (which resets the count): logs, once per ID, a conflict found under the mouse last frame
-// with its window and `where` (the page), so the next mkw.log names the screen to fix.
+// with its window and `where` (the page), so the next mtf.log names the screen to fix.
 void ui_id_check(const char *where);

@@ -1,10 +1,10 @@
 // The native Mods page (pages.h pages::mods): mods_view.cpp's page over the runtime's own mods logic
-// (ui/launcher/mods.h: the scan of <game>/mods, MODS in mkw.ini, import.py and merge.py, the conflicts), exactly the
+// (ui/launcher/mods.h: the scan of <game>/mods, MODS in mtf.ini, import.py and merge.py, the conflicts), exactly the
 // calls the classic Mods page makes (ui/launcher/launcher.cpp page_mods), which stays as it is.
 //
-// Options: a mod that registered a page "options" through mkw_ui.h opens it as the shell's page
-// "mod:<folder>/options" (shell_modpage.h); any other mod with a plugin gets the older page (mkw_plugin.h MkwPage,
-// its mkw_mod_page export), which ui/launcher/mod_page.cpp loads and draws with Dear ImGui's own widgets: here in a
+// Options: a mod that registered a page "options" through mtf_ui.h opens it as the shell's page
+// "mod:<folder>/options" (shell_modpage.h); any other mod with a plugin gets the older page (mtf_plugin.h MkwPage,
+// its mtf_mod_page export), which ui/launcher/mod_page.cpp loads and draws with Dear ImGui's own widgets: here in a
 // window of the host's context over the page's area, so it takes the pointer and the keys the host hands to Dear
 // ImGui, not the kit's focus.
 //
@@ -141,7 +141,7 @@ class RuntimeMods final : public ModsSource {
     void Enter() override {
         info_.clear(); // counted and read again: the folders may have changed while the page was away
         mods_refresh(shell_exe_dir());
-        if (!getenv("MKW_LAUNCHER_NO_MERGE")) mods_merge_start(shell_exe_dir()); // (tests: a tree merged beforehand)
+        if (!getenv("MTF_LAUNCHER_NO_MERGE")) mods_merge_start(shell_exe_dir()); // (tests: a tree merged beforehand)
     }
 
     void Poll() override {
@@ -179,10 +179,10 @@ class RuntimeMods final : public ModsSource {
             if (it == info_.end()) it = info_.emplace(item.name, ReadInfo(item.name, item.folder)).first;
             item.files = it->second.files;
             item.gb = it->second.meta;
-            if (it->second.theme) { // on: the theme in use (mkw.ini [ui] theme), not a mod the game loads
+            if (it->second.theme) { // on: the theme in use (mtf.ini [ui] theme), not a mod the game loads
                 item.theme = true, item.theme_dark = it->second.dark;
                 std::copy(it->second.swatch, it->second.swatch + 3, item.swatch);
-                item.enabled = cfg_value("MKW_UI_THEME") == "mod:" + item.name;
+                item.enabled = cfg_value("MTF_UI_THEME") == "mod:" + item.name;
             }
             out.push_back(std::move(item));
         }
@@ -192,7 +192,7 @@ class RuntimeMods final : public ModsSource {
     void Toggle(const std::string &name, bool on) override {
         const auto it = info_.find(name);
         if (it != info_.end() && it->second.theme) { // the look changes at once; off: its own base, light or dark
-            cfg_set("MKW_UI_THEME", on ? ("mod:" + name).c_str() : it->second.dark ? "dark" : "light");
+            cfg_set("MTF_UI_THEME", on ? ("mod:" + name).c_str() : it->second.dark ? "dark" : "light");
             return;
         }
         mods_toggle(name.c_str(), on ? 1 : 0);
@@ -208,7 +208,7 @@ class RuntimeMods final : public ModsSource {
         ModsImport imp;
         if (!rt_game_present()) imp.blocked = menu_text(UI_LAUNCH_FILES_MISSING);
         else if (!shell_has_tools()) imp.blocked = menu_text(UI_LAUNCH_NO_TOOLS);
-        const char *ack = cfg_get("MKW_MODS_ACK");
+        const char *ack = cfg_get("MTF_MODS_ACK");
         imp.risk_acked = ack && !strcmp(ack, "1");
         const ::ModsState ms = mods_state();
         if (ms.running) {
@@ -258,7 +258,7 @@ class RuntimeMods final : public ModsSource {
     void SetImportName(const std::string &name) override { snprintf(mods_name_buf(), MOD_NAME_MAX, "%s", name.c_str()); }
 
     void AckRisk() override {
-        cfg_set("MKW_MODS_ACK", "1");
+        cfg_set("MTF_MODS_ACK", "1");
         cfg_save();
     }
 

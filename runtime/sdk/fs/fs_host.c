@@ -30,7 +30,7 @@
 #include "platform/platform.h"
 #include "romfs_path.h"
 
-#define MKW_APPLICATION_ID 0x0100f2c0115b6000ull
+#define MTF_APPLICATION_ID 0x0100f2c0115b6000ull
 #define FILE_BASE 0x200000000ull
 #define DIR_BASE 0x300000000ull
 #define NFILES 1024
@@ -658,7 +658,7 @@ void fs_host_migrate_profile(const char *from, const char *to) {
 // commit swaps whole directories by renaming them (see "save transactions"), and a rename moves the link, not the
 // folder it points to, and cannot cross drives: the first commit would leave a plain folder where the link was and the
 // synced folder would get no more saves. Then the committed save is the target itself, and the staging (new, ready-<n>,
-// old) goes beside it, in a hidden .mkw-save-tx-<uid> on the same drive. The working copy and save-backup stay in the
+// old) goes beside it, in a hidden .mtf-save-tx-<uid> on the same drive. The working copy and save-backup stay in the
 // profile: they are only copied to and from. 1 when the save folder is elsewhere.
 static int save_follow_link(const char *save_dir, const char *uid) {
     char real[1100];
@@ -674,7 +674,7 @@ static int save_follow_link(const char *save_dir, const char *uid) {
         return 0;
     const char *slash = strrchr(real, '/'), *back = strrchr(real, '\\');
     if (back > slash) slash = back;
-    need(slash != NULL && snprintf(tx_root, sizeof tx_root, "%.*s/.mkw-save-tx-%s", (int)(slash - real), real, uid) <
+    need(slash != NULL && snprintf(tx_root, sizeof tx_root, "%.*s/.mtf-save-tx-%s", (int)(slash - real), real, uid) <
                               (int)sizeof tx_root, "save path");
     rt_log("fs: the save folder %s is a link to %s; commits are staged in %s", save_root, real, tx_root);
     snprintf(save_root, sizeof save_root, "%s", real);
@@ -832,7 +832,7 @@ static uint32_t mount_save(const char *name, const uint64_t *uid) {
 
 static uint8_t save_exists(uint64_t application, const uint64_t *uid) {
     ready();
-    return application == MKW_APPLICATION_ID && my_uid(uid);
+    return application == MTF_APPLICATION_ID && my_uid(uid);
 }
 
 // Other titles' save data (data-link bonuses) is not present on this host.
@@ -969,12 +969,12 @@ static int64_t host_read_at(PlatFile *f, void *buf, uint32_t n, uint64_t off) {
     return got < 0 ? -1 : got;
 }
 
-// MKW_UNLOCK_ALL (core/hacks/unlock.c): Play/account.sav's working copy edited once a session, before the game's first
+// MTF_UNLOCK_ALL (core/hacks/unlock.c): Play/account.sav's working copy edited once a session, before the game's first
 // read of it; the committed save changes only when the game saves.
 static void unlock_on_open(const char *host_path, int kind) {
     static int done;
     size_t n = strlen(host_path);
-    if (done || n < 16 || strcmp(host_path + n - 16, "Play/account.sav") || !cfg_bool("MKW_UNLOCK_ALL")) return;
+    if (done || n < 16 || strcmp(host_path + n - 16, "Play/account.sav") || !cfg_bool("MTF_UNLOCK_ALL")) return;
     done = 1;
     if (kind != M_SAVE) {
         rt_log("unlock: account.sav opened from a read-only mount: not edited");
@@ -990,7 +990,7 @@ static void unlock_on_open(const char *host_path, int kind) {
 static uint32_t open_file(uint64_t *out, const char *path, int mode) {
     presence_file_opened(path);   // core/presence: what the Discord profile says the player does
     if (romfs_owns(path)) {
-        skip_file_opened(path);   // core/hacks/skip.c: MKW_SKIP_MOVIES
+        skip_file_opened(path);   // core/hacks/skip.c: MTF_SKIP_MOVIES
         return romfs_open(out, path, mode);
     }
     fs_trace(mode & FS_OPEN_WRITE ? "write" : "read", path);
@@ -1486,7 +1486,7 @@ static uint64_t probe_romfs(void) {
     uint64_t first = 0;
     while (first < count && !romfs_source_path(first, any, sizeof any)) first++;
     if (first == count) {   // a .nx package: every row is read through its blocks, no host bytes to compare with
-        rt_log("probe-fs: %llu RomFS files, all inside a .nx package: reads not compared (mkw --unpack checks them)",
+        rt_log("probe-fs: %llu RomFS files, all inside a .nx package: reads not compared (mtf --unpack checks them)",
                (unsigned long long)count);
         return count;
     }
@@ -1568,7 +1568,7 @@ static uint64_t probe_romfs(void) {
     CHECK(write_open == FS_R_UNSUPPORTED_OPEN && write_existing == FS_R_UNSUPPORTED_OPEN,
           "write open -> %#x/%#x, expected 0x6402", write_open, write_existing);
 
-    // Overlays (MKW_ROMFS_PATCHES, MKW_ROMFS_MODS): served in place of the original, added files and their folders
+    // Overlays (MTF_ROMFS_PATCHES, MTF_ROMFS_MODS): served in place of the original, added files and their folders
     // exist, bytes equal the overlay file.
     size_t nov = romfs_overlay_count(), ovok = 0;
     for (size_t k = 0; k < nov; k++) {
@@ -1782,7 +1782,7 @@ static void probe_save_tx(const uint64_t *uid) {
     committed = pending;
 
     // the read-only mount shows the committed save and refuses changes
-    CHECK(tx_write(a, 99) && RES(S_MOUNT_SAVE_RO, U("ro"), MKW_APPLICATION_ID, U(uid)) == 0 &&
+    CHECK(tx_write(a, 99) && RES(S_MOUNT_SAVE_RO, U("ro"), MTF_APPLICATION_ID, U(uid)) == 0 &&
           tx_read("ro:/tx_a.sav") == committed && RES(S_OPEN_FILE, U(&h), U("ro:/tx_a.sav"), FS_OPEN_WRITE) ==
           FS_R_UNSUPPORTED_OPEN && RES(S_CREATE_FILE, U("ro:/x"), 0) == FS_R_UNSUPPORTED_OPEN &&
           RES(S_RENAME_FILE, U("save:/tx_a.sav"), U("ro:/y")) == FS_R_INVALID_PATH, "MountSaveDataReadOnly");
@@ -1808,7 +1808,7 @@ static void probe_save_tx(const uint64_t *uid) {
 static void probe_migrate(void) {
     char tmp[PLAT_PATH_MAX], root[PLAT_PATH_MAX * 2], from[PATH_CAP], to[PATH_CAP], p[PATH_CAP], q[PATH_CAP];
     need(plat_temp_dir(tmp, sizeof tmp), "temporary directory");
-    snprintf(root, sizeof root, "%s/mkw-probe-migrate-%u", tmp, plat_process_id());
+    snprintf(root, sizeof root, "%s/mtf-probe-migrate-%u", tmp, plat_process_id());
     remove_tree(root);
     snprintf(from, sizeof from, "%s/profile", root);
     snprintf(to, sizeof to, "%s/recompdata/profile", root);
@@ -1855,7 +1855,7 @@ static void probe_migrate(void) {
 static void probe_storage(void) {
     char tmp[PLAT_PATH_MAX * 3], dir[PLAT_PATH_MAX * 3 + 64];
     need(plat_temp_dir(tmp, sizeof tmp), "temporary directory");
-    snprintf(dir, sizeof dir, "%s/mkw-probe-fs-%u", tmp, plat_process_id());
+    snprintf(dir, sizeof dir, "%s/mtf-probe-fs-%u", tmp, plat_process_id());
     remove_tree(dir);
     fs_host_set_profile(dir);
     uint64_t uid[2], other[2], h = 0, h2 = 0, d = 0, l = 0;
@@ -1871,9 +1871,9 @@ static void probe_storage(void) {
     CHECK(RES(S_MOUNT_SAVE, U("save"), U(other)) == FS_R_TARGET_NOT_FOUND, "MountSaveData for another user");
     CHECK(RES(S_MOUNT_SAVE, U("save"), U(uid)) == 0, "MountSaveData");
     CHECK(RES(S_MOUNT_SAVE, U("save"), U(uid)) == FS_R_ALREADY_EXISTS, "MountSaveData twice");
-    CHECK((CALL(S_SAVE_EXISTS, MKW_APPLICATION_ID, U(uid)) & 0xff) == 1 &&
-          (CALL(S_SAVE_EXISTS, MKW_APPLICATION_ID + 0x1000, U(uid)) & 0xff) == 0, "IsSaveDataExisting");
-    CHECK(RES(S_MOUNT_SAVE_RO, U("other"), MKW_APPLICATION_ID + 0x1000, U(uid)) == FS_R_TARGET_NOT_FOUND,
+    CHECK((CALL(S_SAVE_EXISTS, MTF_APPLICATION_ID, U(uid)) & 0xff) == 1 &&
+          (CALL(S_SAVE_EXISTS, MTF_APPLICATION_ID + 0x1000, U(uid)) & 0xff) == 0, "IsSaveDataExisting");
+    CHECK(RES(S_MOUNT_SAVE_RO, U("other"), MTF_APPLICATION_ID + 0x1000, U(uid)) == FS_R_TARGET_NOT_FOUND,
           "MountSaveDataReadOnly of another title");
     CHECK(!fs_save_busy(), "idle at start");
 

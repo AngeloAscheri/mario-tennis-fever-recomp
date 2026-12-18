@@ -1,4 +1,4 @@
-// Frame generation (MKW_FRAMEGEN=off|auto|2|3|4|120, off by default: the console does not do it): frames made between
+// Frame generation (MTF_FRAMEGEN=off|auto|2|3|4|120, off by default: the console does not do it): frames made between
 // the game's, from its last two, so a game at 30 fps is shown at 60 (2x) and one at 60 at 120 on a fast display.
 // MKW hands out no motion vectors, so the motion comes from the pictures (optical flow), on the present thread and the
 // GPU only: nothing on the game thread or the replay thread (docs/project/roadmap.md).
@@ -97,13 +97,13 @@ static struct {
     Img hlp, hhlp, hpicp;
     int hl_okp, hp_okp;
     VkImage hl_dump;   // this frame's picture without the HUD (the dump reads it after the swap)
-    // fg_hud.comp: the game frame's HUD over the made frames (MKW_FG_HUD=own, the default)
+    // fg_hud.comp: the game frame's HUD over the made frames (MTF_FG_HUD=own, the default)
     VkDescriptorSetLayout hdsl;
     VkPipelineLayout hlayout;
     VkPipeline hud;
     int hud_tried;
     uint64_t hl_given, hl_missing, hud_frames;
-    int hl_last;   // the last frame had one (MKW_FG_DUMP writes it)
+    int hl_last;   // the last frame had one (MTF_FG_DUMP writes it)
     int hw, hh;
     VkFormat hfmt;
     int mv_w, mv_h;
@@ -115,7 +115,7 @@ static struct {
     int have_jitter;
     // pacing (the present thread)
     uint64_t last_at, interval, frames, made_total;
-    int logged_mult, auto_m;   // auto_m: MKW_FRAMEGEN=auto's factor now (mult_now)
+    int logged_mult, auto_m;   // auto_m: MTF_FRAMEGEN=auto's factor now (mult_now)
     int ui_paused, ui_logged;  // vk_fg_frame: a menu frame shown as it is (vk_tmp_fg_ui_frame), the lines logged
     uint64_t ui_frames;
     // the GPU time of each slot's command buffer (two timestamps), read when the slot comes round again: the made
@@ -146,7 +146,7 @@ static VkPipeline make_pipeline(VkCtx *c, VkPipelineLayout layout, const uint32_
     return p;
 }
 
-// MKW_FG_LAMBDA, MKW_FG_BIAS (tuning, with --probe-framegen): the search's cost per pixel of motion and for leaving
+// MTF_FG_LAMBDA, MTF_FG_BIAS (tuning, with --probe-framegen): the search's cost per pixel of motion and for leaving
 // zero, in mean luma difference per patch texel
 static float knob(const char *name, float def) {
     const char *e = cfg_get(name);
@@ -251,8 +251,8 @@ static int init(VkCtx *c) {
     }
     for (int i = 0; i < SLOTS; i++)
         if (vkCreateFence(c->device, &fi, NULL, &F.fence[i]) != VK_SUCCESS) return 0;
-    F.lambda = knob("MKW_FG_LAMBDA", 0.0001f);
-    F.bias = knob("MKW_FG_BIAS", 0.003f);
+    F.lambda = knob("MTF_FG_LAMBDA", 0.0001f);
+    F.bias = knob("MTF_FG_BIAS", 0.003f);
     F.interval = 1000000000ull / 60;
     return F.ok = 1;
 }
@@ -354,7 +354,7 @@ static int ensure_fsr_motion(VkCtx *c, int w, int h) {
     free_img(c, &F.fsr_mv);
     F.mv_w = F.mv_h = 0;
     VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    const char *dump_inputs = cfg_get("MKW_FG_DUMP_INPUTS");
+    const char *dump_inputs = cfg_get("MTF_FG_DUMP_INPUTS");
     if (dump_inputs && strcmp(dump_inputs,"0")) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if (!make_img(c, &F.fsr_mv, (uint32_t)w, (uint32_t)h, VK_FORMAT_R16G16_SFLOAT, usage)) return 0;
     F.mv_w = w, F.mv_h = h;
@@ -626,13 +626,13 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
     F.luma_ok[cur] = 0;
     const uint32_t qw = ((uint32_t)cw + 3) / 4, qh = ((uint32_t)ch + 3) / 4, gw = grid(cw), gh = grid(ch);
     const int colour[4] = {1, 1, 0, 0}, level[4] = {0, 4, 0, 0};
-    // DLSS Frame Generation or FSR 3.1 frame generation (MKW_FG_ENGINE, vk_temporal.c) in the place of the optical flow,
+    // DLSS Frame Generation or FSR 3.1 frame generation (MTF_FG_ENGINE, vk_temporal.c) in the place of the optical flow,
     // from the same game frame's depth, motion vectors and camera; the flow below when they cannot
     int eng = fg_engine();
-    // MKW_FG_TEST=copy (measuring): the made frames are copies of the game's, so the present cadence is frame
+    // MTF_FG_TEST=copy (measuring): the made frames are copies of the game's, so the present cadence is frame
     // generation's with next to no GPU work
     static int copy_test = -1;
-    if (copy_test < 0) copy_test = cfg_get("MKW_FG_TEST") && !strcmp(cfg_get("MKW_FG_TEST"), "copy");
+    if (copy_test < 0) copy_test = cfg_get("MTF_FG_TEST") && !strcmp(cfg_get("MTF_FG_TEST"), "copy");
     if (copy_test && made) {
         mem_barrier(cb);
         VkImageCopy ic = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0},
@@ -652,7 +652,7 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
     static int compare_native_mode = -1;
     if (compare_native_mode < 0) compare_native_mode = rt_knob("FG_COMPARE_NATIVE", "0");
     int compare_native = eng == 2 && !hdr && RT_KNOB_ON(compare_native_mode);
-    // FSR interpolation can use the native flow's object motion too. MKW_FG_FLOW_MV is the A/B switch while its
+    // FSR interpolation can use the native flow's object motion too. MTF_FG_FLOW_MV is the A/B switch while its
     // confidence gates are tuned; off by default until the hardware comparison.
     static int flow_mv_mode = -1;
     if (flow_mv_mode < 0) flow_mv_mode = rt_knob("FG_FLOW_MV", "0");
@@ -758,10 +758,10 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
         }
         F.hl_last = hlp != NULL;
         F.hl_dump = hlp ? H->img : VK_NULL_HANDLE;
-        // MKW_FG_HUD=own (default): the engine interpolates the pictures without the HUD and fg_hud.comp puts the
+        // MTF_FG_HUD=own (default): the engine interpolates the pictures without the HUD and fg_hud.comp puts the
         // game frame's HUD back over its frames; =engine: the picture with the HUD and the one without it go to the
         // engine (DLSSG.HUDLess, HUDLessColor), which takes the HUD apart itself
-        int own = hlp && strcmp(cfg_value("MKW_FG_HUD"), "engine") != 0 && hud_init(c);
+        int own = hlp && strcmp(cfg_value("MTF_FG_HUD"), "engine") != 0 && hud_init(c);
         const VkTmpPic *in_pic = own ? &hl : &bb, *in_hl = own ? NULL : hlp;
         if (mv_ready && of_wanted && !fgin.reset && vk_of_init(c->of_queue, c->of_family)) {
             // The motion must describe the scene that FSR interpolates. Searching the full picture makes the static
@@ -915,7 +915,7 @@ int vk_fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int crop
 // refreshes. The game runs at 60 / iv fps (its present interval, from the measured frame interval); m frames of it
 // at hz fit when hz * iv / (60 * m) is a whole number. 20 fps x2 on 60 Hz is 40 fps, frames held 1, 2, 1, 2
 // refreshes: judder (Adrià 15/11/2026); 20 x3 and 15 x4 are 60, 15 x2 is 30. hz unknown: taken as fitting.
-// The game's interval in vsync ticks of MKW_LOGIC_HZ (1/60 s by default; game.c frame_logic_hz): what it asked NVN for
+// The game's interval in vsync ticks of MTF_LOGIC_HZ (1/60 s by default; game.c frame_logic_hz): what it asked NVN for
 // (game.c), not a measure. lhz120tt2: read as 1/60 s at 120 Hz, interval 6 (20 fps) looked like 10 fps and got 4x
 // on a 60 Hz screen, whose GPU time pushed the interval up again. The average in F.interval lags ~8
 // frames behind a change (fga2: 41.9 ms at 20 fps), and steps between display times grow when a frame is late: a
@@ -936,10 +936,10 @@ static int fits(int m) {
 // provider that made none retains the existing native-flow fallback at its full requested factor.
 static int provider_made(int got, int fallback_made) { return got > 0 ? got : fallback_made; }
 
-static int vrr(void) { return cfg_bool("MKW_VRR"); }
+static int vrr(void) { return cfg_bool("MTF_VRR"); }
 
 static int fg_engine(void) {
-    const char *v = cfg_value("MKW_FG_ENGINE");
+    const char *v = cfg_value("MTF_FG_ENGINE");
     return !strcmp(v, "dlss") ? 1 : !strcmp(v, "fsr3") ? 2 : 0;
 }
 
@@ -1011,11 +1011,11 @@ static int mult_choice(int *fallback) {
     if (bench < 0) bench = rt_knob("FG_BENCH", "1");
     *fallback = 0;
     if (!RT_KNOB_ON(bench)) return 0;
-    const char *v = cfg_value("MKW_FRAMEGEN");
+    const char *v = cfg_value("MTF_FRAMEGEN");
     if (!strcmp(v, "off") || turbo_speed() > 1 || ov_movie_playing()) return 0;
-    // MKW_FG_AB=ab (measuring): frame generation off in the MKW_AB blocks A, on in B, within one race
+    // MTF_FG_AB=ab (measuring): frame generation off in the MTF_AB blocks A, on in B, within one race
     static int ab = -1;
-    if (ab < 0) ab = cfg_get("MKW_FG_AB") && !strcmp(cfg_get("MKW_FG_AB"), "ab");
+    if (ab < 0) ab = cfg_get("MTF_FG_AB") && !strcmp(cfg_get("MTF_FG_AB"), "ab");
     if (ab && !rt_ab()) return 0;
     int cap = provider_mult();
     *fallback = choose_mult(v, VK_FG_MAX);
@@ -1024,24 +1024,24 @@ static int mult_choice(int *fallback) {
 
 static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 
-int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0; }
+int vk_fg_wanted(void) { return strcmp(cfg_value("MTF_FRAMEGEN"), "off") != 0; }
 
 // The menu's note: the selected factor does not split this screen's refreshes evenly at the game's rate now.
 int vk_fg_uneven(void) {
-    const char *v = cfg_value("MKW_FRAMEGEN");
+    const char *v = cfg_value("MTF_FRAMEGEN");
     if (!strcmp(v, "off") || !strcmp(v, "auto") || vrr() || !F.frames) return 0;
     int m = mult_now();
     return m >= 2 && !fits(m);
 }
 
-// MKW_FG_DUMP=<counter> (checking, with MKW_FG_DUMP_DIR, default "."): from that generation counter onward,
+// MTF_FG_DUMP=<counter> (checking, with MTF_FG_DUMP_DIR, default "."): from that generation counter onward,
 // four in a row as g<n>.png and the first frame made before each as m<n>.png, read back on the present thread (it
 // waits for the GPU then): tools/imagen/fg_check.py takes three g in a row (the made frame between the first and the
-// third against the second). MKW_FG_COMPARE_NATIVE=1 in an SDR FSR run also writes r<n>.png, the diagnostic native
-// synthesis at t=0.5 from the same two source pictures; it is never presented. MKW_SHOTS reads the game's pictures,
+// third against the second). MTF_FG_COMPARE_NATIVE=1 in an SDR FSR run also writes r<n>.png, the diagnostic native
+// synthesis at t=0.5 from the same two source pictures; it is never presented. MTF_SHOTS reads the game's pictures,
 // black on some machines; these are what is shown. The counter can include pre-race pictures: the capture log gives
 // its source game frame, reset and hardware-flow state. The host readback pages are touched 120 frames beforehand.
-// MKW_FG_DUMP_AFTER=<seconds> instead uses MKW_SEQ_UNTIL's watched event, with a two-second readback warmup.
+// MTF_FG_DUMP_AFTER=<seconds> instead uses MTF_SEQ_UNTIL's watched event, with a two-second readback warmup.
 uint64_t vk_fg_game_frame;   // the game frame vk_fg_frame is called for (vk_backend.c present_main)
 VkFormat vk_fg_src_format = VK_FORMAT_R8G8B8A8_UNORM;   // that frame's picture format (vk_backend.c)
 VkFormat vk_fg_out_format = VK_FORMAT_R8G8B8A8_UNORM;   // the format of the frames vk_fg_frame handed out
@@ -1071,9 +1071,9 @@ static struct {
 static int dump_record(VkCommandBuffer cb, const VkImage *out, int n, int w, int h, VkImage native_ref) {
     if (!D.initialized) {
         D.initialized = 1;
-        const char *e = cfg_get("MKW_FG_DUMP");
+        const char *e = cfg_get("MTF_FG_DUMP");
         D.at = e && atoll(e) > 0 ? (uint64_t)atoll(e) : UINT64_MAX;
-        const char *after = cfg_get("MKW_FG_DUMP_AFTER");
+        const char *after = cfg_get("MTF_FG_DUMP_AFTER");
         char *end;
         double seconds = after ? strtod(after, &end) : 0;
         if (after && end != after && !*end && seconds >= .001 && seconds <= 3600) {
@@ -1081,7 +1081,7 @@ static int dump_record(VkCommandBuffer cb, const VkImage *out, int n, int w, int
             D.at = UINT64_MAX;
         }
     }
-    const char *raw_env = cfg_get("MKW_FG_DUMP_INPUTS");
+    const char *raw_env = cfg_get("MTF_FG_DUMP_INPUTS");
     int raw_inputs = raw_env && strcmp(raw_env,"0");
     VkDeviceSize part = (VkDeviceSize)w * h * (raw_inputs ? 28 : 20) + 64;
     int awaiting_after = D.after_us && D.at == UINT64_MAX;
@@ -1104,7 +1104,7 @@ static int dump_record(VkCommandBuffer cb, const VkImage *out, int n, int w, int
         }
         D.map = info.pMappedData;
         // A 4K batch maps over 500 MiB. Fault its host pages before the requested sequence, so allocation does not
-        // reset temporal history between the captured frames. This path exists only with MKW_FG_DUMP enabled.
+        // reset temporal history between the captured frames. This path exists only with MTF_FG_DUMP enabled.
         memset(D.map, 0, (size_t)D.size);
         vmaFlushAllocation(c->vma, D.alloc, 0, VK_WHOLE_SIZE);
         D.prewarmed_us = seqwatch_since_us();
@@ -1183,7 +1183,7 @@ static void dump_write(VkFence fence) {
     VkCtx *c = vk_ctx();
     vkWaitForFences(c->device, 1, &fence, VK_TRUE, 5000000000ull);
     vmaInvalidateAllocation(c->vma, D.alloc, 0, VK_WHOLE_SIZE);
-    const char *dir = cfg_get("MKW_FG_DUMP_DIR") ? cfg_get("MKW_FG_DUMP_DIR") : ".";
+    const char *dir = cfg_get("MTF_FG_DUMP_DIR") ? cfg_get("MTF_FG_DUMP_DIR") : ".";
     char path[1024];
     size_t px = (size_t)D.w * D.h * 4;
     for (int f = 0; f < DUMP_N; f++)
@@ -1412,16 +1412,16 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
     VkCommandBuffer xcb = F.split ? F.xcb[slot] : VK_NULL_HANDLE;
     if (xcb) vkResetCommandBuffer(xcb, 0), vkBeginCommandBuffer(xcb, &bi);
     F.rec_x = xcb;
-    // MKW_FG_OCCUPANCY="priority,throttling" (VK_NV_compute_occupancy_priority; "off"): the generation's compute
+    // MTF_FG_OCCUPANCY="priority,throttling" (VK_NV_compute_occupancy_priority; "off"): the generation's compute
     // takes fewer of the GPU's SMs beside the game's work. The game waits for its GPU work inside its frame, and a
     // generation of 2.5 ms beside it pushed game frames past 20 ms in proportion to its GPU time (a synthetic load
     // of the same length did too: flow-load3, 15/11/2026)
     if (c->has_occupancy) {
         static PFN_vkCmdSetComputeOccupancyPriorityNV setocc;
         static float op = -1, ot;
-        static int ab;   // "ab:priority,throttling": in the MKW_AB blocks B only
+        static int ab;   // "ab:priority,throttling": in the MTF_AB blocks B only
         if (op < 0) {
-            const char *e = cfg_get("MKW_FG_OCCUPANCY");
+            const char *e = cfg_get("MTF_FG_OCCUPANCY");
             op = 0.25f, ot = 0.0f;
             if (e && !strncmp(e, "ab:", 3)) ab = 1, e += 3;
             if (e && !strcmp(e, "off")) op = 0;
@@ -1462,8 +1462,8 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
                                     .value = F.xval + 1, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
                               fs = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = F.fsem,
                                     .value = F.fval + 1, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-        static int xwait = -1;   // MKW_FG_XWAIT=0 (measuring only, unsafe): the copies do not wait for the last generation
-        if (xwait < 0) xwait = !(cfg_get("MKW_FG_XWAIT") && !strcmp(cfg_get("MKW_FG_XWAIT"), "0"));
+        static int xwait = -1;   // MTF_FG_XWAIT=0 (measuring only, unsafe): the copies do not wait for the last generation
+        if (xwait < 0) xwait = !(cfg_get("MTF_FG_XWAIT") && !strcmp(cfg_get("MTF_FG_XWAIT"), "0"));
         VkSubmitInfo2 xsi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = F.fval && xwait ? 1u : 0u,
                              .pWaitSemaphoreInfos = &xw, .commandBufferInfoCount = 1, .pCommandBufferInfos = &xi,
                              .signalSemaphoreInfoCount = 1, .pSignalSemaphoreInfos = &xs};
@@ -1500,7 +1500,7 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
     // under the turbo frame generation is off)
     *step = (uint64_t)(game_ticks() * (1e9 / frame_logic_hz())) / (uint64_t)n;
     F.frames++, F.made_total += (uint64_t)(n - 1);
-    if (n != F.logged_mult || F.frames % (cfg_get("MKW_FG_LOG_EVERY") && atoll(cfg_get("MKW_FG_LOG_EVERY")) > 0 ? (uint64_t)atoll(cfg_get("MKW_FG_LOG_EVERY")) : 1800) == 0) {   // ~1 min at 30 fps
+    if (n != F.logged_mult || F.frames % (cfg_get("MTF_FG_LOG_EVERY") && atoll(cfg_get("MTF_FG_LOG_EVERY")) > 0 ? (uint64_t)atoll(cfg_get("MTF_FG_LOG_EVERY")) : 1800) == 0) {   // ~1 min at 30 fps
         F.logged_mult = n;
         rt_log("vk: frame generation %dx: game frame every %.1f ms, %llu frames made over %llu game frames; GPU per game "
                "frame %.2f ms mean, %.2f max, %u longer than a step (%.1f ms); without the HUD %llu, HUD seen %llu", n,

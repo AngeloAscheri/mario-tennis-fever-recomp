@@ -44,7 +44,7 @@ game bytes).
 ## 3. First run
 
 ```
-uv run tools/run/boot.py            # builds build/mkw (~5-10 min the first time) and runs it to its first stop
+uv run tools/run/boot.py            # builds build/mtf (~5-10 min the first time) and runs it to its first stop
 ```
 
 It ends with "reached:" (how far the game got) and "stopped:" (why it stopped), in plain words. That stop is the

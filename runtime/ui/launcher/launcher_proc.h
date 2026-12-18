@@ -1,5 +1,5 @@
 // The launcher's child processes (ui/launcher/launcher_proc.cpp): SDL_CreateProcess, SDL_WaitProcess and
-// SDL_ReadProcess with the same arguments, but on Windows without a console window. mkw.exe is a GUI program (no
+// SDL_ReadProcess with the same arguments, but on Windows without a console window. mtf.exe is a GUI program (no
 // console), so each console program it starts (python.exe, and through it uv, git, clang...) would open its own;
 // SDL only hides it for background processes, whose exit code it then reports as 0: these read the real one.
 #pragma once

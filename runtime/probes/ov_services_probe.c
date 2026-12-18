@@ -1,4 +1,4 @@
-// --probe-services, the overrides only MKW imports (ov_mkw_list.h): the offline network services answer as a console
+// --probe-services, the overrides only MKW imports (ov_services_list.h): the offline network services answer as a console
 // with no network, the account's network service account stays unavailable, oe and time give MKW's version, scale and
 // clock answers, the touch screen reads no touches, and the VP9 decoder (ov_codec.c) decodes frames this probe encodes
 // with libvpx, through the player's call sequence: image pools, slots, Submit, Acquire, a sync point event, the frame's
@@ -84,27 +84,27 @@ static void probe_offline(void) {
     printf("net: nifm, friends, ldn and nsd answer as a console with no network: %d of %d results as expected\n",
            (int)(sizeof cases / sizeof *cases) - bad, (int)(sizeof cases / sizeof *cases));
 
-    // MKW_LAN=1: a local network request is connected and reports an address; an internet one stays unavailable
-    plat_setenv("MKW_LAN", "1");
+    // MTF_LAN=1: a local network request is connected and reports an address; an internet one stays unavailable
+    plat_setenv("MTF_LAN", "1");
     CALL("nifm::SetLocalNetworkMode", 0);
-    CHECK(CALL("nifm::IsNetworkAvailable") == 0, "MKW_LAN: an internet request stays unavailable");
+    CHECK(CALL("nifm::IsNetworkAvailable") == 0, "MTF_LAN: an internet request stays unavailable");
     CALL("nifm::SetLocalNetworkMode", 1);
     uint8_t *ip = b;
     memset(b, 0, 0x20);
     int have = !ov_lan_address(b + 0x18, b + 0x1c);   // a machine with no IPv4 address (CI) answers no network
     uint64_t r = CALL("nifm::GetCurrentIpConfigInfo", U(ip), U(ip + 4), U(ip + 8), U(ip + 12), U(ip + 16));
     CHECK(CALL("nifm::IsNetworkAvailable") == 1 && CALL("nifm::HandleNetworkRequestErrorResult") == 0,
-          "MKW_LAN: local network available");
+          "MTF_LAN: local network available");
     CHECK(have ? r == 0 && ip[0] && ip[4] == 255 : (uint32_t)r == NIFM_R_NO_NETWORK,
-          "MKW_LAN: address %u.%u.%u.%u mask %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3], ip[4], ip[5], ip[6], ip[7]);
-    printf("net: MKW_LAN, local network mode connected at %u.%u.%u.%u/%u.%u.%u.%u\n", ip[0], ip[1], ip[2], ip[3],
+          "MTF_LAN: address %u.%u.%u.%u mask %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3], ip[4], ip[5], ip[6], ip[7]);
+    printf("net: MTF_LAN, local network mode connected at %u.%u.%u.%u/%u.%u.%u.%u\n", ip[0], ip[1], ip[2], ip[3],
            ip[4], ip[5], ip[6], ip[7]);
     CALL("nifm::SetLocalNetworkMode", 0);
-    plat_setenv("MKW_LAN", "");
+    plat_setenv("MTF_LAN", "");
 }
 
 // ---- account: the one local user, its network service account unavailable
-static void probe_account_mkw(void) {
+static void probe_account_more(void) {
     int32_t *count = ovp_alloc(16);
     uint64_t *uid = ovp_alloc(16), *handle = ovp_alloc(32);
     uint8_t *flag = ovp_alloc(16);
@@ -129,7 +129,7 @@ static void probe_account_mkw(void) {
 }
 
 // ---- oe, time, touch, nv
-static void probe_system_mkw(void) {
+static void probe_system_more(void) {
     char *version = ovp_alloc(32);
     memset(version, 0x55, 32);
     CALL("oe::GetDisplayVersion", U(version));
@@ -349,7 +349,7 @@ static void probe_socket(void) {
     uint64_t *val = (uint64_t *)(b + 0x88);
     int32_t *pfd = (int32_t *)(b + 0x90);
     void **res = (void **)(b + 0xb0);
-    plat_setenv("MKW_LAN", "1");   // off, probe_offline's table checks main's stub
+    plat_setenv("MTF_LAN", "1");   // off, probe_offline's table checks main's stub
     CALL("socket::SetAllocator", 0);
     CHECK(CALL("socket::internal::Initialize", 4) == 0, "Initialize");
     CHECK(CALL("socket::IsInitialized") == 1, "IsInitialized");
@@ -446,16 +446,16 @@ static void probe_socket(void) {
     CALL("socket::FreeAddrInfo(addrinfo)", 0);
     CALL("socket::FreeAddrInfo", 0);
     CHECK(CALL("socket::Finalize") == 0, "Finalize");
-    plat_setenv("MKW_LAN", "");
+    plat_setenv("MTF_LAN", "");
     CHECK((int)CALL("socket::Socket(int)", AF, DGRAM, UDP) == -1 && CALL("socket::GetLastErrno") == 50,
-          "MKW_LAN off again: Socket -1, ENETDOWN");
+          "MTF_LAN off again: Socket -1, ENETDOWN");
     printf("socket: UDP on loopback port %d through the console's sockaddr, poll, EAGAIN and eventfd\n", port);
 }
 
-void probe_mkw_services(void) {
+void probe_more_services(void) {
     probe_offline();
-    probe_account_mkw();
-    probe_system_mkw();
+    probe_account_more();
+    probe_system_more();
     probe_codec();
     probe_socket();
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the icon of mkw.exe by code (our own: a tennis ball on a court-green rounded square, no art of the game;
+"""Draws the icon of mtf.exe by code (our own: a tennis ball on a court-green rounded square, no art of the game;
 mtf-recomp's, in place of mkw-recomp's checkered flag) and writes it as
 an .ico with PNG images of 256, 48, 32 and 16 pixels. tools/build/build.py --target windows calls it before the
-resource (runtime/platform/mkw.rc names "mkw.ico"); the file is made in build/, never committed. With an .svg name it
+resource (runtime/platform/mtf.rc names "mtf.ico"); the file is made in build/, never committed. With an .svg name it
 writes the same drawing as vector shapes instead (text, so it can be versioned); with a
 .png name, one 256-pixel image (the Linux AppImage's icon, tools/build/release.py); with a .c name, the C source of
 app_icon_set(SDL_Window *), which gives the window a 128-pixel copy (build.py, every target): Wayland compositors with

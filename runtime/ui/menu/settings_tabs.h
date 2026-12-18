@@ -6,7 +6,7 @@
 // The players' tabs first; Advanced (testing and troubleshooting) and Hacks last, drawn dim.
 enum { TAB_SCREEN, TAB_GRAPHICS, TAB_SOUND, TAB_CONTROLS, TAB_GENERAL, TAB_ADVANCED, TAB_HACKS, TAB_COUNT };
 
-void settings_list_gpus(VkInstance inst);   // once: the Vulkan devices the Screen tab offers (MKW_GPU_INDEX)
+void settings_list_gpus(VkInstance inst);   // once: the Vulkan devices the Screen tab offers (MTF_GPU_INDEX)
 void settings_select(int tab);              // that tab at the next layout
 void settings_opened(void);                 // the pages were (re)opened: the first row takes the cursor
 void settings_opened_menu(void);            // the in-game menu opened: no row takes the cursor, "Continue" does
@@ -15,7 +15,7 @@ void settings_hdr_window(void *sdl_window);
 bool settings_modal(void);                  // a confirmation or a key capture is open: B and Esc are its own
 void settings_tabs(float scale, float bottom);   // the tab bar and the shown page; bottom: height kept below it
 void settings_tabs_done(void);              // after the window's own B / Esc handling, each frame
-const char *settings_present_name(const char *mode);   // the menu's name of a MKW_VK_PRESENT mode; NULL for another
+const char *settings_present_name(const char *mode);   // the menu's name of a MTF_VK_PRESENT mode; NULL for another
 
 // Plugin API 6 (plugin/plugin_overlay.cpp): the core tabs (TAB_SCREEN..TAB_HACKS, not the mods') replayed into a
 // recorder (option_rows.h OptSink) instead of ImGui, the same code as the menu's pages. Present thread.

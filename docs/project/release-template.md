@@ -34,5 +34,5 @@ hand: run the new AppImage, then press **Set up** again (the steps already done 
 
 ## Reporting a problem
 
-Open an issue and attach the logs: `logs/mkw.log` (the game), `logs/launcher.log` (the start screen) and
+Open an issue and attach the logs: `logs/mtf.log` (the game), `logs/launcher.log` (the start screen) and
 `logs/setup.log` (the setup's tools), in `~/.local/share/mtf-recomp`.

@@ -1,8 +1,8 @@
 // The "update" page's drawing (update_view.cpp): the runtime's update, as the start screen offers it. It reads a
 // snapshot of launcher_update.h's state the glue (update.cpp) refreshes every frame and answers with what the player
 // asked for; it calls nothing of the runtime, so a test can fill the snapshot and rasterise it.
-#ifndef MKW_UI_UPDATE_VIEW_H
-#define MKW_UI_UPDATE_VIEW_H
+#ifndef MTF_UI_UPDATE_VIEW_H
+#define MTF_UI_UPDATE_VIEW_H
 
 #include <string>
 

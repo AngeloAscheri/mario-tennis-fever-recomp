@@ -1,25 +1,25 @@
-// mkw entry: reserves the guest address space, parses the command line and runs one mode.
+// mtf entry: reserves the guest address space, parses the command line and runs one mode.
 //
-//   mkw [--exefs DIR] [--romfs DIR|FILE.nup|FILE.nx] [--nup FILE] [--profile DIR] <mode>
-//   mkw --unpack PACKAGE DEST [PREFIX...]   a .nup or .nx dump's files written out (sdk/fs/pack_unpack.c)
+//   mtf [--exefs DIR] [--romfs DIR|FILE.nup|FILE.nx] [--nup FILE] [--profile DIR] <mode>
+//   mtf --unpack PACKAGE DEST [PREFIX...]   a .nup or .nx dump's files written out (sdk/fs/pack_unpack.c)
 //     --selftest        layout, dispatch table and host-function registry; needs no game files
-//     --replay DIR      a frame capture (MKW_CAPTURE, runtime/gfx/cap) replayed through the back end, no game
+//     --replay DIR      a frame capture (MTF_CAPTURE, runtime/gfx/cap) replayed through the back end, no game
 //     --probe-loader    load and relocate the modules, check them against the measured 1.2.1 values
 //     --probe-kernel, --probe-audio, --probe-services, --probe-fs    host probes
 //     --probe-gfx-abi   NVN object layouts against nvn.h's reserved sizes; needs no game files
 //     --probe-nvn, --probe-nvn-tex, --probe-window, --probe-vkmem, --probe-vkexec    graphics probes
 //     --probe-astc      the compute ASTC decoder against astc_decode_ldr; needs no game files
-//     --probe-framegen  frame generation's passes on two pictures (MKW_FG_PROBE=DIR); needs no game files
-//     --probe-oflow     hardware optical flow against a known synthetic translation; MKW_FG_NVOF=1
+//     --probe-framegen  frame generation's passes on two pictures (MTF_FG_PROBE=DIR); needs no game files
+//     --probe-oflow     hardware optical flow against a known synthetic translation; MTF_FG_NVOF=1
 //     --probe-fsr-fg    real FSR generation on analytical geometry and shading motion, without game assets
-//     --probe-fsr4      AMD FSR 4 upscaling on synthetic moving frames (MKW_TEMPORAL=fsr4); no game assets
+//     --probe-fsr4      AMD FSR 4 upscaling on synthetic moving frames (MTF_TEMPORAL=fsr4); no game assets
 //     --probe-wheel     the racing wheel's steering, pedal and force feedback maths (wheel_math.h); no wheel
-//     --probe-gpu-clocks  whether the driver lowers the GPU clock in idle gaps (MKW_CLK_FILL, MKW_GPU_CLOCKS); no game files
+//     --probe-gpu-clocks  whether the driver lowers the GPU clock in idle gaps (MTF_CLK_FILL, MTF_GPU_CLOCKS); no game files
 
 //     --boot            run the game to the first NVN call
 //     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the loaded
 //                       save's first frame) passed S seconds, then exit 0 at that present
-//     --shot PNG        with --seconds: save that frame; env MKW_GPU=null|vulkan selects the back end
+//     --shot PNG        with --seconds: save that frame; env MTF_GPU=null|vulkan selects the back end
 //     (no mode)         run the game
 //
 // Also here: the runtime services the generated code calls besides rt_dispatch and rt_svc (rt_brk, rt_udf,
@@ -29,6 +29,7 @@
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
 #endif
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_messagebox.h>
 #include <limits.h>
 #include <stdio.h>
@@ -59,11 +60,11 @@
 unsigned rt_trace;
 
 // Log file. A game run whose stderr is not a file already (started from Explorer, a shortcut or a console) also
-// writes its log to logs\mkw.log in the selected game folder, so a player has one to attach to a report; run_game.py and
+// writes its log to logs\mtf.log in the selected game folder, so a player has one to attach to a report; run_game.py and
 // `2> file` keep their own file. RecompLauncher sends stderr to its own game-output file, but its manifest and the
-// wiki point players at logs/mkw.log, so with RECOMPLAUNCHER=1 the file is written too (#971, #993: "mkw.log not
-// exist" on Linux). Each start moves the earlier logs to mkw.1.log .. mkw.4.log. A file stops at 64 MiB
-// (MKW_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first so that
+// wiki point players at logs/mtf.log, so with RECOMPLAUNCHER=1 the file is written too (#971, #993: "mtf.log not
+// exist" on Linux). Each start moves the earlier logs to mtf.1.log .. mtf.4.log. A file stops at 64 MiB
+// (MTF_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first so that
 // nothing else lands in the guest address space, and an earlier open would put the CRT's heap there.
 #define LOG_KEEP 5
 #define LOG_CAP (64ull << 20)
@@ -125,11 +126,11 @@ const char *rt_log_path(void) {
     return __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE ? g_log_path : NULL;
 }
 
-// MKW_LOG_NAME: the log file's name without .log for a run that is not the player's, NULL for the player's mkw.log.
-// Only letters, digits, '-' and '_' (a name, never a path), and never "mkw" or "mkw.N", which would clobber the rotation.
+// MTF_LOG_NAME: the log file's name without .log for a run that is not the player's, NULL for the player's mtf.log.
+// Only letters, digits, '-' and '_' (a name, never a path), and never "mtf" or "mtf.N", which would clobber the rotation.
 static const char *log_name_own(void) {
-    const char *n = getenv("MKW_LOG_NAME");
-    if (!n || !*n || strlen(n) > 32 || !strncmp(n, "mkw", 3)) return NULL;
+    const char *n = getenv("MTF_LOG_NAME");
+    if (!n || !*n || strlen(n) > 32 || !strncmp(n, "mtf", 3)) return NULL;
     for (const char *p = n; *p; p++)
         if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '-' || *p == '_'))
             return NULL;
@@ -138,20 +139,20 @@ static const char *log_name_own(void) {
 
 // Opens the log file for a game run or the start screen (game = 1) and writes the buffered lines to it; anything else
 // drops them. Runs on the main thread before the boot starts other threads.
-// Windows' record of the last crash of mkw.exe (win32_wer.c), on its own thread: a fast fail (0xC0000409) left the
+// Windows' record of the last crash of mtf.exe (win32_wer.c), on its own thread: a fast fail (0xC0000409) left the
 // previous run's log without an error line (#927 #979 #1025 #1032), and the event log query may take a while
 static void log_crash_record(void *arg) {
     (void)arg;
     char rec[320];
-    if (plat_last_crash_record("mkw.exe", 72, rec, sizeof rec))
-        rt_log("diag: Windows' newest crash record of mkw.exe in the last 3 days: %s", rec);
+    if (plat_last_crash_record("mtf.exe", 72, rec, sizeof rec))
+        rt_log("diag: Windows' newest crash record of mtf.exe in the last 3 days: %s", rec);
 }
 
 static void log_open(int game, const char *own) {
     char dir[PLAT_PATH_MAX * 3], from[PLAT_PATH_MAX * 3 + 16], to[PLAT_PATH_MAX * 3 + 16];
     char *cut = NULL;
     const char *rl = getenv("RECOMPLAUNCHER");
-    int own_file = rl && !strcmp(rl, "1");   // RecompLauncher's game-output file is not the player's mkw.log
+    int own_file = rl && !strcmp(rl, "1");   // RecompLauncher's game-output file is not the player's mtf.log
     if (game && (own_file || !plat_stderr_path(dir, sizeof dir)) && *cfg_game_dir()) {
         snprintf(dir, sizeof dir, "%s", cfg_game_dir());
         cut = dir + strlen(dir);
@@ -160,18 +161,18 @@ static void log_open(int game, const char *own) {
         strcpy(cut, "/logs");
         plat_file_mkdir_p(dir);
         // A run that is not the player's (the setup's warm-up, tools/prepare/prepare.py) names its own file and leaves
-        // mkw.log and its rotation alone: else updating pushed the player's crash out of mkw.log, the file a report
-        // attaches and the start screen reads (#437, 16/11/2026: the attached mkw.log was the 0.1.12 warm-up)
+        // mtf.log and its rotation alone: else updating pushed the player's crash out of mtf.log, the file a report
+        // attaches and the start screen reads (#437, 16/11/2026: the attached mtf.log was the 0.1.12 warm-up)
         if (own) {
             snprintf(g_log_path, sizeof g_log_path, "%s/%s.log", dir, own);
         } else {
-            for (int i = LOG_KEEP - 1; i > 0; i--) {   // mkw.3.log -> mkw.4.log, ..., mkw.log -> mkw.1.log
-                if (i > 1) snprintf(from, sizeof from, "%s/mkw.%d.log", dir, i - 1);
-                else snprintf(from, sizeof from, "%s/mkw.log", dir);
-                snprintf(to, sizeof to, "%s/mkw.%d.log", dir, i);
+            for (int i = LOG_KEEP - 1; i > 0; i--) {   // mtf.3.log -> mtf.4.log, ..., mtf.log -> mtf.1.log
+                if (i > 1) snprintf(from, sizeof from, "%s/mtf.%d.log", dir, i - 1);
+                else snprintf(from, sizeof from, "%s/mtf.log", dir);
+                snprintf(to, sizeof to, "%s/mtf.%d.log", dir, i);
                 if (plat_file_exists(from)) plat_file_replace(from, to);
             }
-            snprintf(g_log_path, sizeof g_log_path, "%s/mkw.log", dir);
+            snprintf(g_log_path, sizeof g_log_path, "%s/mtf.log", dir);
         }
         g_log_file = plat_append_open(g_log_path);
     }
@@ -208,7 +209,7 @@ static void log_close(void) {
 }
 
 static void parse_trace(void) {
-    const char *e = cfg_get("MKW_TRACE");   // no default: nothing is traced when unset
+    const char *e = cfg_get("MTF_TRACE");   // no default: nothing is traced when unset
     if (!e) return;
     static const struct { const char *name; unsigned bit; } names[] = {
         {"svc", RT_TRACE_SVC}, {"host", RT_TRACE_HOSTCALL}, {"fs", RT_TRACE_FS},
@@ -219,7 +220,7 @@ static void parse_trace(void) {
         int known = 0;
         for (unsigned i = 0; i < sizeof names / sizeof *names; i++)
             if (strlen(names[i].name) == n && !strncmp(p, names[i].name, n)) rt_trace |= names[i].bit, known = 1;
-        if (!known && n) rt_log("MKW_TRACE: unknown item '%.*s' (svc, host, fs, gfx, perf, sched, audio, present, draw, all)", (int)n, p);
+        if (!known && n) rt_log("MTF_TRACE: unknown item '%.*s' (svc, host, fs, gfx, perf, sched, audio, present, draw, all)", (int)n, p);
         p += n + (p[n] == ',');
     }
 }
@@ -231,7 +232,7 @@ static RtConfig cfg;
 const RtConfig *rt_config(void) { return &cfg; }
 
 // ---- runtime services the generated code calls (cpu.h)
-// fnprof_hit: seqwatch.c (MKW_SEQ_WATCH, MKW_IMPORT_CENSUS, MKW_FN_CENSUS)
+// fnprof_hit: seqwatch.c (MTF_SEQ_WATCH, MTF_IMPORT_CENSUS, MTF_FN_CENSUS)
 
 // The guest's frame chain (x29) before a fatal stop at a guest instruction: the lr alone names only the last caller
 // (1.8.0's first boot stopped in CentralHeap::Free with nothing about who freed).
@@ -263,7 +264,7 @@ void rt_udf(Cpu *c, uint64_t pc) {
 #if defined(__x86_64__)
 // The runtime and the game code are built for x86-64-v3 (tools/build/build.py ARCH_FLAGS), so on a CPU without AVX2,
 // FMA or BMI2 (AMD FX, Intel before Haswell) the first such instruction kills the process before any log or window:
-// issue #262 (FX-8320) only saw mkw.exe not open. This runs first of all constructors (101; the others, e.g.
+// issue #262 (FX-8320) only saw mtf.exe not open. This runs first of all constructors (101; the others, e.g.
 // tick_scale_init's 128-bit multiply, may already use BMI2) and is itself built for the baseline x86-64.
 // The -noavx2 package (build.py --cpu noavx2, x86-64-v2) asks only for SSE4.2.
 #ifdef __AVX2__
@@ -352,7 +353,7 @@ static void crash_handler(const PlatCrash *x) {
         crash_wait_or_exit(x, prev, self);
     char d[160];
     uintptr_t rip = x->rip;
-    rt_logf("FATAL: %s (%#x) at host %p (%s+%#llx)", x->what, x->code, (void *)rip, x->module ? x->module : "mkw",
+    rt_logf("FATAL: %s (%#x) at host %p (%s+%#llx)", x->what, x->code, (void *)rip, x->module ? x->module : "mtf",
             (unsigned long long)x->offset);
     if (x->access >= 0)
         rt_logf(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
@@ -365,7 +366,7 @@ static void crash_handler(const PlatCrash *x) {
     }
     // Only a fault in our own code is in a lifted function: one in another DLL's was given the nearest lifted function
     // below its address (#1019: ucrtbase.dll's memcpy read as "f_70000000c0 = main+0xc0")
-    int own = !x->module || !strcmp(x->module, "mkw") || !strcmp(x->module, "mkwgame");
+    int own = !x->module || !strcmp(x->module, "mtf") || !strcmp(x->module, "mtfgame");
     uint64_t f = own ? lifted_function(rip) : 0;
     if (f) rt_logf("  in lifted function f_%llx = %s\n", (unsigned long long)f, ldr_describe(f, d, sizeof d));
     if (x->thread[0]) rt_logf("  thread \"%s\"\n", x->thread);
@@ -390,7 +391,7 @@ static void crash_handler(const PlatCrash *x) {
     if (__atomic_load_n(&crash_other_ready, __ATOMIC_ACQUIRE)) {
         rt_logf("  meanwhile %d other thread%s faulted, the first: thread %u, %s at %s+%#llx", others,
                 others == 1 ? "" : "s", crash_other.tid, crash_other.what,
-                crash_other.module ? crash_other.module : "mkw", (unsigned long long)crash_other.offset);
+                crash_other.module ? crash_other.module : "mtf", (unsigned long long)crash_other.offset);
         if (crash_other.access >= 0)
             rt_logf(", %s address %#llx", crash_other.access == 1 ? "writing" : crash_other.access == 8 ? "executing"
                                                                                                          : "reading",
@@ -607,7 +608,7 @@ static void check_lazy_race(void) {
     double t0 = now_s();
     for (int64_t r = 1; n && r <= RACE_CHUNKS; r++) {
         uint64_t end, c = race_heap + ((uint64_t)(r - 1) << 21);
-        fresh += plat_mem_state(c, c + 0x1000, &end) == PLAT_MEM_RESERVED;   // 0 with MKW_LAZY_COMMIT=0
+        fresh += plat_mem_state(c, c + 0x1000, &end) == PLAT_MEM_RESERVED;   // 0 with MTF_LAZY_COMMIT=0
         __atomic_store_n(&race_round, r, __ATOMIC_RELEASE);
         while (__atomic_load_n(&race_done, __ATOMIC_ACQUIRE) < r * n) plat_yield();
     }
@@ -619,7 +620,7 @@ static void check_lazy_race(void) {
 #endif
 
 // Guest protections on the host's pages (platform.h plat_page_size): 4 KiB ranges that do not cover whole host pages
-// (Linux on Apple silicon: 16 KiB; MKW_HOST_PAGE_KIB=16 runs the same paths on a 4 KiB kernel). As the module data
+// (Linux on Apple silicon: 16 KiB; MTF_HOST_PAGE_KIB=16 runs the same paths on a 4 KiB kernel). As the module data
 // permissions MKW sets at boot (0.1.18 died at subsdk0's +0xbe000 size 0x2000): no failure, the guest pages sharing a
 // host page keep their access and bytes, and a decommitted guest page reads zero when committed again. In the alias
 // region far above what check_memory maps; plat_* directly, so memory.c's books never see it.
@@ -716,7 +717,7 @@ static int usage(const char *argv0) {
     return 2;
 }
 
-// Paths for a copied folder (tools/package_build.py). Per path: MKW_EXEFS, MKW_ROMFS, MKW_PROFILE_DIR, else the
+// Paths for a copied folder (tools/package_build.py). Per path: MTF_EXEFS, MTF_ROMFS, MTF_PROFILE_DIR, else the
 // selected game folder (exefs, romfs, profile) if it exists, else the path baked in at build time. A relative
 // value is relative to the selected game folder.
 static char pp_exefs[PLAT_PATH_MAX * 2], pp_romfs[PLAT_PATH_MAX * 2], pp_profile[PLAT_PATH_MAX * 2];
@@ -738,7 +739,7 @@ static const char *portable_path(const char *dir, const char *var, const char *s
 }
 
 // The package or folder the last setup linked (setup-state.json's "romfs": "link PATH", tools/prepare/prepare.py), for
-// a start whose mkw.ini lost its romfs line: #1038 (0.1.21 AppImage, a .nup linked) read "RomFS  not found" with an
+// a start whose mtf.ini lost its romfs line: #1038 (0.1.21 AppImage, a .nup linked) read "RomFS  not found" with an
 // empty path from its second start on, the setup's record still naming the package. NULL when there is none.
 // json.dumps writes non-ASCII as \uXXXX (surrogate pairs past the BMP): read back as UTF-8.
 static unsigned json_hex4(const char *p) {
@@ -797,18 +798,18 @@ static const char *setup_linked_romfs(const char *dir, char *out, size_t cap) {
 
 static void portable_paths(RtConfig *c) {
     const char *exe = cfg_game_dir();
-    c->exefs = portable_path(exe, "MKW_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs, c->exefs);
-    // The RomFS: a romfs/ folder of loose files in the selected game folder, as exefs/ (MKW_ROMFS, mkw.ini's romfs and
+    c->exefs = portable_path(exe, "MTF_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs, c->exefs);
+    // The RomFS: a romfs/ folder of loose files in the selected game folder, as exefs/ (MTF_ROMFS, mtf.ini's romfs and
     // --romfs may also name a .nup package, romfs.c).
-    c->romfs = portable_path(exe, "MKW_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs, c->romfs);
+    c->romfs = portable_path(exe, "MTF_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs, c->romfs);
     // NULL too: the start screen's paths (run_launcher) set only the profile, and #1038's case crashed it there
     if ((!c->romfs || !*c->romfs) && setup_linked_romfs(exe, pp_romfs, sizeof pp_romfs)) {
-        rt_log("cfg: mkw.ini names no romfs; the last setup linked %s, used and written back", pp_romfs);
+        rt_log("cfg: mtf.ini names no romfs; the last setup linked %s, used and written back", pp_romfs);
         c->romfs = pp_romfs;
-        cfg_set("MKW_ROMFS", pp_romfs);
+        cfg_set("MTF_ROMFS", pp_romfs);
         cfg_save();
     }
-    c->profile = portable_path(exe, "MKW_PROFILE_DIR", "profile", ".", pp_profile, sizeof pp_profile, c->profile);
+    c->profile = portable_path(exe, "MTF_PROFILE_DIR", "profile", ".", pp_profile, sizeof pp_profile, c->profile);
     if (!*c->profile) {   // the player's build bakes no path in: saves go to profile/ in the selected game folder
         snprintf(pp_profile, sizeof pp_profile, "%s/profile", exe);
         plat_file_mkdir_p(pp_profile);
@@ -816,7 +817,7 @@ static void portable_paths(RtConfig *c) {
     }
     // RecompLauncher's game folder is <install>/recompdata since 0.1.19 (#830); the saves of 0.1.18 and older stayed in
     // <install>/profile (#1096): copied over while the new profile has no account (fs_host.c)
-    const char *launcher_data = getenv("RECOMPLAUNCHER_DATA"), *profile_dir = cfg_get("MKW_PROFILE_DIR");
+    const char *launcher_data = getenv("RECOMPLAUNCHER_DATA"), *profile_dir = cfg_get("MTF_PROFILE_DIR");
     char old[PLAT_PATH_MAX * 2];
     char *sep = launcher_data && *launcher_data && !(profile_dir && *profile_dir) && plat_exe_path(old, sizeof old)
                     ? plat_last_sep(old)
@@ -845,22 +846,22 @@ static int mods_list_has(const char *list, const char *name) {
 // The game is another process than the start screen, in a fresh address space (run_launcher), so going back is a
 // process again:
 //   Windows: the start screen's process waits for the game's (plat_run_again). The game ends with EXIT_TO_START; the
-//            waiting process then runs the start screen in a new process (MKW_BACK_TO_START=wait), which ends with
+//            waiting process then runs the start screen in a new process (MTF_BACK_TO_START=wait), which ends with
 //            EXIT_PLAY on Play, and the waiting process runs the game again. So one process waits for the whole
 //            session, whoever started it (Steam, a console) sees one program, and its exit code is the last game's.
 //   Linux:   the game replaced the start screen's process (execv); it replaces itself with the start screen
-//            (MKW_BACK_TO_START=1), which on Play replaces itself with the game as ever.
+//            (MTF_BACK_TO_START=1), which on Play replaces itself with the game as ever.
 // Only that exit code brings the start screen back: a crash, a fatal error and the window's close button end with
-// another one and everything ends. MKW_FROM_START=1 tells the game that a start screen started it (not --play,
-// MKW_NO_LAUNCHER=1 or another program's MKW_LAUNCHED), so that there is one to go back to.
-#define ENV_FROM_START "MKW_FROM_START"
-#define ENV_BACK_TO_START "MKW_BACK_TO_START"
-#define ENV_RESTARTED_FROM "MKW_RESTARTED_FROM"   // Restart game on Windows: the pid of the game before (wait_restarted_from)
+// another one and everything ends. MTF_FROM_START=1 tells the game that a start screen started it (not --play,
+// MTF_NO_LAUNCHER=1 or another program's MTF_LAUNCHED), so that there is one to go back to.
+#define ENV_FROM_START "MTF_FROM_START"
+#define ENV_BACK_TO_START "MTF_BACK_TO_START"
+#define ENV_RESTARTED_FROM "MTF_RESTARTED_FROM"   // Restart game on Windows: the pid of the game before (wait_restarted_from)
 // Restart game (rt_restart_game) is the same kind of process again, with the game in place of the start screen: on
 // Windows a game a start screen started ends with EXIT_RESTART and the waiting process runs the game again; any other
 // game starts a new process with its own arguments, which waits for this one to end, and ends. On Linux the game
 // replaces itself with the game.
-enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702, EXIT_RESTART = 0x6D6B7703 };   // "mkw", 1, 2 and 3: no exit
+enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702, EXIT_RESTART = 0x6D6B7703 };   // "mtf", 1, 2 and 3: no exit
                                                                                           // code of a crash or rt_fatal
 
 int rt_from_start_screen(void) {
@@ -877,9 +878,9 @@ void rt_back_to_start(void) {
     AllowSetForegroundWindow((unsigned long)-1);   // ASFW_ANY
     plat_exit(EXIT_TO_START);
 #else
-    plat_setenv("MKW_LAUNCHED", "");
+    plat_setenv("MTF_LAUNCHED", "");
     plat_setenv(ENV_FROM_START, "");
-    plat_setenv("MKW_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
+    plat_setenv("MTF_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
     plat_setenv(ENV_BACK_TO_START, "1");
     plat_exec_fresh();
     plat_reexec();
@@ -896,14 +897,14 @@ void rt_restart_game(void) {
     snprintf(pid, sizeof pid, "%u", (unsigned)plat_process_id());
     plat_setenv(ENV_RESTARTED_FROM, pid);
 #else
-    plat_setenv("MKW_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
+    plat_setenv("MTF_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
     plat_exec_fresh();
 #endif
     if (plat_start_again() == 0) plat_exit(0);   // (Linux: not reached on success)
     const char *msg = "Restart game: the game could not be started again. Start it again yourself; your progress up "
                       "to the last save is kept.";
     rt_log("%s", msg);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkw-recomp", msg, NULL);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PORT_NAME, msg, NULL);
     plat_exit(70);
 }
 
@@ -922,7 +923,7 @@ static void wait_restarted_from(void) {
 // come back.
 static _Noreturn void play(void) {
     for (;;) {
-        plat_setenv("MKW_LAUNCHED", "1");
+        plat_setenv("MTF_LAUNCHED", "1");
         plat_setenv(ENV_FROM_START, "1");
         int code = plat_run_again();
         while (code == EXIT_RESTART) {
@@ -932,7 +933,7 @@ static _Noreturn void play(void) {
         if (code != EXIT_TO_START) plat_exit(code);
         rt_log("launcher: the game was closed (Close game): the start screen again, in a new process");
         log_close();   // the new start screen writes logs/launcher.log
-        plat_setenv("MKW_LAUNCHED", "");
+        plat_setenv("MTF_LAUNCHED", "");
         plat_setenv(ENV_FROM_START, "");
         plat_setenv(ENV_BACK_TO_START, "wait");
         code = plat_run_again();
@@ -942,11 +943,11 @@ static _Noreturn void play(void) {
 }
 
 // The start screen (ui/launcher/launcher.cpp) comes first in the player's build (no linked game code) on a plain start, and in
-// build/mkw with --launcher. --play, MKW_NO_LAUNCHER=1 or any other mode skip it; Play runs the process again with
-// MKW_LAUNCHED=1, so the game claims its address space in a fresh process (and on Windows the window's libraries are
+// build/mtf with --launcher. --play, MTF_NO_LAUNCHER=1 or any other mode skip it; Play runs the process again with
+// MTF_LAUNCHED=1, so the game claims its address space in a fresh process (and on Windows the window's libraries are
 // gone).
 static int want_launcher(int argc, char **argv) {
-    const char *done = getenv("MKW_LAUNCHED"), *off = getenv("MKW_NO_LAUNCHER");
+    const char *done = getenv("MTF_LAUNCHED"), *off = getenv("MTF_NO_LAUNCHER");
     if ((done && *done) || (off && !strcmp(off, "1"))) return 0;
     // Close game (below): the start screen again, whatever Start screen in the General tab says now
     const char *back = getenv(ENV_BACK_TO_START);
@@ -961,11 +962,11 @@ static int want_launcher(int argc, char **argv) {
         else return 0;   // --play, a mode, --seconds: straight in
     }
     if (asked || !rt_game_builtin()) return 1;
-    // build/mkw on a plain start (a shortcut, the file manager) goes straight in, as the tools that run it expect; with
-    // Start screen set to Always (MKW_START_SCREEN, General tab) it opens the start screen as the player's build does.
-    // The tools keep their start with --play or MKW_NO_LAUNCHER=1 (tools/runner/launch.py sets it).
+    // build/mtf on a plain start (a shortcut, the file manager) goes straight in, as the tools that run it expect; with
+    // Start screen set to Always (MTF_START_SCREEN, General tab) it opens the start screen as the player's build does.
+    // The tools keep their start with --play or MTF_NO_LAUNCHER=1 (tools/runner/launch.py sets it).
     cfg_init();
-    return !strcmp(cfg_value("MKW_START_SCREEN"), "always");
+    return !strcmp(cfg_value("MTF_START_SCREEN"), "always");
 }
 
 static const char *launcher_romfs_arg;
@@ -975,27 +976,27 @@ static const char *launcher_romfs_arg;
 void launcher_refresh_romfs(void) {
     const char *romfs = launcher_romfs_arg;
     if (!romfs)
-        romfs = portable_path(cfg_game_dir(), "MKW_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs,
+        romfs = portable_path(cfg_game_dir(), "MTF_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs,
                               rt_default_romfs);
     launcher_set_romfs(romfs ? romfs : "");
     shell_set_romfs(romfs ? romfs : "");   // the native start screen (ui/shell) checks the same path
 }
 
 static int run_launcher(int argc, char **argv) {
-    cfg_init();   // mkw.ini: the settings pages read and write it
+    cfg_init();   // mtf.ini: the settings pages read and write it
     // logs/launcher.log, with the crash handler: a start screen that stopped before its window showed left nothing on
-    // disk, as the game's mkw.log only opens in the game's own process (#634, 19/11/2026: "didnt find any log"). Its
-    // own name leaves mkw.log for the last-run notice. Keep the default local so relaunches cannot inherit it.
+    // disk, as the game's mtf.log only opens in the game's own process (#634, 19/11/2026: "didnt find any log"). Its
+    // own name leaves mtf.log for the last-run notice. Keep the default local so relaunches cannot inherit it.
     const char *log_name = log_name_own();
     log_open(1, log_name ? log_name : "launcher");
     plat_crash_hook(crash_handler);
-    // the Mods page merges against the same romfs the game will boot: argv wins, else MKW_ROMFS / mkw.ini,
+    // the Mods page merges against the same romfs the game will boot: argv wins, else MTF_ROMFS / mtf.ini,
     // else the selected installation, else the baked-in default
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--romfs") || !strcmp(argv[i], "--nup")) launcher_romfs_arg = argv[i + 1];
     launcher_refresh_romfs();
-    // the players (Profiles page) live in the profile folder the game will use: --profile, else MKW_PROFILE_DIR /
-    // mkw.ini, else profile/ in the selected installation
+    // the players (Profiles page) live in the profile folder the game will use: --profile, else MTF_PROFILE_DIR /
+    // mtf.ini, else profile/ in the selected installation
     const char *profile = NULL;
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--profile")) profile = argv[i + 1];
@@ -1010,11 +1011,11 @@ static int run_launcher(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--exefs")) exefs = argv[i + 1];
     if (!exefs)
-        exefs = portable_path(cfg_game_dir(), "MKW_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs,
+        exefs = portable_path(cfg_game_dir(), "MTF_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs,
                               rt_default_exefs);
     if (exefs) launcher_set_exefs(exefs), shell_set_exefs(exefs);
-    // Which start screen: the classic one (MKW_UI=classic, the default, or mkw.ini's [ui] shell;
-    // ui/launcher, as it was) or the native one (ui/shell: MKW_UI=native).
+    // Which start screen: the classic one (MTF_UI=classic, the default, or mtf.ini's [ui] shell;
+    // ui/launcher, as it was) or the native one (ui/shell: MTF_UI=native).
     int native = shell_native();
     // Close game brought the player here (above; "wait": the process that started this one runs the game on Play).
     // Out of the environment at once: it is not for what this start screen starts (the update's new program, its own
@@ -1029,7 +1030,7 @@ static int run_launcher(int argc, char **argv) {
     // (a 1-Click link this session started with was installed or asked about before the game: not again)
     for (int i = 1; i + 1 < argc && !back; i++)
         if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]), shell_start_page(shell_gb_install(argv[i + 1]) ? "get_mods" : "mods");
-    // the enabled mods' home items and pages (plugin/mkw_ui.h): only the native start screen draws them, so the classic
+    // the enabled mods' home items and pages (plugin/mtf_ui.h): only the native start screen draws them, so the classic
     // one loads no mod's UI library, as before it existed
     if (native) shell_hooks(), ui_ext_launcher_start(profile);
     int r = native ? shell_run() : launcher_run();
@@ -1040,11 +1041,14 @@ static int run_launcher(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    // The name the desktop shows for the process's sound and windows (PipeWire's application.name: the mixer), not
+    // the executable's; before any SDL subsystem starts.
+    SDL_SetAppMetadata(PORT_GAME, rt_port_version, PORT_SLUG);
 #ifdef _WIN32
     // this executable for what it starts (tools/prepare/machine.py runtime_exe): it may be renamed (#1283)
     {
         char self[PLAT_PATH_MAX * 2];
-        if (plat_exe_path(self, sizeof self)) plat_setenv("MKW_RUNTIME_EXE", self);
+        if (plat_exe_path(self, sizeof self)) plat_setenv("MTF_RUNTIME_EXE", self);
     }
 #endif
     // --unpack PACKAGE DEST [PREFIX...]: a packed dump's files written out (sdk/fs/pack_unpack.c), for the setup; first,
@@ -1055,24 +1059,24 @@ int main(int argc, char **argv) {
     if (want_launcher(argc, argv)) return run_launcher(argc, argv);
     wait_restarted_from();   // before the address space, the profile's lock and the GPU are claimed
 #ifdef __linux__
-    // MKW_ALLOW_PTRACE=1: let a debugger attach (tools/run/stacks.py) under yama ptrace_scope 1, without root.
-    const char *pt = getenv("MKW_ALLOW_PTRACE");
+    // MTF_ALLOW_PTRACE=1: let a debugger attach (tools/run/stacks.py) under yama ptrace_scope 1, without root.
+    const char *pt = getenv("MTF_ALLOW_PTRACE");
     if (pt && !strcmp(pt, "1")) prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
 #endif
-    mem_init();   // first: claim the guest address space before anything else can land there; reads mkw.ini
+    mem_init();   // first: claim the guest address space before anything else can land there; reads mtf.ini
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);
     parse_trace();
     prof_start();
     // Timed guest waits (kernel.c block_inner) sleep in whole milliseconds; at the default 15.6 ms tick a 1 ms wait
-    // costs a full tick. MKW_TIMER_1MS=0 keeps the default for comparison.
-    if (cfg_bool("MKW_TIMER_1MS")) plat_timer_1ms();
+    // costs a full tick. MTF_TIMER_1MS=0 keeps the default for comparison.
+    if (cfg_bool("MTF_TIMER_1MS")) plat_timer_1ms();
     cfg = (RtConfig){.exefs = rt_default_exefs, .romfs = rt_default_romfs, .profile = rt_default_profile,
-                     .gpu = cfg_get("MKW_GPU")};
+                     .gpu = cfg_get("MTF_GPU")};
     portable_paths(&cfg);   // command-line paths below still win
     if (cfg.gpu && strcmp(cfg.gpu, "null") && strcmp(cfg.gpu, "vulkan")) {
-        rt_logf("MKW_GPU must be null or vulkan, not '%s'\n", cfg.gpu);
+        rt_logf("MTF_GPU must be null or vulkan, not '%s'\n", cfg.gpu);
         return 2;
     }
     // --replay DIR [options]: a capture (runtime/gfx/cap) through the back end, without the game
@@ -1115,9 +1119,9 @@ int main(int argc, char **argv) {
         }
     }
     if (cfg.shot && !cfg.seconds) return usage(argv[0]);
-    if (*extra_mods) {   // another launcher starts the game with its mod on, without touching the player's mkw.ini
+    if (*extra_mods) {   // another launcher starts the game with its mod on, without touching the player's mtf.ini
         // a --mod the player also enabled is listed once: its plugin would otherwise load twice
-        const char *on = cfg_get("MKW_MODS");
+        const char *on = cfg_get("MTF_MODS");
         char list[4096];
         snprintf(list, sizeof list, "%s", on && *on ? on : "");
         char extra[sizeof extra_mods];
@@ -1130,12 +1134,12 @@ int main(int argc, char **argv) {
                 snprintf(list + n, sizeof list - n, "%s%s", n ? "," : "", m);
             }
         }
-        plat_setenv("MKW_MODS", list);
+        plat_setenv("MTF_MODS", list);
     }
     if (cfg.seconds && mode) return usage(argv[0]);
-    // the setup's warm step (--prewarm) keeps its log too, as logs/warm.log (MKW_LOG_NAME): until 18/11/2026 it went
+    // the setup's warm step (--prewarm) keeps its log too, as logs/warm.log (MTF_LOG_NAME): until 18/11/2026 it went
     // nowhere, and prepare.py drops its output, so a prewarm that failed on a player's PC left no trace. Only with its
-    // own name: a --prewarm by hand must not rotate the player's mkw.log
+    // own name: a --prewarm by hand must not rotate the player's mtf.log
     const char *log_name = log_name_own();
     log_open(!mode || (!strcmp(mode, "--prewarm") && log_name), log_name);
     // the player the launcher picked (core/base/players.h): its account and save; the lock stays on the folder

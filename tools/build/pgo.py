@@ -8,13 +8,13 @@ record next to the profile keeps what decides that (the git tree of recomp/, the
 the generated C includes, the game version), and `check` compares them with the checkout.
 
 Steps (Linux; tools/build/README.md):
-  uv run tools/build/build.py --pgo gen                 # instrumented build/mkw (objects in build/obj-pgogen)
-  tools/run/race.sh ...                                  # training runs; each writes build/pgo/raw/mkw-<pid>.profraw
-  uv run tools/build/pgo.py merge                        # build/pgo/mkw-<ver>.profdata and .json
-  uv run tools/build/build.py --pgo build/pgo/mkw-<ver>.profdata   # -O2 with it (objects in build/obj-pgo)
-  uv run tools/build/pgo.py check build/pgo/mkw-<ver>.profdata     # does it still fit this checkout?
-  uv run tools/build/pgo.py top build/pgo/mkw-<ver>.profdata       # its hottest functions
-llvm-profdata comes from the distribution's LLVM (MKW_LLVM_PROFDATA overrides).
+  uv run tools/build/build.py --pgo gen                 # instrumented build/mtf (objects in build/obj-pgogen)
+  tools/run/race.sh ...                                  # training runs; each writes build/pgo/raw/mtf-<pid>.profraw
+  uv run tools/build/pgo.py merge                        # build/pgo/mtf-<ver>.profdata and .json
+  uv run tools/build/build.py --pgo build/pgo/mtf-<ver>.profdata   # -O2 with it (objects in build/obj-pgo)
+  uv run tools/build/pgo.py check build/pgo/mtf-<ver>.profdata     # does it still fit this checkout?
+  uv run tools/build/pgo.py top build/pgo/mtf-<ver>.profdata       # its hottest functions
+llvm-profdata comes from the distribution's LLVM (MTF_LLVM_PROFDATA overrides).
 """
 
 from __future__ import annotations
@@ -35,13 +35,13 @@ import versions  # noqa: E402
 
 
 def profdata() -> str:
-    tool = os.environ.get("MKW_LLVM_PROFDATA") or shutil.which("llvm-profdata")
+    tool = os.environ.get("MTF_LLVM_PROFDATA") or shutil.which("llvm-profdata")
     # Windows: llvm-mingw's (windeps.py), of the compiler's version
     win = ROOT / "build/win/llvm-mingw/bin/llvm-profdata.exe"
     if not tool and win.is_file():
         tool = str(win)
     if not tool:
-        sys.exit("llvm-profdata not found (the distribution's llvm package; MKW_LLVM_PROFDATA to name it)")
+        sys.exit("llvm-profdata not found (the distribution's llvm package; MTF_LLVM_PROFDATA to name it)")
     return tool
 
 
@@ -63,7 +63,7 @@ def merge(args: argparse.Namespace) -> None:
     if not raws:
         sys.exit(f"no profiles in {RAW}: run the instrumented build (build.py --pgo gen) first")
     ver = args.version or str(versions.detect(args.exefs).number)  # 100, 180
-    out = Path(args.out) if args.out else ROOT / f"build/pgo/mkw-{ver}.profdata"
+    out = Path(args.out) if args.out else ROOT / f"build/pgo/mtf-{ver}.profdata"
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([profdata(), "merge", "-o", str(out), *map(str, raws)], check=True)
     rec = {"version": ver, "runs": [r.name for r in raws], **fit_record()}
@@ -97,7 +97,7 @@ def main() -> None:
     m = sub.add_parser("merge", help="build/pgo/raw/*.profraw into one profile and its record")
     m.add_argument("--version", help="game version tag in the name (default: the dump's)")
     m.add_argument("--exefs", type=Path, default=ROOT / "game/exefs")
-    m.add_argument("--out", help="the profile's path (default build/pgo/mkw-<version>.profdata)")
+    m.add_argument("--out", help="the profile's path (default build/pgo/mtf-<version>.profdata)")
     c = sub.add_parser("check", help="whether a profile's record matches this checkout")
     c.add_argument("profile")
     t = sub.add_parser("top", help="the profile's hottest functions")

@@ -168,7 +168,7 @@ int plat_stderr_path(char *out, size_t cap) {
     if (n <= 0 || (size_t)n >= cap - 1) return 0;
     out[n] = 0;
     // A desktop that starts a program by double-click can send its output to the session's log (~/.xsession-errors,
-    // ~/.wayland-errors): that file is not a log the player knows about, so the game keeps writing logs/mkw.log and
+    // ~/.wayland-errors): that file is not a log the player knows about, so the game keeps writing logs/mtf.log and
     // "Open log folder" shows logs/ instead of the home folder (#993, an AppImage started from the file manager).
     const char *base = strrchr(out, '/');
     base = base ? base + 1 : out;

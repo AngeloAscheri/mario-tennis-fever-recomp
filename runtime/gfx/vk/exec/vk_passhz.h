@@ -1,4 +1,4 @@
-// vk_exec_passhz.c: what the passes and image clears since the last full barrier touch (MKW_PASS_HAZARDS).
+// vk_exec_passhz.c: what the passes and image clears since the last full barrier touch (MTF_PASS_HAZARDS).
 #pragma once
 
 #include "vk_exec.h"

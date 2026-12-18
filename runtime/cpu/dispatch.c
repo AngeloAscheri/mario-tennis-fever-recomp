@@ -154,7 +154,7 @@ static void apply_overrides(uint32_t *slot, uint64_t lo, uint64_t slots, uintptr
 
 static void *table_alloc(uint64_t bytes) {
     void *p = plat_mem_alloc(bytes);   // zero pages, backed on first write
-    plat_mem_name(p, bytes, "mkw dispatch");
+    plat_mem_name(p, bytes, "mtf dispatch");
     return p;
 }
 

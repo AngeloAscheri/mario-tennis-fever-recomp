@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------- VRAM mirror of buffer-bound pools
 // An imported pool keeps vertices, indices, constants
 // and storage buffers in system memory, so a discrete GPU reads them over PCIe on every draw (GTX 1050 Ti and RTX
-// 3090 Ti: about 110 ms of GPU time per frame in the field). In mirror mode (device class discrete, MKW_MEMORY) an
+// 3090 Ti: about 110 ms of GPU time per frame in the field). In mirror mode (device class discrete, MTF_MEMORY) an
 // imported pool gets a device-local buffer over its imported range the first time the replay uses it as a vertex,
 // index, uniform, storage or indirect buffer (vk_mem_use). From then on those bindings, and the buffer copies, fills
 // and uniform updates that touch the pool (vk_mem_pick), use the mirror at the same offsets. Guest memory stays what
@@ -29,7 +29,7 @@
 // - GPU -> guest: what the replay writes into a mirror (storage buffers its shaders write, buffer copies, fills,
 //   uniform updates, texture-to-buffer copies: vk_mem_gpu_wrote) goes back into the imported buffer at the end of the
 //   submission, exact byte ranges, before the fence signals (vk_mem_mirror_end).
-// - MKW_MEMORY=verify: every submission also copies up to VERIFY_BYTES of mirror pages, round robin, into host memory;
+// - MTF_MEMORY=verify: every submission also copies up to VERIFY_BYTES of mirror pages, round robin, into host memory;
 //   at its fence the pages the CPU has not written since their sync are compared with guest memory.
 // A pool stays imported when its mirror would not fit the VRAM budget, its range is not write-watched, it overlaps
 // another pool or the allocation fails.
@@ -38,14 +38,14 @@
 #define VERIFY_LOG 16
 enum { MR_BUDGET, MR_UNTRACKED, MR_OVERLAP, MR_ALLOC, MR_N };
 
-// A mirror takes free space in the blocks VMA already holds before it asks for a new one (MKW_MIRROR_FREE, default 1;
+// A mirror takes free space in the blocks VMA already holds before it asks for a new one (MTF_MIRROR_FREE, default 1;
 // 0 as before): first in VMA's own device-local blocks, then in the texture pool's when that memory type takes the
 // buffer. Only a new block goes through the budget check, which counts VMA's whole blocks with their empty space: on a
 // full card it refused every mirror while the texture pool's blocks held hundreds of MiB free (the 4 GB logs of #481:
 // 137-368 MiB of mirrors refused with 358-1110 MiB empty there).
-// On this PC as a 3.5 GB card at 1080p (MKW_VRAM_SIM=3584, the render targets in VRAM, 03/12/2026) every pool stayed
+// On this PC as a 3.5 GB card at 1080p (MTF_VRAM_SIM=3584, the render targets in VRAM, 03/12/2026) every pool stayed
 // imported, 1004 of them (550 MiB), and the GPU read them over PCIe on every draw: 13.5-17.5 ms of GPU a frame, the
-// 1920x1080 passes 4.5-6.9 ms (f-sim-1080-a/b/c), as on the 12 GB card with every pool imported (MKW_MEMORY=import:
+// 1920x1080 passes 4.5-6.9 ms (f-sim-1080-a/b/c), as on the 12 GB card with every pool imported (MTF_MEMORY=import:
 // 13.5-16.7 and 4.4-6.5, m-12g-import). Taking free space, 835 pools (372 MiB) got a mirror, 923 of the mirrors made
 // in the texture pool: 10.5-11.3 ms, passes 2.2-2.9, 1.00x (f-sim-1080-fit3), near the 12 GB card's 9.6-11.5 and
 // 1.3-1.6. The textures they displace go to system memory, where all of a race's cost 2.5 ms a frame (p2-12g-tex). On
@@ -53,11 +53,11 @@ enum { MR_BUDGET, MR_UNTRACKED, MR_OVERLAP, MR_ALLOC, MR_N };
 // as before: trying them again every 120 frames mirrored 93 MiB more and saved no GPU time (f-sim-1080-fit7).
 // The cost: the mirrors' tracking on the replay thread (pre-snap and syncs) is then what a large card pays, 1.6 ms a
 // frame median on the 3.5 GB card against 0.03 with every pool imported, 1.7-1.9 on the 12 GB card (g-sim-1080-a/b,
-// f-sim-1080-a/b, g-12g-1080, p2-12g-base), before the pre-snap by each pool's period (MKW_PRESNAP_PERIOD), which
-// took the 12 GB card's to 0.63 (rb-12g-1080, 03/12/2026). MKW_MIRROR_FREE=0 gives it back where the CPU, not the
+// f-sim-1080-a/b, g-12g-1080, p2-12g-base), before the pre-snap by each pool's period (MTF_PRESNAP_PERIOD), which
+// took the 12 GB card's to 0.63 (rb-12g-1080, 03/12/2026). MTF_MIRROR_FREE=0 gives it back where the CPU, not the
 // GPU, is the limit.
 enum { MF_NEW, MF_VMA, MF_TEXPOOL, MF_N };   // where a mirror was made: a new allocation, VMA's free space, the pool's
-static int mfree = -1;                       // use_lock: MKW_MIRROR_FREE, read at the first mirror
+static int mfree = -1;                       // use_lock: MTF_MIRROR_FREE, read at the first mirror
 static int mfree_texpool = -1;               // use_lock: the texture pool's memory type takes a mirror's buffer
 static volatile int64_t m_made_n[MF_N], m_made_bytes[MF_N];
 
@@ -66,8 +66,8 @@ static volatile int64_t m_made_n[MF_N], m_made_bytes[MF_N];
 static int mirror_in_free_space(VkCtx *c, const VkBufferCreateInfo *bi, VkBuffer *b, VmaAllocation *a) {
     *b = VK_NULL_HANDLE, *a = NULL;
     if (mfree < 0) {
-        const char *e = cfg_get("MKW_MIRROR_FREE");
-        if (e && *e && strcmp(e, "0") && strcmp(e, "1")) rt_log("mem: MKW_MIRROR_FREE=%s is not 0 or 1: 1", e);
+        const char *e = cfg_get("MTF_MIRROR_FREE");
+        if (e && *e && strcmp(e, "0") && strcmp(e, "1")) rt_log("mem: MTF_MIRROR_FREE=%s is not 0 or 1: 1", e);
         mfree = !(e && !strcmp(e, "0"));
     }
     if (!mfree) return MF_NEW;
@@ -100,20 +100,20 @@ static int mirror_in_free_space(VkCtx *c, const VkBufferCreateInfo *bi, VkBuffer
 int vk_mirror_on;
 int mirror_verify;
 int mirror_gap = 2;             // pre-snap: hot pools at most this many 2 MiB regions apart share one query
-int presnap_period_mode = 1;    // MKW_PRESNAP_PERIOD (default 1; "ab"): the pre-snap by each pool's own sync period
-int mirror_cpu_gen = 1;         // MKW_MIRROR_CPU_GEN (default 1; "ab"): sync by the CPU stamps only (vk_mem_gen.c)
+int presnap_period_mode = 1;    // MTF_PRESNAP_PERIOD (default 1; "ab"): the pre-snap by each pool's own sync period
+int mirror_cpu_gen = 1;         // MTF_MIRROR_CPU_GEN (default 1; "ab"): sync by the CPU stamps only (vk_mem_gen.c)
 static PoolRec **mlist;                // pool_lock: mirrored pools by import_lo
 static int nm, mcap;
 static uint32_t msub;                  // replay: number of the submission being recorded
 static int mm_active, mm_inited;       // replay: this submission's write-backs merge by bytes (vk_mem_mmerge.c)
-// Whose: a pool without a shadow (every pool on Windows, MKW_SHADOW off there). A shadowed pool's write-back reaches
+// Whose: a pool without a shadow (every pool on Windows, MTF_SHADOW off there). A shadowed pool's write-back reaches
 // guest memory through the shadow's own merge (vk_mem_merge.c), which keeps the CPU's bytes: with the merge on every
-// pool, a Linux race (shadows) counted none kept by it (MKW_MIRROR_MERGE_CENSUS, wm1 20/11/2026), and it cost +0.2-0.3
-// ms of GPU a frame over the copy (MKW_MIRROR_MERGE_TIME, wab5/wab5i). MKW_MIRROR_MERGE_ALL=1 merges those too.
+// pool, a Linux race (shadows) counted none kept by it (MTF_MIRROR_MERGE_CENSUS, wm1 20/11/2026), and it cost +0.2-0.3
+// ms of GPU a frame over the copy (MTF_MIRROR_MERGE_TIME, wab5/wab5i). MTF_MIRROR_MERGE_ALL=1 merges those too.
 static int merged(const PoolRec *r) { return mm_active && (!r->smap || mmerge_all); }
 static uint32_t mepoch;                // replay: its write-watch snapshot epoch (vk_texture_epoch)
 typedef struct { PoolRec *r; uint64_t off, size; } MRange;
-// The replay's chunks record on several threads (MKW_REPLAY_PAR): mirror creation and pend swaps go under use_lock;
+// The replay's chunks record on several threads (MTF_REPLAY_PAR): mirror creation and pend swaps go under use_lock;
 // per-pool first-use syncs parallelize across sync_stripes (lock order: sync_stripes[i] -> gen_lock / flush_lock /
 // use_lock) and hold use_lock only to append their collected ranges to pend. A pool already synced in this submission,
 // or permanently refused (MS_REFUSED), returns without any lock.
@@ -134,7 +134,7 @@ static int npend, cpend, nwbl, cwbl;
 // with the swap (22/11/2026).
 static MRange *psend;
 static int csend;
-// MKW_MIRROR_REUP=1 (diagnosis, replay only): the GPU writes of the last submission, to count the pages the next sync
+// MTF_MIRROR_REUP=1 (diagnosis, replay only): the GPU writes of the last submission, to count the pages the next sync
 // uploads again although only the GPU wrote them since (NX2navi 6c971b7 saved 57 of 60 MiB a frame that way; here the
 // write-back is a GPU copy that stamps no page, so the count should stay near zero; mir-reup, 14/11/2026).
 static MRange *wbprev;
@@ -266,7 +266,7 @@ static void mirror_create(PoolRec *r) {
     if (r1 >= SNAP_REGIONS) return refuse(r, MR_UNTRACKED, "outside the write-watched address space");
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n, .usage = pool_usage(c),
                              .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
-    VkBuffer fb;   // made in free space VMA already holds: no new block, so no budget check (MKW_MIRROR_FREE)
+    VkBuffer fb;   // made in free space VMA already holds: no new block, so no budget check (MTF_MIRROR_FREE)
     VmaAllocation fa;
     int where = mirror_in_free_space(c, &bi, &fb, &fa);
     uint64_t used, budget;
@@ -410,7 +410,7 @@ static void mirror_sync(PoolRec *r) {
                     continue;
                 }
                 local_range_add(&lr, &nl, &cl, &lheap, r, x - lo, 1ull << GEN_PAGE_SHIFT);
-                if (reup_diag > 0) {   // MKW_MIRROR_REUP only: wbprev is written under use_lock (vk_mem_mirror_end)
+                if (reup_diag > 0) {   // MTF_MIRROR_REUP only: wbprev is written under use_lock (vk_mem_mirror_end)
                     plat_mutex_lock(&use_lock);
                     for (int i = 0; i < nwbprev; i++)
                         if (wbprev[i].r == r && wbprev[i].off < x - lo + (1ull << GEN_PAGE_SHIFT) &&
@@ -543,8 +543,8 @@ void vk_mem_mirror_begin(void) {
     uint64_t q = 0, run0 = 0, run1 = 0;
     int have = 0;
     // The pools whose own sync period says they sync in this submission: as long since their last sync as between
-    // their last two (MKW_PRESNAP_PERIOD, default 1; a period of one submission is taken too). The pools synced in the
-    // submission before (MKW_PRESNAP_PERIOD=0) are not the next one's in a race, where a frame is three submissions
+    // their last two (MTF_PRESNAP_PERIOD, default 1; a period of one submission is taken too). The pools synced in the
+    // submission before (MTF_PRESNAP_PERIOD=0) are not the next one's in a race, where a frame is three submissions
     // and one of them syncs the mirrors: in a race's write-watch trace (6,000 frames, 02/12/2026) that rule took none
     // of the ~143 regions a frame the syncs needed, and the syncs queried them again one pool at a time; the period
     // took 97.9 % of them (92.1 % before the race), and 1.4 regions a frame not needed. A/B in two 24-kart races, 152
@@ -649,7 +649,7 @@ static int still_mirrored(const PoolRec *r) {
 }
 
 // The game may finalize a sampled pool after the copy was recorded and give its storage back unmapped: comparing it
-// then faulted in memcmp (#1068, 3-player survival with MKW_MEMORY=verify: `page state -1, not trapped`, read in libc
+// then faulted in memcmp (#1068, 3-player survival with MTF_MEMORY=verify: `page state -1, not trapped`, read in libc
 // called from here). Only pools still mirrored are compared, under pool_lock, which vk_pool_fini takes to forget a
 // pool before it returns and the game unmaps; tried, not waited for, so a thread holding it while it waits for a fence
 // never waits on this thread: a busy lock skips the job (counted as skipped).
@@ -753,7 +753,7 @@ int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
             rec += copy_ranges(cb, wbl, ncopy, 0, &mrep.wb_bytes, &mrep.wb_copies) + 2;
         }
         if (reup_diag < 0) {
-            const char *e = cfg_get("MKW_MIRROR_REUP");
+            const char *e = cfg_get("MTF_MIRROR_REUP");
             reup_diag = e && *e && strcmp(e, "0") != 0;
         }
         if (reup_diag) {   // read by mirror_sync on the chunk threads under use_lock
@@ -793,7 +793,7 @@ int vk_mem_mirror_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fen
     return mm_active ? mmerge_early(cb, pages, n, fence, ops) : 0;
 }
 
-// One summary line: with MKW_TRACE=perf every 60 frames, else at frames 600 and 1800.
+// One summary line: with MTF_TRACE=perf every 60 frames, else at frames 600 and 1800.
 void mirror_log(uint64_t frame) {
     static uint64_t last;
     ww_log(frame);
@@ -812,7 +812,7 @@ void mirror_log(uint64_t frame) {
                  (long long)plat_xchg64(&v_mismatch, 0));
     char mm[384];
     mmerge_log(mm, sizeof mm, f);
-    char mf[192];   // where the live and gone mirrors were made (MKW_MIRROR_FREE)
+    char mf[192];   // where the live and gone mirrors were made (MTF_MIRROR_FREE)
     snprintf(mf, sizeof mf, "; mirrors made in VMA's free space %lld (%.1f MiB), the texture pool's %lld (%.1f MiB), "
              "new blocks %lld (%.1f MiB)", (long long)m_made_n[MF_VMA], m_made_bytes[MF_VMA] / M,
              (long long)m_made_n[MF_TEXPOOL], m_made_bytes[MF_TEXPOOL] / M, (long long)m_made_n[MF_NEW],
@@ -821,7 +821,7 @@ void mirror_log(uint64_t frame) {
            "%lld, overlapping %lld, failed %lld; per frame: submits %.2f, syncs %.1f, upload %.3f MiB in %.1f ranges, "
            "first use %.2f pools %.3f MiB, write-back %.3f MiB in %.1f ranges, flush calls %.1f (%.3f MiB), queries "
            "%.1f pre-snap (%.1f MiB) + %.1f sync, prologues %.2f, tracking cpu %.3f ms (pre-snap %.3f, syncs %.3f)%s%s%s"
-           "; GPU-written kept %.3f MiB%s%.3f MiB uploaded again after only the GPU wrote them (MKW_MIRROR_REUP)",
+           "; GPU-written kept %.3f MiB%s%.3f MiB uploaded again after only the GPU wrote them (MTF_MIRROR_REUP)",
            (unsigned long long)frame, (long long)m_live_n, m_live_bytes / M, (long long)m_refused_n[MR_BUDGET],
            m_refused_bytes[MR_BUDGET] / M, (long long)m_refused_n[MR_UNTRACKED], (long long)m_refused_n[MR_OVERLAP],
            (long long)m_refused_n[MR_ALLOC], a.subs / f, a.syncs / f, a.upload_bytes / f / M, a.upload_copies / f,

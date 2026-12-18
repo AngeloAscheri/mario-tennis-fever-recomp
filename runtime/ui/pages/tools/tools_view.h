@@ -2,8 +2,8 @@
 // update page, the last run's notice and the report a problem buttons. It reads a snapshot the glue (tools.cpp)
 // refreshes every frame and answers with what the player asked for; it calls nothing of the runtime, so a test can
 // fill the snapshot and rasterise it.
-#ifndef MKW_UI_TOOLS_VIEW_H
-#define MKW_UI_TOOLS_VIEW_H
+#ifndef MTF_UI_TOOLS_VIEW_H
+#define MTF_UI_TOOLS_VIEW_H
 
 #include <string>
 

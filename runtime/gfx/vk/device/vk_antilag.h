@@ -1,4 +1,4 @@
-// AMD Anti-Lag 2 for MKW (vk_antilag.c): MKW_ANTILAG=off|on (after a restart the first time), through VK_AMD_anti_lag.
+// AMD Anti-Lag 2 for MKW (vk_antilag.c): MTF_ANTILAG=off|on (after a restart the first time), through VK_AMD_anti_lag.
 // Reflex's counterpart on Radeon drivers (vk_reflex_frame.h).
 #pragma once
 #include <stdint.h>
@@ -47,7 +47,7 @@ extern "C" {
 #endif
 
 void vk_al_init(void);          // after the device (vk_ctx()->has_anti_lag says whether it was made with the extension)
-int vk_al_menu_state(void);     // the menu's note under MKW_ANTILAG: 0 none, 2 not available on this PC
+int vk_al_menu_state(void);     // the menu's note under MTF_ANTILAG: 0 none, 2 not available on this PC
 void vk_al_frame_start(uint64_t id);   // game thread, before the frame update: the input stage (the driver may wait)
 void vk_al_present(uint64_t id);       // present thread, right before the vkQueuePresentKHR of the game's frame id
 void vk_al_shutdown(void);      // returns only after admitted driver calls leave; call before vkDestroyDevice

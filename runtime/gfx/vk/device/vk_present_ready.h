@@ -1,4 +1,4 @@
-// MKW_PRESENT_READY (vk_backend.c): when an immediate present goes out. With an immediate present a picture reaches the
+// MTF_PRESENT_READY (vk_backend.c): when an immediate present goes out. With an immediate present a picture reaches the
 // screen when the GPU executes the present, so one made at the pacer's slot while the GPU is still on the frame shows
 // it at the GPU's varying end, not on the slot grid. The present thread then waits for the frame's blit and presents
 // at the latest of the slot, the GPU's end and the previous present plus the slot interval less 1/16 of it: a late

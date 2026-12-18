@@ -48,7 +48,7 @@ void shrink_rgb(int format, const uint8_t *src, uint8_t *dst, size_t n) {
     for (size_t i = 0; i < n; i++, src += 4 * e, dst += 3 * e) memcpy(dst, src, 3 * e);
 }
 
-// MKW_ASTC=check: the compute decoder's texels of n regions (gpu: the regions one after the other) against
+// MTF_ASTC=check: the compute decoder's texels of n regions (gpu: the regions one after the other) against
 // astc_decode_ldr of the same raw blocks (raw: the staging bytes the regions point into).
 static VkDeviceSize region_in_bytes(const VkAstcRegion *r, uint32_t bw, uint32_t bh) {   // as vk_astc.c region_in
     return (VkDeviceSize)((r->w + bw - 1) / bw) * ((r->h + bh - 1) / bh) * r->slices * 16;
@@ -112,8 +112,8 @@ static uint32_t up_group(VkBufferImageCopy *rg, uint32_t g0, uint32_t n, VkDevic
 
 // An ASTC texture re-encoded as BC7 or BC1: the blocks stored for these storage bytes (vk_texpre.c: encoded offline, or
 // the GPU encoder's own from an earlier run) straight into the image. Without them, a BC7 texture's storage is recorded
-// for the offline encoder (MKW_TEXPRE_RECORD) and 0 sends the upload on through the GPU encoder; *hash and *bytes tell
-// the write-back (MKW_TEXPRE_WRITEBACK) what to store.
+// for the offline encoder (MTF_TEXPRE_RECORD) and 0 sends the upload on through the GPU encoder; *hash and *bytes tell
+// the write-back (MTF_TEXPRE_WRITEBACK) what to store.
 static int upload_texpre(Tex *e, uint32_t levels, uint32_t layers, uint64_t *hash, uint64_t *bytes) {
     const tex_t *t = &e->t;
     const nvn_texdesc *d = &t->d;
@@ -165,16 +165,16 @@ static int upload_texpre(Tex *e, uint32_t levels, uint32_t layers, uint64_t *has
 }
 
 // Copies the whole storage into the image (every level and layer the image has).
-// MKW_TRACE_ADDR=<hex> (diagnosis): the texture whose storage starts there: its GPU writes (vk_texture_gpu_written,
+// MTF_TRACE_ADDR=<hex> (diagnosis): the texture whose storage starts there: its GPU writes (vk_texture_gpu_written,
 // vk_texture_compute_written),
 // uploads and WriteTexels, the first 64 events.
 uint64_t trace_addr = 1;
 static volatile int32_t traced;
-// MKW_TRACE_ADDR=all (diagnosis): every texture, up to 20 000 lines: two replays of a capture told apart by their
+// MTF_TRACE_ADDR=all (diagnosis): every texture, up to 20 000 lines: two replays of a capture told apart by their
 // uploads and GPU writes (tools/test: a recording order that changes the image).
 int tracing(uint64_t addr) {
     if (trace_addr == 1) {
-        const char *e = cfg_get("MKW_TRACE_ADDR");
+        const char *e = cfg_get("MTF_TRACE_ADDR");
         trace_addr = e && !strcmp(e, "all") ? UINT64_MAX : e && *e ? strtoull(e, NULL, 16) : 0;
     }
     if (trace_addr == UINT64_MAX) return plat_inc32(&traced) <= 20000;
@@ -212,7 +212,7 @@ void vk_glyphs_redo(void) {
 // first level (three quarters of the bytes) spreads too. It ran serially on the replay thread, ~44 ms of the course
 // load's 1.5 s peak (tl-fp1, 16/11/2026), at memcpy speed (16-25 GB/s on an i7-14700F, tex_bl_copy); the bands write
 // apart, so the staging bytes are the same. Storage that has no row split (linear, or no CPU layout) is one item.
-// Measured on replays of four captures (RX 6700 XT, i7-14700F, 17/11/2026; MKW_TEX_PAR=0 against 1, same images):
+// Measured on replays of four captures (RX 6700 XT, i7-14700F, 17/11/2026; MTF_TEX_PAR=0 against 1, same images):
 // textures of 512 KiB or more 16.0-17.0 -> 7.9-8.4 ms per capture (title, tt8, photo: 2x with 8 threads), the
 // smaller ones left on the caller (5-11 ms over 400-900 uploads of ~140 KiB: waking the workers for each would cost
 // what it saves). gp397's whole deswizzle: 19.7 -> 15.4 ms with this threshold, 19.5 -> 16.0 with 1 MiB.
@@ -270,7 +270,7 @@ static void upload_(Tex *e) {
     int linear = nvn_tex_is_linear(d), is3d = d->target == NVN_TEXTURE_TARGET_3D, one_d = e->pub.type == VK_IMAGE_TYPE_1D;
     uint32_t levels = linear ? 1 : e->pub.levels, layers = linear ? 1 : e->pub.layers;
     int astc = e->f.astc_bw != 0, rgb = e->f.expand_rgb;
-    // MKW_ASTC=check stages a CPU decode beside the GPU one: textures over 16 MiB stay unchecked (a 357 MB staging
+    // MTF_ASTC=check stages a CPU decode beside the GPU one: textures over 16 MiB stay unchecked (a 357 MB staging
     // buffer failed at a course load, vis22; 64 MiB still failed with the mip levels, vis24).
     int agpu = astc && vk_astc_gpu(),
         acheck = agpu && vk_astc_mode() == VK_ASTC_CHECK && (uint64_t)e->pub.width * e->pub.height * e->pub.layers * 4 <= (16ull << 20);
@@ -293,7 +293,7 @@ static void upload_(Tex *e) {
             total += (out + 15) & ~15ull;
             decoded += texels * 4;
         }
-    // In groups (up_group); MKW_ASTC=check in one.
+    // In groups (up_group); MTF_ASTC=check in one.
     uint64_t tf = tt_begin();
     vk_upload_flush_over(64ull << 20);   // as vk_tex_texel.c: the load of a capture sent its textures in one batch
     tt_end(TT_FLUSH, tf);
@@ -302,7 +302,7 @@ static void upload_(Tex *e) {
     uint8_t *stg, *raw_copy = NULL;
     uint8_t *rmap = acheck ? vk_staging(decoded, &rbuf, &ralloc) : NULL;
     int checked = 0;
-    VkTexpreWb *wb = wb_try ? vk_texpre_wb_begin(wb_h, e->f.astc_bc7, wb_size) : NULL;   // MKW_TEXPRE_WRITEBACK
+    VkTexpreWb *wb = wb_try ? vk_texpre_wb_begin(wb_h, e->f.astc_bc7, wb_size) : NULL;   // MTF_TEXPRE_WRITEBACK
     for (uint32_t g0 = 0, g1; g0 < n; g0 = g1) {
         VkDeviceSize gtotal;
         g1 = up_group(rg, g0, n, total, acheck, &gtotal);
@@ -346,12 +346,12 @@ static void upload_(Tex *e) {
         if (raw_all >= UP_PAR_MIN) tex_par_for(items, up_deswizzle, &job);
         else for (uint32_t i = 0; i < items; i++) up_deswizzle(&job, i);
         if (tex_tt_on) tt_end(TT_DESW, dz0);
-        if (vk_pool_diag_on()) {   // MKW_MEM_POOL_LABELS: read from a CPU_NO_ACCESS pool's game pages?
+        if (vk_pool_diag_on()) {   // MTF_MEM_POOL_LABELS: read from a CPU_NO_ACCESS pool's game pages?
             const pool_t *p = nvn_pool_find(e->pub.addr, 1);
             if (p) vk_pool_diag_note(p->flags, 1, raw_all);
             if (p && astc) vk_pool_diag_note(p->flags, 3, raw_all);
         }
-        if (rt_trace & RT_TRACE_PERF) {   // MKW_TRACE=perf: the deswizzle's wall time on this thread, split and not
+        if (rt_trace & RT_TRACE_PERF) {   // MTF_TRACE=perf: the deswizzle's wall time on this thread, split and not
             static volatile int64_t dz_ns[2], dz_bytes[2];
             static volatile int32_t dz_n;
             int split = raw_all >= UP_PAR_MIN;
@@ -418,7 +418,7 @@ static void upload_(Tex *e) {
             // the layers of one level, one after the other in staging, go as one region (its slices): one
             // dispatch each for the decode and the BC encode and one copy, not one per layer. A texture array of a
             // race recorded ~400 regions a call, ~2 us each on the replay thread: 4-12 ms in the frames where new
-            // ones stream in (s281, 05/12/2026). Not with MKW_ASTC=check, whose compare walks the regions as made.
+            // ones stream in (s281, 05/12/2026). Not with MTF_ASTC=check, whose compare walks the regions as made.
             int na = (int)(g1 - g0);
             if (!acheck && layers > 1) {
                 VkAstcRegion *q = ar + g0;
@@ -442,7 +442,7 @@ static void upload_(Tex *e) {
             if (wbp) vk_texpre_wb_got(wb, vk_astc_bc_readback_take(), checked);
             perf_end(PERF_ASTC, a0);
             tt_end(TT_ASTC, tq);
-            if (tq) {   // the call's CPU time, regions and calls (MKW_TEX_TIMING)
+            if (tq) {   // the call's CPU time, regions and calls (MTF_TEX_TIMING)
                 struct timespec cpu1;
                 clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu1);
                 __atomic_add_fetch(&tex_tt[TT_ASTC_CPU], (int64_t)(cpu1.tv_sec - cpu0.tv_sec) * 1000000000 +
@@ -488,13 +488,13 @@ counted:;
     } else {
         __atomic_add_fetch(&n_uploads, 1, __ATOMIC_RELAXED), perf_count(PERF_CNT_TEX_UP);   // the prefetch thread too
     }
-    // MKW_TEX_UP_LOG=N (diagnosis): the first N uploads from frame MKW_TEX_UP_LOG_AT (2300) on, with how many submits
+    // MTF_TEX_UP_LOG=N (diagnosis): the first N uploads from frame MTF_TEX_UP_LOG_AT (2300) on, with how many submits
     // the game had made past the one being recorded: their storage is read now, from guest memory (Hookshot: MKW's
     // terrain height tiles, 68x68 RGBA16 at new addresses every frame, rewritten right after their submit).
     static int up_log = -1, up_at;
     if (up_log < 0) {
-        up_log = cfg_get("MKW_TEX_UP_LOG") ? atoi(cfg_get("MKW_TEX_UP_LOG")) : 0;
-        up_at = cfg_get("MKW_TEX_UP_LOG_AT") ? atoi(cfg_get("MKW_TEX_UP_LOG_AT")) : 2300;
+        up_log = cfg_get("MTF_TEX_UP_LOG") ? atoi(cfg_get("MTF_TEX_UP_LOG")) : 0;
+        up_at = cfg_get("MTF_TEX_UP_LOG_AT") ? atoi(cfg_get("MTF_TEX_UP_LOG_AT")) : 2300;
     }
     uint64_t fr = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
     if (up_log > 0 && fr >= (uint64_t)up_at) {
@@ -535,11 +535,11 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
         ar[l] = (VkAstcRegion){.src = l * per, .w = w, .h = h, .slices = 1, .level = dlevel, .layer = dlayer + l,
                                .offset = {dx, dy, 0}, .lw = dst->width >> dlevel, .lh = dst->height >> dlevel};
     }
-    // MKW_ASTC_PROBE_LEVEL=<n> (diagnosis): the first copies into level n read back the decoded texels and log them with
+    // MTF_ASTC_PROBE_LEVEL=<n> (diagnosis): the first copies into level n read back the decoded texels and log them with
     // the source's first block (the bushes' level 11 of the terrain arrays sampled black, 01/11/2026).
     static int probe = -2;
     static volatile int32_t n_probed;
-    if (probe == -2) probe = cfg_get("MKW_ASTC_PROBE_LEVEL") ? atoi(cfg_get("MKW_ASTC_PROBE_LEVEL")) : -1;
+    if (probe == -2) probe = cfg_get("MTF_ASTC_PROBE_LEVEL") ? atoi(cfg_get("MTF_ASTC_PROBE_LEVEL")) : -1;
     VkBuffer rbuf = VK_NULL_HANDLE;
     VmaAllocation ralloc = NULL;
     uint8_t *rmap = NULL;
@@ -603,11 +603,11 @@ static int fills_no_page(const Tex *e) {
     return hi <= lo && e->t.L.size <= 2 * watch_page() && e->t.L.size <= BASE_MAX;
 }
 
-// MKW_TEX_WB_BYTES (default 1; 0: the page decides, as before 21/11/2026; --probe-vkexec's pitch page part fails then)
+// MTF_TEX_WB_BYTES (default 1; 0: the page decides, as before 21/11/2026; --probe-vkexec's pitch page part fails then)
 static int wb_bytes(void) {
     static int on = -1;
     if (on < 0) {
-        const char *c = cfg_get("MKW_TEX_WB_BYTES");
+        const char *c = cfg_get("MTF_TEX_WB_BYTES");
         on = !c || !*c || atoi(c) != 0;
     }
     return on;
@@ -633,7 +633,7 @@ int rewritten_since_gpu(const Tex *e) {
     if (!wb_bytes() || gpu_base_kept(e) != 1) return 1;
     static volatile int32_t n_kept;
     log_limited(&n_kept, "texture %#llx %ux%u format %#x (%llu bytes, its page shared): a neighbour was written, its own "
-                "bytes were not, so the GPU render goes back (MKW_TEX_WB_BYTES)", (unsigned long long)e->pub.addr,
+                "bytes were not, so the GPU render goes back (MTF_TEX_WB_BYTES)", (unsigned long long)e->pub.addr,
                 e->t.d.width, e->t.d.height, e->t.d.format, (unsigned long long)e->t.L.size);
     return 0;
 }
@@ -641,7 +641,7 @@ int rewritten_since_gpu(const Tex *e) {
 // Without a write watch (vk_mem_changed -1: a kernel without userfaultfd, as the Odin 2's SteamOS ARM 7.2) every check
 // uploaded the texture again: three 8192x8192 ASTC textures 627 times each at the first menus (run7, 10/11/2026), ~100
 // ms of every frame. The storage's hash, once per submission, tells a rewrite apart: 1 when it is unchanged since the
-// last upload. MKW_TEX_HASH_UNTRACKED=1 on any GPU, 0 never; on by default wherever the write watch is missing: also
+// last upload. MTF_TEX_HASH_UNTRACKED=1 on any GPU, 0 never; on by default wherever the write watch is missing: also
 // in a container whose seccomp profile refuses userfaultfd (#241: Docker's default, an RX 9070 at ~6 fps on the title,
 // ~20 with this, 60 with userfaultfd allowed), not only on Qualcomm's kernels.
 // The check runs once per submission: a rewrite of the storage later in the same submission is uploaded at the next
@@ -650,13 +650,13 @@ int rewritten_since_gpu(const Tex *e) {
 static int hash_untracked(void) {
     static int on = -1;
     if (on < 0) {
-        const char *c = cfg_get("MKW_TEX_HASH_UNTRACKED");
+        const char *c = cfg_get("MTF_TEX_HASH_UNTRACKED");
         uint64_t page;
         int no_watch = plat_mem_written(mem_layout()->heap.base, 0x1000, &page, 1, 0) == UINT64_MAX;
         on = c && *c ? atoi(c) != 0 : no_watch;
         if (no_watch)
             rt_log("vk: no write watch (on Linux, userfaultfd refused: in a container, allow it in its seccomp profile): "
-                   "texture storage %s, much slower than with it (MKW_TEX_HASH_UNTRACKED)",
+                   "texture storage %s, much slower than with it (MTF_TEX_HASH_UNTRACKED)",
                    on ? "is hashed once per submission instead" : "is uploaded again at every check");
     }
     return on;
@@ -686,7 +686,7 @@ void make_fresh(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
     uint64_t size = e->t.L.size;
     if (!e->uploaded) {
-        tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
+        tex_pf_init_first(e);   // made ahead without its first barrier (MTF_TEX_PREFETCH=create): before the copies
         vk_mem_changed(e->pub.addr, size, 0, &e->wgen);   // resets the write bits before the storage is read
         note_storage(e);
         upload(e);
@@ -712,13 +712,13 @@ void upload_again(Tex *e) {
 // after it, during this replay) keeps its write-watch bit and is caught by the next submission's snapshot.
 void make_fresh_snap(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
-    uint64_t sd0 = vk_exec_sd_on > 0 ? kern_now_ns() : 0;   // MKW_SUBMIT_DATA
+    uint64_t sd0 = vk_exec_sd_on > 0 ? kern_now_ns() : 0;   // MTF_SUBMIT_DATA
     uint32_t now;
     n_checks++;
     int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->uploaded ? e->wgen : 0, submit_epoch, &now);
     e->wgen = now;
     if (!e->uploaded) {
-        tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
+        tex_pf_init_first(e);   // made ahead without its first barrier (MTF_TEX_PREFETCH=create): before the copies
         note_storage(e);
         upload(e);
         return;

@@ -82,7 +82,7 @@ def extract_command(exefs: Path, romfs: Path, out: Path) -> list[str]:
 def ensure_pack(spirv: Path) -> None:
     """spirv/shaders.pack written again when the shaders step changed the folder after it, or none is there: the boot
     prewarm reads every program from it, 0.7 s instead of 24 s with the file cache cold on the Windows PC (prep-pack,
-    18/11/2026). For the warm step, whose mkw --prewarm already reads it; a few seconds."""
+    18/11/2026). For the warm step, whose mtf --prewarm already reads it; a few seconds."""
     if spirv.is_dir() and not pack.current(spirv):
         n, size = pack.pack(spirv)
         print(f"warm: {n} programs packed, {size / 2**20:.0f} MiB", file=sys.stderr)

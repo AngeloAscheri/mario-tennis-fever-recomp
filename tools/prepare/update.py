@@ -21,8 +21,8 @@ Usage: python -I update.py check --version VER [--game DIR] [--os linux|windows]
        python -I update.py releases --out FILE
 MKWRECOMP_GITHUB_TOKEN optionally authenticates release metadata requests to GitHub. --game lets the separate
 commands share GitHub's retry deadline in the installation's cache (for releases, beside --out in cache/).
-MKW_UPDATE_REPO=owner/name (default AngeloAscheri/mario-tennis-fever-recomp) and MKW_UPDATE_AS=<version> (compare as that version: a
-test) change what is asked; MKW_UPDATE_API=<url> asks <url>/releases/latest instead of GitHub's (a test: a local
+MTF_UPDATE_REPO=owner/name (default AngeloAscheri/mario-tennis-fever-recomp) and MTF_UPDATE_AS=<version> (compare as that version: a
+test) change what is asked; MTF_UPDATE_API=<url> asks <url>/releases/latest instead of GitHub's (a test: a local
 server offering a package not released).
 """
 
@@ -46,7 +46,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 # mtf-recomp: its own releases (runtime/core/base/brand.h PORT_REPO), never Mario Kart World's
-REPO = os.environ.get("MKW_UPDATE_REPO") or "AngeloAscheri/mario-tennis-fever-recomp"
+REPO = os.environ.get("MTF_UPDATE_REPO") or "AngeloAscheri/mario-tennis-fever-recomp"
 CHECK_TIMEOUT = 5  # s: the start screen waits for nothing, but a hung request should not linger
 FETCH_TIMEOUT = 30
 MAX_WAIT = 24 * 60 * 60  # a corrupt timestamp must not block updates indefinitely (GitHub's core quota resets hourly)
@@ -160,12 +160,12 @@ def get(url: str, timeout: int, *, token: str = "") -> urllib.request.addinfourl
 
 
 def release_json(endpoint: str, game: Path | None):
-    api = os.environ.get("MKW_UPDATE_API")
+    api = os.environ.get("MTF_UPDATE_API")
     if api:  # A test server gets neither the player's credentials nor GitHub's cooldown.
         with get(f"{api}/{endpoint}", CHECK_TIMEOUT) as response:
             return json.load(response)
 
-    # The runner records MKW_* in reports. Keep credentials outside that namespace and out of mkw.ini.
+    # The runner records MTF_* in reports. Keep credentials outside that namespace and out of mtf.ini.
     token = os.environ.get("MKWRECOMP_GITHUB_TOKEN", "").strip()
     if token and not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
         emit("warning", "Invalid MKWRECOMP_GITHUB_TOKEN. Checking anonymously.")
@@ -216,7 +216,7 @@ def latest_asset(os_name: str, game: Path | None = None) -> tuple[str, dict]:
 
 
 def check(args: argparse.Namespace) -> None:
-    current = version_key(os.environ.get("MKW_UPDATE_AS") or args.version)
+    current = version_key(os.environ.get("MTF_UPDATE_AS") or args.version)
     tag, asset = latest_asset(args.os, args.game)
     latest = version_key(tag)
     if current is None or latest is None or latest <= current:
@@ -269,8 +269,8 @@ def fetch(args: argparse.Namespace) -> None:
         z.extractall(new)
     part.unlink()
     tops = [p for p in new.iterdir() if p.is_dir()]
-    if len(tops) != 1 or not (tops[0] / "mkw.exe").is_file():
-        raise ValueError(f"{asset['name']} is not a package of the port (no mtf-recomp/mkw.exe)")
+    if len(tops) != 1 or not (tops[0] / "mtf.exe").is_file():
+        raise ValueError(f"{asset['name']} is not a package of the port (no mtf-recomp/mtf.exe)")
     emit("ready", tops[0])
 
 

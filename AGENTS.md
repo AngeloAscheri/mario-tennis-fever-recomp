@@ -39,7 +39,7 @@ before large changes, and never push or open a pull request without their go-ahe
 
 - `uv run tools/setup.py <dump>` once: rebuilds the engine, lifts the code, writes `build/game.json` (the dump's
   paths). Never assume a path outside the repo: read it from there.
-- `uv run tools/run/boot.py [--box NAME]`: builds `build/mkw`, runs to the current stop and explains it.
+- `uv run tools/run/boot.py [--box NAME]`: builds `build/mtf`, runs to the current stop and explains it.
   `--explain LOG` reads an old log. `uv run tools/analysis/missing_overrides.py [--reach]`: SDK imports without a replacement (and which reach a service).
 - `uv run tools/inspect_dump.py <exefs>`: version, modules, segments, entropy, NintendoSDK version.
 - `uv run recomp/versions.py <exefs>`: which known build a dump is.

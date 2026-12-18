@@ -1,4 +1,4 @@
-// --probe-spill (MKW's own; MKW_MEM_SPILL, on by default on Linux): spilled pages (core/memory/memory_spill.c) on 8 MiB of the
+// --probe-spill (MKW's own; MTF_MEM_SPILL, on by default on Linux): spilled pages (core/memory/memory_spill.c) on 8 MiB of the
 // runtime's own guest memory, pages with a pattern and all-zero ones. Each step checks every byte: spilled, the RAM is
 // given back; read back on this thread (faults, the fill ahead); a write into a spilled page keeps the page's other
 // bytes; a thaw (mem_thaw) fills what it covers; four threads read their quarters at once; spilled twice, the same
@@ -50,7 +50,7 @@ static int64_t spilled_now(void) {
 
 int probe_spill(void) {
     if (!mem_spill_on()) {
-        printf("probe-spill: spilling is off (MKW_MEM_SPILL=0, capturing, no write watch, or not Linux)\n");
+        printf("probe-spill: spilling is off (MTF_MEM_SPILL=0, capturing, no write watch, or not Linux)\n");
         return 1;
     }
     uint64_t a = mem_runtime_alloc(SIZE, "spill probe");

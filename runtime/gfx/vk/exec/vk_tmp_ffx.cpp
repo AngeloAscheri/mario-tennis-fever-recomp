@@ -84,7 +84,7 @@ FfxApi A;   // the upscaler provider, and the standard frame-generation provider
 // the race kept FSR 3.1 where FSR 4 runs (review of #1173). Fsr4Lock is taken first when both are.
 PlatMutex PickLock = PLAT_MUTEX_INIT, Fsr4Lock = PLAT_MUTEX_INIT;
 #ifdef _WIN32
-FfxApi B;   // opt-in MKW_FFX_FG_LIBRARY provider for frame generation only
+FfxApi B;   // opt-in MTF_FFX_FG_LIBRARY provider for frame generation only
 #endif
 
 // ", N MiB of VRAM" for a context's log line, from the provider's own count (q: its GPU memory usage query, which
@@ -413,7 +413,7 @@ struct {
 } Caps;
 const char FSR4_LIB[] = "amd_fidelityfx_upscaler_vk.so";
 
-// Where FSR 4's library is: override (MKW_FSR4_LIBRARY, an absolute path to the file, any name), then game_dir/, then
+// Where FSR 4's library is: override (MTF_FSR4_LIBRARY, an absolute path to the file, any name), then game_dir/, then
 // exe_dir/ (either may be null or empty). out gets the first that exists; 0 when none (out then empty). A relative
 // override, one naming no file, or a path that does not fit cap is said (when warn) and the next is tried: nothing is
 // written past cap.
@@ -423,9 +423,9 @@ int fsr4_library_find(const char *override, const char *game_dir, const char *ex
     *out = 0;
     if (override && *override) {
         if (*override != '/') {
-            if (warn) rt_log("ffx[fsr4]: MKW_FSR4_LIBRARY=%s is not an absolute path: not used", override);
+            if (warn) rt_log("ffx[fsr4]: MTF_FSR4_LIBRARY=%s is not an absolute path: not used", override);
         } else if (access(override, R_OK)) {
-            if (warn) rt_log("ffx[fsr4]: MKW_FSR4_LIBRARY=%s: no such file: not used", override);
+            if (warn) rt_log("ffx[fsr4]: MTF_FSR4_LIBRARY=%s: no such file: not used", override);
         } else if (strlen(override) >= cap) {
             if (warn)
                 rt_log("ffx[fsr4]: %s is longer than the %zu bytes kept for it: not looked at", override, cap - 1);
@@ -448,7 +448,7 @@ int fsr4_library_find(const char *override, const char *game_dir, const char *ex
     }
     *out = 0;
     if (warn)
-        rt_log("ffx[fsr4]: no %s in the game folder (%s) or mkw's (%s)", FSR4_LIB, game_dir ? game_dir : "",
+        rt_log("ffx[fsr4]: no %s in the game folder (%s) or mtf's (%s)", FSR4_LIB, game_dir ? game_dir : "",
                exe_dir ? exe_dir : "");
     return 0;
 }
@@ -507,7 +507,7 @@ uint32_t *read_sdk_shader(const char *path, size_t *size) {
 
 VKAPI_ATTR VkResult VKAPI_CALL dump_fg_shader(VkDevice device, const VkShaderModuleCreateInfo *info,
                                              const VkAllocationCallbacks *allocation, VkShaderModule *module) {
-    const char *directory = cfg_get("MKW_FFX_SPIRV_DUMP");
+    const char *directory = cfg_get("MTF_FFX_SPIRV_DUMP");
     if (directory && *directory && info && info->pCode) {
         static unsigned number;
         char path[1400];
@@ -522,8 +522,8 @@ VKAPI_ATTR VkResult VKAPI_CALL dump_fg_shader(VkDevice device, const VkShaderMod
     auto &patch = shader_replacement;
     if (!patch.tried) {
         patch.tried = 1;
-        const char *original = cfg_get("MKW_FFX_REPLACE_ORIGINAL");
-        const char *replacement = cfg_get("MKW_FFX_REPLACE_SPIRV");
+        const char *original = cfg_get("MTF_FFX_REPLACE_ORIGINAL");
+        const char *replacement = cfg_get("MTF_FFX_REPLACE_SPIRV");
         patch.packaged = !original && !replacement;
         if (patch.packaged) {
             patch.replacement = ffx_game_field_spv;
@@ -578,7 +578,7 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL fg_device_proc(VkDevice device, const c
 
 PFN_vkGetDeviceProcAddr fg_proc_address() {
 #ifdef _WIN32
-    const char *fix = cfg_get("MKW_FFX_STILL_TIE");
+    const char *fix = cfg_get("MTF_FFX_STILL_TIE");
     if (!(fix && !strcmp(fix, "0"))) return fg_device_proc;
 #endif
     return vkGetDeviceProcAddr;
@@ -628,7 +628,7 @@ FfxApi *fg_api() {
 #if defined(__linux__)
     return nullptr;   // A stands for the built-in upscaler only (vk_tmp_ffx_load)
 #endif
-    const char *override = cfg_get("MKW_FFX_FG_LIBRARY");
+    const char *override = cfg_get("MTF_FFX_FG_LIBRARY");
     if (override && *override) {
 #ifdef _WIN32
         return load_explicit_fg_api(override);
@@ -654,7 +654,7 @@ extern "C" int vk_tmp_ffx_load(void) {
     while (n && path[n - 1] != '\\') n--;
     static const char *const names[] = {"amd_fidelityfx_loader_vk.dll", "amd_fidelityfx_vk.dll"};
     HMODULE m = nullptr;
-    const char *override = cfg_get("MKW_FFX_LIBRARY");
+    const char *override = cfg_get("MTF_FFX_LIBRARY");
     if (override && *override) {
         // Isolated source-provider experiments must not replace the player's signed DLLs. Explicit override uses
         // the current backend descriptor; an invalid path fails visibly instead of silently testing the stock DLL.
@@ -670,7 +670,7 @@ extern "C" int vk_tmp_ffx_load(void) {
         }
     }
     if (!m) {
-        rt_log("ffx: neither amd_fidelityfx_loader_vk.dll nor amd_fidelityfx_vk.dll next to mkw.exe: FSR 3.1 unavailable");
+        rt_log("ffx: neither amd_fidelityfx_loader_vk.dll nor amd_fidelityfx_vk.dll next to mtf.exe: FSR 3.1 unavailable");
         return 0;
     }
     A.lib = m;
@@ -701,7 +701,7 @@ extern "C" int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, con
                           fov_y, hdr, sharpness);
 }
 
-// Where Linux's FSR 4 library is (the spec's order): MKW_FSR4_LIBRARY, the game folder, then mkw's folder; 0 when none
+// Where Linux's FSR 4 library is (the spec's order): MTF_FSR4_LIBRARY, the game folder, then mtf's folder; 0 when none
 // (always on Windows, whose FSR 4 is fsr3's library). Callable before the device: the scene's size and the device's
 // extensions depend on it. Its warnings are said once: it is asked at the start by both and again at the load.
 extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap) {
@@ -712,9 +712,9 @@ extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap) {
     char *slash = strrchr(exe, '/');
     if (slash) *slash = 0;
     else exe[0] = 0;
-    // MKW_FSR4_LIBRARY=<absolute path to the file>: FSR 4's library on Linux, for testing a build that is not in the
+    // MTF_FSR4_LIBRARY=<absolute path to the file>: FSR 4's library on Linux, for testing a build that is not in the
     // game folder; a relative path or a missing file is said and the folders are looked in
-    return fsr4_library_find(cfg_get("MKW_FSR4_LIBRARY"), cfg_game_dir(), exe, out, cap, !told++);
+    return fsr4_library_find(cfg_get("MTF_FSR4_LIBRARY"), cfg_game_dir(), exe, out, cap, !told++);
 #else
     if (cap) *out = 0;
     return 0;
@@ -722,7 +722,7 @@ extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap) {
 }
 
 // The start rule of the two device extensions FSR 4's Linux library needs (VK_EXT_descriptor_buffer,
-// VK_KHR_compute_shader_derivatives), one answer for both so they cannot disagree: Linux, MKW_TEMPORAL fsr4 now, its
+// VK_KHR_compute_shader_derivatives), one answer for both so they cannot disagree: Linux, MTF_TEMPORAL fsr4 now, its
 // library found. Nobody else gets a device feature switched on (vk_device.c asks before it makes the device).
 extern "C" int vk_tmp_fsr4_wants_device_exts(void) {
 #if defined(__linux__)
@@ -767,7 +767,7 @@ extern "C" int vk_tmp_fsr4_load(const char **why) {
         if (!fsr4_library_load()) no = "no library";
         else if (!Caps.told) {
             no = "next start";
-            rt_log("ffx[fsr4]: MKW_TEMPORAL was not fsr4 when the device was made: FSR 4 from the next start");
+            rt_log("ffx[fsr4]: MTF_TEMPORAL was not fsr4 when the device was made: FSR 4 from the next start");
         } else if (!versions_of(F, 4)) {
             no = "no FSR 4 for this GPU";
             rt_log("ffx[fsr4]: %s offers no FSR 4 for this GPU", F.path);
@@ -954,9 +954,9 @@ FfxApiResource pic(const VkTmpPic *p, int write) {
 
 extern "C" int vk_tmp_ffx_fg(VkCommandBuffer cb, const VkTmpFgInputs *in, const VkTmpPic *bb, const VkTmpPic *hl,
                              const VkTmpPic *out) {
-    const char *full_mv = cfg_get("MKW_FG_DISPLAY_MV");
-    int display_mv = full_mv && strcmp(full_mv, "0") && cfg_get("MKW_FG_NVOF") && strcmp(cfg_get("MKW_FG_NVOF"), "0");
-    const char *flat = cfg_get("MKW_FSR_FG_FLAT_DEPTH");
+    const char *full_mv = cfg_get("MTF_FG_DISPLAY_MV");
+    int display_mv = full_mv && strcmp(full_mv, "0") && cfg_get("MTF_FG_NVOF") && strcmp(cfg_get("MTF_FG_NVOF"), "0");
+    const char *flat = cfg_get("MTF_FSR_FG_FLAT_DEPTH");
     int use_flat_depth = flat && strcmp(flat, "0");
     if (FG.failed) return 0;
     FfxApi *api = fg_api();
@@ -1037,7 +1037,7 @@ extern "C" int vk_tmp_ffx_fg(VkCommandBuffer cb, const VkTmpFgInputs *in, const 
     cf.flags = FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY;
     // Opt-in SDK diagnostics expose its motion/occlusion decisions in the generated picture. Keep NO_SWAPCHAIN:
     // this port owns presentation even when inspecting the provider's debug view.
-    const char *debug = cfg_get("MKW_FSR_FG_DEBUG");
+    const char *debug = cfg_get("MTF_FSR_FG_DEBUG");
     if (debug && strcmp(debug, "0")) cf.flags |= FFX_FRAMEGENERATION_FLAG_DRAW_DEBUG_VIEW;
     cf.generationRect = {0, 0, (int32_t)bb->w, (int32_t)bb->h};
     cf.frameID = FG.id;
@@ -1066,7 +1066,7 @@ extern "C" int vk_tmp_ffx_fg(VkCommandBuffer cb, const VkTmpFgInputs *in, const 
     // the race depth's ~4.2-unit camera-to-driver distance. A centimetre conversion shrinks the SDK's scene by 100x.
     pr.viewSpaceToMetersFactor = 1.0f;
     // Diagnostic calibration override for comparing the former centimetre assumption against the measured units.
-    const char *meters = cfg_get("MKW_FG_METERS");
+    const char *meters = cfg_get("MTF_FG_METERS");
     if (meters) {
         float scale = strtof(meters, nullptr);
         if (scale >= 0.0001f && scale <= 100.f) pr.viewSpaceToMetersFactor = scale;

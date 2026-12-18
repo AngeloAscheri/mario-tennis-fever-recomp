@@ -1,4 +1,4 @@
-// What memory.c shares with memory_early.c (MKW_EARLY_READ): the trap map and its lock. Not for other files.
+// What memory.c shares with memory_early.c (MTF_EARLY_READ): the trap map and its lock. Not for other files.
 #ifndef MEMORY_INT_H
 #define MEMORY_INT_H
 #include <stdint.h>
@@ -10,9 +10,9 @@ extern uint8_t *trapped;                  // per guest page: 1 a read trap (memo
                                           // trap (memory_btrap.c), 4 a spilled page (memory_spill.c)
 extern int64_t mem_early_pages;           // frz_lock: pages watched now
 int watched(uint64_t addr, uint64_t size);
-// Page marks (memory_marks.c, MKW_PAGE_MARKS)
+// Page marks (memory_marks.c, MTF_PAGE_MARKS)
 int mem_marks_init(void);     // the table at RT_MARKS_BASE; 0 when its addresses are taken
-void mem_marks_config(void);  // reads MKW_PAGE_MARKS (after cfg_init)
+void mem_marks_config(void);  // reads MTF_PAGE_MARKS (after cfg_init)
 uint64_t mem_marks_written(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max, int reset);   // plat_mem_written's
 int mem_trap_init(void);                  // the trap map; 0 when traps are unavailable (Windows)
 int mem_watch_init(void);                 // the map for early-read watches (trapped 2) only: also on Windows
@@ -26,7 +26,7 @@ void mem_early_filled_locked(uint64_t a, int access);   // a trapped page was fi
 extern uint64_t *mem_lastf, *mem_prevf;                         // per page: the newest submit listed writing it, the one before
 extern uint64_t (*mem_fence_done)(void), (*mem_fence_queued)(void);
 extern uint64_t mem_early_frame;                                // the frame mem_early_log saw last
-void mem_early_ev_note(int kind, uint64_t addr, uint64_t w, uint64_t done, uint64_t pc);   // MKW_EARLY_READ_DRY
+void mem_early_ev_note(int kind, uint64_t addr, uint64_t w, uint64_t done, uint64_t pc);   // MTF_EARLY_READ_DRY
 void mem_early_ev_log(void);                                    // every frame
 int mem_early_ev_counts(char *b, int n);                        // the 600-frame line's counts, then reset
 int mem_early_sub_bits(uint64_t p, uint64_t w, uint64_t *bits);   // memory_early_sub.c: fence w's pieces of page p

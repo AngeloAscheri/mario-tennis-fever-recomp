@@ -1,12 +1,12 @@
-// Native plugins of the enabled mods (plugin.c; the API they get: mkw_plugin.h).
+// Native plugins of the enabled mods (plugin.c; the API they get: mtf_plugin.h).
 #pragma once
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void plugins_load(void);          // before ldr_load: each enabled mod's plugin/ libraries, their mkw_plugin_init
+void plugins_load(void);          // before ldr_load: each enabled mod's plugin/ libraries, their mtf_plugin_init
 void plugins_game_loaded(void);   // after ldr_load, before hostfn_seal: the plugins' on_game_loaded callbacks
 void plugins_started(void);       // after hostfn_seal: no more address overrides
 // The mods' tabs of the in-game menu's settings (MkwPluginApi.settings_tab), for ui/menu/settings_tabs.cpp

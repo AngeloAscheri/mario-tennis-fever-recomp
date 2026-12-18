@@ -1,8 +1,8 @@
 // What the glue files of the smaller core pages (setup.cpp, update.cpp, profiles.cpp, whats_new.cpp, about.cpp,
 // tools.cpp) ask the machine: where the program is, which repository its releases are in, a link opened in the browser.
 // Header only; the drawing files (*_view.cpp) never include it, so the tests build without the runtime.
-#ifndef MKW_UI_PAGES_ENV_H
-#define MKW_UI_PAGES_ENV_H
+#ifndef MTF_UI_PAGES_ENV_H
+#define MTF_UI_PAGES_ENV_H
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -33,9 +33,9 @@ inline const std::string &exe_dir() {
     return dir;
 }
 
-// The GitHub repository the releases are in: MKW_UPDATE_REPO (tests, forks), else the project's (as launcher.cpp repo()).
+// The GitHub repository the releases are in: MTF_UPDATE_REPO (tests, forks), else the project's (as launcher.cpp repo()).
 inline std::string repo() {
-    const char *r = getenv("MKW_UPDATE_REPO");
+    const char *r = getenv("MTF_UPDATE_REPO");
     return r && *r ? r : PORT_REPO;
 }
 // Where a new bug report goes, and whose issue bot numbers a known problem: the project's issues.

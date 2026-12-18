@@ -302,7 +302,7 @@ class Ui {
     Hands hands() const { return hands_; }
     bool PadPresent() const { return pad_present_; }
     // The controller the glyphs are drawn for (kit_pads.h), and which of its face buttons accepts: the host sets them
-    // from the device used last and the game's pad_layout and button_icons, as MKW_BUTTON_ICONS = auto does. With one
+    // from the device used last and the game's pad_layout and button_icons, as MTF_BUTTON_ICONS = auto does. With one
     // argument the layout is the family's own (EastAccepts for the Switch ones). Keyboard shows key caps whatever is in
     // the player's hands. The default is Generic with SouthAccepts: Xbox letters.
     void SetPadFamily(PadFamily family) { SetPadFamily(family, DefaultFaceLayout(family)); }

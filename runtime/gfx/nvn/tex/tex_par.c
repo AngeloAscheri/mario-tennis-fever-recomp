@@ -56,11 +56,11 @@ static void worker(void *arg) {
 }
 
 // Hardware threads minus 2 (the replay and the main guest thread), 1 to PAR_MAX_THREADS; the caller is one of them.
-// MKW_TEX_PAR=0 (a measurement) starts none: every job on its caller's thread, as before the pool served them.
+// MTF_TEX_PAR=0 (a measurement) starts none: every job on its caller's thread, as before the pool served them.
 static void pool_init(void *param) {
     (void)param;
     if (!rt_knob("TEX_PAR", "1")) {
-        rt_log("tex_par: no texture workers, every job on its caller (MKW_TEX_PAR=0)");
+        rt_log("tex_par: no texture workers, every job on its caller (MTF_TEX_PAR=0)");
         return;
     }
     int cpus = (int)plat_cpu_count() - 2;

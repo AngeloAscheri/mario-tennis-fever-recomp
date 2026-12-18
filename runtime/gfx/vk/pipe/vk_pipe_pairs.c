@@ -27,7 +27,7 @@
 #define PAIR_CS 2u              // PairRec.flags: vs holds a compute program, fs is none (pipeline_pairs.py)
 #define JOB_CS (-1)             // PairJob.kind of a compute pipeline (vk_pipeline_compute_warm)
 #define PAIRS_STALL_MS 20000u   // as PREWARM_STALL_MS: this long without a library finished and the boot goes on
-// The setup's warm step (mkw --prewarm) waits longer, but not for ever: on AMD's Windows driver 127-136 libraries of a
+// The setup's warm step (mtf --prewarm) waits longer, but not for ever: on AMD's Windows driver 127-136 libraries of a
 // copy never finished (#1031 #1041 #977: 13558 of 13685 for 940 s, 628 of 764), and the setup sat at "warm" until the
 // player closed it.
 #define PAIRS_STALL_SETUP_MS 300000u
@@ -84,7 +84,7 @@ static uint32_t cs_barriers(const GfxShader *cs) {
 
 // A library stays alive as a VkPipeline until the game ends: about 1 MB each on Intel ANV, 13 684 of them (#733: 26 GB
 // and the OOM killer on a 32 GB machine). Below this much free RAM (the larger of 2 GiB and 1/8 of the total) the
-// prewarm (the game's and mkw --prewarm) stops and the rest is built as the game draws.
+// prewarm (the game's and mtf --prewarm) stops and the rest is built as the game draws.
 static int pairs_low_ram(void) {
     float used, total, proc;
     plat_mem_info(&used, &total, &proc);
@@ -103,13 +103,13 @@ void pairs_build_returned(void) {
 }
 
 static void pairs_worker(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     (void)arg;
     pairs_thread = 1;
-    // MKW_PAIRS_HANG_TEST=1 (diagnosis): each thread stays for ever in its first job, as AMD's Windows compiler did on
-    // #1031 #1041, to check the stall path off that driver (with MKW_PAIRS_STALL_MS); 2: in each heavy compute job
+    // MTF_PAIRS_HANG_TEST=1 (diagnosis): each thread stays for ever in its first job, as AMD's Windows compiler did on
+    // #1031 #1041, to check the stall path off that driver (with MTF_PAIRS_STALL_MS); 2: in each heavy compute job
     // (CS_HEAVY_BARRIERS) the stuck list does not hold, P.lock released as the driver's build has it (vk_pipe_stuck.c)
-    const char *hang_s = cfg_get("MKW_PAIRS_HANG_TEST");
+    const char *hang_s = cfg_get("MTF_PAIRS_HANG_TEST");
     int hang = hang_s ? atoi(hang_s) : 0;
     if (hang == 1)
         for (;;) plat_sleep_ms(1000);
@@ -173,7 +173,7 @@ static PairRec *pairs_read(size_t *n, char *path, size_t cap) {
     PairsHeader h;
     if (!b || len < sizeof h) return free(b), NULL;
     memcpy(&h, b, sizeof h);
-    if (memcmp(h.magic, "MKW_PAIR", 8) || h.version != PAIRS_VERSION || len != sizeof h + (uint64_t)h.count * sizeof(PairRec)) {
+    if (memcmp(h.magic, "MTF_PAIR", 8) || h.version != PAIRS_VERSION || len != sizeof h + (uint64_t)h.count * sizeof(PairRec)) {
         rt_log("vk_pipeline: %s has another format or version; shader libraries are built as the game draws", path);
         free(b);
         return NULL;
@@ -397,7 +397,7 @@ void pairs_prewarm(void) {
     if (nj) prewarm_progress_set(VK_PREWARM_PAIRS, 0, (uint32_t)nj);
     PlatThread *t[64];
     int nt = 0, cpus = (int)plat_cpu_count();
-    const char *pt = cfg_get("MKW_PAIRS_THREADS");   // diagnosis: 1 makes the last MKW_PIPE_TRACE line a crash's library
+    const char *pt = cfg_get("MTF_PAIRS_THREADS");   // diagnosis: 1 makes the last MTF_PIPE_TRACE line a crash's library
     if (pt && atoi(pt) > 0) cpus = atoi(pt);
     for (int i = 0; i < cpus && i < 64 && nj; i++)
         if ((t[nt] = plat_thread_new(pairs_worker, NULL, "pairs prewarm"))) nt++;
@@ -409,7 +409,7 @@ void pairs_prewarm(void) {
     // its normal priority again before P.lock (pairs_build_returned). On Linux the lowering needs the right to raise
     // it again (platform.h) and is skipped without it: there the dropped queue is what frees the cores.
     unsigned limit = PJ.no_stall ? PAIRS_STALL_SETUP_MS : PAIRS_STALL_MS;
-    const char *sl = cfg_get("MKW_PAIRS_STALL_MS");   // diagnosis: another limit, for the boot and the setup alike
+    const char *sl = cfg_get("MTF_PAIRS_STALL_MS");   // diagnosis: another limit, for the boot and the setup alike
     if (sl && atoi(sl) > 0) limit = (unsigned)atoi(sl);
     int64_t last = 0;
     double last_t = (double)plat_now_ns() / 1e6;
@@ -453,7 +453,7 @@ void pairs_release(void) {
     PJ.finished = 0;
 }
 
-// mkw --prewarm: the boot's prewarm without the game, for the setup's warm step: every library and recorded pipeline
+// mtf --prewarm: the boot's prewarm without the game, for the setup's warm step: every library and recorded pipeline
 // built into the driver's caches and pipeline-cache.bin, so the player's first start only loads them. Its stall rule is
 // PAIRS_STALL_SETUP_MS: nothing waits here but the setup. 0 when the device came up.
 int vk_pipeline_prewarm_main(void) {

@@ -10,9 +10,9 @@
 // option rows (ui/menu/option_rows.h) over the cfg settings; the bottom row has "Continue" and "Quit game". Opening
 // focuses "Continue", so a stray gamepad deflection cannot retune a setting; switching tabs focuses the new page's
 // first row.
-// Test hooks (ui/menu/menu.cpp): MKW_MENU_TEST=<frame>[:<frames per page>] opens the menu at that presented frame and saves
-// one swapchain shot per tab into MKW_MENU_TEST_DIR; MKW_MENU_TEST_SET=<frame>:<key>=<value>[,...][;...] sets settings
-// at given frames without input (SAVE=1 writes mkw.ini).
+// Test hooks (ui/menu/menu.cpp): MTF_MENU_TEST=<frame>[:<frames per page>] opens the menu at that presented frame and saves
+// one swapchain shot per tab into MTF_MENU_TEST_DIR; MTF_MENU_TEST_SET=<frame>:<key>=<value>[,...][;...] sets settings
+// at given frames without input (SAVE=1 writes mtf.ini).
 //
 // Threads: the event functions are called by the window thread, menu_toggle by whichever thread polls the pad, the
 // overlay functions by the present path under its lock. ImGui itself runs on the present path only.
@@ -28,10 +28,10 @@ extern "C" {
 int menu_is_open(void);
 void menu_toggle(void);                   // F1 / Esc on the keyboard, Minus+Plus on the pad; opening goes to a
                                           // plugin's page instead while one holds the menu (menu_redirect)
-void menu_test_now(void);                 // ctl "menu": MKW_MENU_TEST's walk over the tabs from the next frame
+void menu_test_now(void);                 // ctl "menu": MTF_MENU_TEST's walk over the tabs from the next frame
 void menu_perf_cycle(void);               // F10: the performance overlay off, fps, full
-void menu_mute_key(int key);              // a key down outside the menu: the Mute Toggle row's keys flip MKW_MUTE
-void menu_fpcam_key(int key);             // the same for the First-Person Camera row's keys and MKW_FPCAM
+void menu_mute_key(int key);              // a key down outside the menu: the Mute Toggle row's keys flip MTF_MUTE
+void menu_fpcam_key(int key);             // the same for the First-Person Camera row's keys and MTF_FPCAM
 void menu_host_press(uint64_t actions);   // gamepad buttons bound to those rows began a press (bits B_MUTE, B_FPCAM)
 void menu_notice(const char *text, int seconds);   // a line at the top of the picture for that long, menu closed or not
 
@@ -57,9 +57,9 @@ typedef struct {
     int picture[4];                       // where the game's picture is in the swapchain image: x, y, w, h (bars around it)
     int hdr;                              // an HDR10 swapchain: the overlay is drawn in sRGB and composed (vk_hdr_ui.c)
     struct VmaAllocator_T *vma;           // the device's allocator (a VmaAllocator), for the plugins' overlay textures
-    int menu_only;                        // 1: independent menu redraw tick (MKW_MENU_FPS); no new game picture to blit
+    int menu_only;                        // 1: independent menu redraw tick (MTF_MENU_FPS); no new game picture to blit
 } MenuTarget;
-// Independent menu refresh rate (MKW_MENU_FPS): 0 ("game"), 30 or 60. menu_fps_active: 1 on the present thread when
+// Independent menu refresh rate (MTF_MENU_FPS): 0 ("game"), 30 or 60. menu_fps_active: 1 on the present thread when
 // the native overlay is opaque on screen and can be redrawn at that rate independently of the game's presents.
 // menu_fps_pauses_fg: 1 while frame generation should stay paused for the independent menu rate (open or closing).
 int menu_fps_target(void);
@@ -96,16 +96,16 @@ int plugins_overlay_picture_take(VkImage *img, uint32_t *w, uint32_t *h);
 int plugins_overlay_gpu(void);
 
 // ---- what the menu asks of the platform side (gfx_window_sdl.c)
-void gfx_window_apply_settings(void);     // MKW_FULLSCREEN or MKW_WINDOW_SIZE changed: the window follows
+void gfx_window_apply_settings(void);     // MTF_FULLSCREEN or MTF_WINDOW_SIZE changed: the window follows
 void gfx_window_request_close(void);      // as the window's close button: the process ends
 void gfx_window_request_to_start(void);   // Close game: the game ends the same way and the start screen comes back
 void gfx_window_request_restart(void);    // Restart game: the game ends the same way and starts again at once
 int gfx_window_monitor_size(int *w, int *h);   // pixels of the monitor the window is on; 0 when unknown
-// The present mode the swapchain got, as a MKW_VK_PRESENT value ("fifo" when mailbox is missing); "" before the first
+// The present mode the swapchain got, as a MTF_VK_PRESENT value ("fifo" when mailbox is missing); "" before the first
 // swapchain. Any thread.
 const char *gfx_window_present_mode(void);
 // (gfx/vk/device/vk_framegen.c) a fixed frame generation factor does not split the screen's refreshes evenly at the
-// game's rate now, without MKW_VRR: the menu's note
+// game's rate now, without MTF_VRR: the menu's note
 int vk_fg_uneven(void);
 // The notes under the upscaler, frame generation engine and Reflex rows for their values now: 0 none, 1 after a
 // restart, 2 not available on this PC (gfx/vk/exec/vk_temporal.c, gfx/vk/device/vk_reflex_frame.c)

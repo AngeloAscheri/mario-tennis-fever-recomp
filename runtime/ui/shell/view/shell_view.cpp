@@ -47,11 +47,11 @@ const size_t kCore = sizeof UI_CORE_PREFIX - 1;
 // The welcome steps that are not done and can be shown (their page is registered), in their order.
 std::vector<UiReg> WelcomeSteps() {
     UiReg all[UI_OWNERS * UI_OWNER_WELCOMES];
-    const int n = ui_reg_list(MKW_UI_WELCOME, UI_OWNER_ANY, nullptr, all, static_cast<int>(sizeof all / sizeof *all));
+    const int n = ui_reg_list(MTF_UI_WELCOME, UI_OWNER_ANY, nullptr, all, static_cast<int>(sizeof all / sizeof *all));
     std::vector<UiReg> out;
     for (int i = 0; i < n; ++i) {
         UiReg page;
-        if ((all[i].variant & MKW_UI_WELCOME_DONE) || !ui_reg_find(all[i].owner, MKW_UI_PAGE, all[i].page, &page) || (page.flags & MKW_UI_HIDDEN)) continue;
+        if ((all[i].variant & MTF_UI_WELCOME_DONE) || !ui_reg_find(all[i].owner, MTF_UI_PAGE, all[i].page, &page) || (page.flags & MTF_UI_HIDDEN)) continue;
         out.push_back(all[i]);
     }
     return out;
@@ -85,7 +85,7 @@ View *View::Active() { return g_active; }
 
 bool RequiredWelcome(UiReg *out) {
     for (const UiReg &w : WelcomeSteps())
-        if (w.variant & MKW_UI_WELCOME_REQUIRED) {
+        if (w.variant & MTF_UI_WELCOME_REQUIRED) {
             if (out) *out = w;
             return true;
         }
@@ -104,8 +104,8 @@ void View::Start(const char *first_page, uint64_t now_ms) {
     // home)
     const Route route = first_page && *first_page ? ParseRoute(first_page) : Route();
     UiReg reg;
-    if (route.kind == Route::Mod && FindModPage(route.mod, route.arg, &reg) && reg.present != MKW_UI_PRESENT_PAGE)
-        OpenDrawer(route.id, reg.present == MKW_UI_PRESENT_POPUP);
+    if (route.kind == Route::Mod && FindModPage(route.mod, route.arg, &reg) && reg.present != MTF_UI_PRESENT_PAGE)
+        OpenDrawer(route.id, reg.present == MTF_UI_PRESENT_POPUP);
     else if (route.kind != Route::None && route.kind != Route::Home && stack_.Push(first_page, now_ms)) stack_.Settle();
 }
 
@@ -155,7 +155,7 @@ void View::OpenOf(uint32_t owner, const char *page) {
     if (!mod.empty()) Open("mod:" + mod + "/" + page);
 }
 
-// The mods' welcome steps (mkw_ui.h MkwUiWelcome), after the start screen's own: with the home on top and the game
+// The mods' welcome steps (mtf_ui.h MkwUiWelcome), after the start screen's own: with the home on top and the game
 // files set up, the first step that is not done opens over the home by itself, a required one once per run (Play
 // brings it back), another once per player (the host remembers it). Looked at again only when the registry or the
 // player changed, so a step the player left is not opened in their face again.
@@ -168,7 +168,7 @@ void View::Welcome() {
     welcome_looked_ = true, welcome_version_ = version, welcome_player_ = player;
     for (const UiReg &w : WelcomeSteps()) {
         const std::string key = std::to_string(w.owner) + ":" + w.id + "|" + player;
-        const bool required = (w.variant & MKW_UI_WELCOME_REQUIRED) != 0;
+        const bool required = (w.variant & MTF_UI_WELCOME_REQUIRED) != 0;
         if (welcomed_.count(key)) {
             if (required) return; // left open by the player: the steps after it wait for it
             continue;
@@ -197,8 +197,8 @@ void View::OpenNow(kit::Ui &ui, const std::string &id) {
         rt_log("launcher: mod %s has no page \"%s\" (the mod is off, or registered none): not opened", route.mod.c_str(), route.arg.c_str());
         return;
     }
-    if (route.kind == Route::Mod && reg.present != MKW_UI_PRESENT_PAGE) { // over whatever is on top, not on the stack
-        OpenDrawer(route.id, reg.present == MKW_UI_PRESENT_POPUP);
+    if (route.kind == Route::Mod && reg.present != MTF_UI_PRESENT_PAGE) { // over whatever is on top, not on the stack
+        OpenDrawer(route.id, reg.present == MTF_UI_PRESENT_POPUP);
         return;
     }
     CloseDrawer(); // a page opened from a drawer or a popup: that goes first
@@ -255,7 +255,7 @@ void View::PopupFromRegistry() {
 bool View::DrawDrawer(kit::Ui &ui) {
     const Route route = ParseRoute(drawer_);
     UiReg reg;
-    if (!drawer_page_ || !FindModPage(route.mod, route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN)) return false;
+    if (!drawer_page_ || !FindModPage(route.mod, route.arg, &reg) || (reg.flags & MTF_UI_HIDDEN)) return false;
     const bool entered = drawer_entered_;
     drawer_entered_ = false;
     if (popup_) return DrawModPopup(ui, *drawer_page_, reg, DrawerLayer(), route.mod, entered, services_.texture);
@@ -299,7 +299,7 @@ void View::Navigate(kit::Ui &ui) {
 
 bool View::DrawMod(kit::Ui &ui, const Entry &top, PageRect r) {
     UiReg reg;
-    if (!FindModPage(top.route.mod, top.route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN)) return false; // turned off, faulted, removed
+    if (!FindModPage(top.route.mod, top.route.arg, &reg) || (reg.flags & MTF_UI_HIDDEN)) return false; // turned off, faulted, removed
     ui.PageHeader(PageIcon(Route::Mod), reg.title[0] ? reg.title : top.route.mod.c_str());
     std::unique_ptr<ModPage> &page = mod_pages_[top.route.id];
     if (!page) page.reset(new ModPage());

@@ -71,7 +71,7 @@ static void written_one(void *ctx, int i) {
 static void cb_done(void *arg) {   // completion thread
     CbRes *r = arg;
     VkCtx *c = vk_ctx();
-    // MKW_WB_PAR: a callback with enough bytes to compare shares its ranges out (vk_wb_par.c)
+    // MTF_WB_PAR: a callback with enough bytes to compare shares its ranges out (vk_wb_par.c)
     uint64_t wbytes = 0;
     int nown = 0;
     for (int i = 0; i < r->nwritten; i++)
@@ -107,14 +107,14 @@ CbRes *cb_res_new(VkExec *ex) {
     return cur;
 }
 
-// MKW_SCRATCH_MEM=host|wc|dev (a measurement, default host): where the transient buffers go. host: cached system memory
+// MTF_SCRATCH_MEM=host|wc|dev (a measurement, default host): where the transient buffers go. host: cached system memory
 // (VMA's choice for HOST_ACCESS_RANDOM); wc: write-combined system memory; dev: device-local host-visible memory (the
 // carve-out of an APU, the BAR of a discrete GPU). The replay only writes them (memcpy), so wc and dev cost the CPU
 // nothing more; the GPU reads uniform blocks, c0 and the bindless rows from them on every draw (bl-scr).
 static int scratch_mem(void) {
     static int m = -1;
     if (m < 0) {
-        const char *e = cfg_get("MKW_SCRATCH_MEM");
+        const char *e = cfg_get("MTF_SCRATCH_MEM");
         m = e && !strcmp(e, "wc") ? 1 : e && !strcmp(e, "dev") ? 2 : 0;
     }
     return m;
@@ -153,7 +153,7 @@ uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
                                                VMA_ALLOCATION_CREATE_MAPPED_BIT};
         VmaAllocationInfo info;
         VkResult res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &c->buf, &c->alloc, &info);
-        if (res != VK_SUCCESS) {   // new.log, 09/11/2026: a 4 MiB chunk ended a capture replay at MKW_GPU_MEM_LIMIT=2048
+        if (res != VK_SUCCESS) {   // new.log, 09/11/2026: a 4 MiB chunk ended a capture replay at MTF_GPU_MEM_LIMIT=2048
             vk_mem_relieve(2 * n + (8ull << 20), "a transient buffer");
             res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &c->buf, &c->alloc, &info);
         }
@@ -162,7 +162,7 @@ uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
         if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED)) {
             VkMemoryPropertyFlags f = 0;
             vmaGetMemoryTypeProperties(vk_ctx()->vma, info.memoryType, &f);
-            rt_log("vk: transient buffers in memory type %u (flags %#x, MKW_SCRATCH_MEM=%s)", info.memoryType, (unsigned)f,
+            rt_log("vk: transient buffers in memory type %u (flags %#x, MTF_SCRATCH_MEM=%s)", info.memoryType, (unsigned)f,
                    sm == 2 ? "dev" : sm ? "wc" : "host");
         }
         c->map = info.pMappedData, c->size = n, c->used = 0;
@@ -187,22 +187,22 @@ static void wslot_put(CbRes *r, int i) {
     r->wslot[k] = i;
 }
 
-// MKW_TRACE_WPAGE=<hex> (diagnosis): each GPU write (a written storage buffer's binding, a copy, a clear, a counter)
+// MTF_TRACE_WPAGE=<hex> (diagnosis): each GPU write (a written storage buffer's binding, a copy, a clear, a counter)
 // covering that guest page, with the program, the submission and the op's position in it, the first 64 (in the
-// MKW_PROBE window if set): which shader writes what the game
+// MTF_PROBE window if set): which shader writes what the game
 // reads early (ht2: page 0x2a9bdc000, read by main+0x56b520 every ~68 frames, a 6-13 ms wait each). An address off
 // the page start: only the writes covering that byte (the page's every-frame writers would use the 64 up).
 void wpage_note(const VkExec *ex, uint64_t addr, uint64_t size, const char *what) {
     static uint64_t page = 1, at;
     static int n;
     if (page == 1) {
-        const char *e = cfg_get("MKW_TRACE_WPAGE");
+        const char *e = cfg_get("MTF_TRACE_WPAGE");
         at = e ? strtoull(e, NULL, 16) : 0;
         page = at & ~0xfffull;
     }
     if (!page || addr >= page + 0x1000 || addr + size <= page) return;
     if ((at & 0xfff) && (at < addr || at >= addr + size)) return;
-    if (cfg_get("MKW_PROBE") && !seqwatch_probe()) return;   // with a probe window, only its writes
+    if (cfg_get("MTF_PROBE") && !seqwatch_probe()) return;   // with a probe window, only its writes
     if (__atomic_fetch_add(&n, 1, __ATOMIC_RELAXED) >= 64) return;
     const prog_t *p = ex->prog;
     // op: the op's position in its submission (where in the frame's work the GPU writes it)
@@ -401,7 +401,7 @@ uint32_t vk_exec_streams(const VkExec *ex, const VkPipeInfo *info) {
 }
 
 // streams: the ones the draw's attributes read (vk_exec_streams). The others get the zero buffer: they hold whatever an
-// earlier draw bound, which made two recordings of the same draw differ (MKW_REUSE check, ru15).
+// earlier draw bound, which made two recordings of the same draw differ (MTF_REUSE check, ru15).
 void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
     VkBuffer vb[17];
     VkDeviceSize vo[17], vsz[17], vstr[17];
@@ -412,13 +412,13 @@ void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
     // (vk_mem_gen, read before any resolve), resolves to that buffer again: most draws change one stream or none.
     uint64_t gen = vk_mem_gen();
     int same_gen = B.vb_valid && B.vgen == gen;
-    uint64_t vsnap_max = seg_cap ? 0 : vk_usnap_vbuf_max();   // MKW_SEG keeps a segment's buffers: not a copy's
+    uint64_t vsnap_max = seg_cap ? 0 : vk_usnap_vbuf_max();   // MTF_SEG keeps a segment's buffers: not a copy's
     uint32_t vsnap = 0;
     for (int b = 0; b < 17; b++) {
         vb[b] = Z.zbuf, vo[b] = 0, vsz[b] = ZERO_BYTES, vstr[b] = b < 16 ? ex->pipe.vstream[b].stride : 0;
         if (b == VK_PIPE_ZERO_BINDING || !(streams >> b & 1)) continue;
         const NVNbufferRange *r = &ex->vbuf[b];
-        VkDescriptorBufferInfo sbi;   // MKW_USNAP_VBUF: the stream as the submit found it
+        VkDescriptorBufferInfo sbi;   // MTF_USNAP_VBUF: the stream as the submit found it
         if (vsnap_max && r->address && r->size && r->size <= vsnap_max && vk_usnap_find(r->address, r->size, 4, &sbi)) {
             vb[b] = sbi.buffer, vo[b] = sbi.offset, vsz[b] = sbi.range, vsnap |= 1u << b;
             continue;
@@ -431,7 +431,7 @@ void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
         if (!r->address || !vk_mem_resolve(r->address, 1, &sp)) continue;
         VkBuffer ob = sp.buffer;
         VK_MEM_USE(sp);
-        if (seg_cap) {   // MKW_SEG: the buffer the segment's secondary binds
+        if (seg_cap) {   // MTF_SEG: the buffer the segment's secondary binds
             VkMemSpan o = sp;
             o.buffer = ob;
             seg_cap_span(r->address, &o, sp.buffer);
@@ -484,7 +484,7 @@ void feedback_barrier(VkExec *ex) {
                            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
     VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT,
                            .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
-    if (seg_cap) seg_bad(SEGB_FEEDBACK);   // MKW_SEG: no barrier in a secondary of a segment
+    if (seg_cap) seg_bad(SEGB_FEEDBACK);   // MTF_SEG: no barrier in a secondary of a segment
     vkCmdPipelineBarrier2(ex->cb, &di);
     ex->recorded++;
     ex->fb_dirty = 0;

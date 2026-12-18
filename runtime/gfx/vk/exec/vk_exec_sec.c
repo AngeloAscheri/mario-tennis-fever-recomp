@@ -1,11 +1,11 @@
-// MKW_SEC_DRAWS=N (a measurement, default 0; MKW_SEC_AB=1: only in the B blocks of MKW_AB): inside the passes a chunk
-// records (MKW_REPLAY_PAR), every N draws go to a secondary command buffer that the chunk's primary executes, each
+// MTF_SEC_DRAWS=N (a measurement, default 0; MTF_SEC_AB=1: only in the B blocks of MTF_AB): inside the passes a chunk
+// records (MTF_REPLAY_PAR), every N draws go to a secondary command buffer that the chunk's primary executes, each
 // starting from nothing bound. What reusable stretches of draws (pantalla-partida, step b) would cost the GPU and the
 // chunk threads before any of them is reused: the secondaries, their vkCmdExecuteCommands and the state each one binds
 // again. A pass recorded so begins with VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT and holds only secondaries:
 // one is open from the pass's beginning to its end, cut before a draw once it holds N and no occlusion query is open.
 // The secondaries come from a pool of the thread and go back to it when the submission's fence passes.
-// MKW_SEG (vk_exec_seg.c) records its passes so too, cut only around its segments (vk_exec_sec_switch).
+// MTF_SEG (vk_exec_seg.c) records its passes so too, cut only around its segments (vk_exec_sec_switch).
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,11 +38,11 @@ static _Thread_local struct {
 
 static int sec_mode(void) {
     if (sec_n < 0) {
-        const char *e = cfg_get("MKW_SEC_DRAWS"), *ab = cfg_get("MKW_SEC_AB");
+        const char *e = cfg_get("MTF_SEC_DRAWS"), *ab = cfg_get("MTF_SEC_AB");
         int n = e && *e ? atoi(e) : 0;
         sec_ab = ab && *ab && strcmp(ab, "0");
-        if (n > 0) rt_log("vk: MKW_SEC_DRAWS: chunk passes in secondaries of %d draws%s", n, sec_ab ? " in the B blocks" : "");
-        else if (vk_exec_seg_mode()) n = INT_MAX;   // MKW_SEG: cut only around segments
+        if (n > 0) rt_log("vk: MTF_SEC_DRAWS: chunk passes in secondaries of %d draws%s", n, sec_ab ? " in the B blocks" : "");
+        else if (vk_exec_seg_mode()) n = INT_MAX;   // MTF_SEG: cut only around segments
         __atomic_store_n(&sec_n, n > 0 ? n : 0, __ATOMIC_RELAXED);
     }
     return sec_n;
@@ -58,7 +58,7 @@ static VkCommandBuffer sec_begin(const VkExec *ex) {
         VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
                                       .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                                       .queueFamilyIndex = c->gfx_family};
-        if (vkCreateCommandPool(c->device, &pi, NULL, &S.pool) != VK_SUCCESS) rt_fatal("vk: MKW_SEC_DRAWS command pool");
+        if (vkCreateCommandPool(c->device, &pi, NULL, &S.pool) != VK_SUCCESS) rt_fatal("vk: MTF_SEC_DRAWS command pool");
     }
     uint64_t gpu = 0;
     vkGetSemaphoreCounterValue(c->device, c->timeline, &gpu);
@@ -68,12 +68,12 @@ static VkCommandBuffer sec_begin(const VkExec *ex) {
     if (!s) {
         if (S.nslot == S.cslot) {
             S.cslot = S.cslot ? S.cslot * 2 : 64;
-            if (!(S.slot = realloc(S.slot, sizeof *S.slot * (size_t)S.cslot))) rt_fatal("vk: out of memory (MKW_SEC_DRAWS)");
+            if (!(S.slot = realloc(S.slot, sizeof *S.slot * (size_t)S.cslot))) rt_fatal("vk: out of memory (MTF_SEC_DRAWS)");
         }
         s = &S.slot[S.nslot++];
         VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = S.pool,
                                           .level = VK_COMMAND_BUFFER_LEVEL_SECONDARY, .commandBufferCount = 1};
-        if (vkAllocateCommandBuffers(c->device, &ai, &s->cb) != VK_SUCCESS) rt_fatal("vk: MKW_SEC_DRAWS command buffer");
+        if (vkAllocateCommandBuffers(c->device, &ai, &s->cb) != VK_SUCCESS) rt_fatal("vk: MTF_SEC_DRAWS command buffer");
     }
     s->fence = ex->fence;
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -103,7 +103,7 @@ void vk_exec_sec_open(VkExec *ex) {
 }
 
 static void sec_flush(VkExec *ex) {
-    if (!S.sec) return;   // MKW_SEG: the primary records (a hit's vkCmdExecuteCommands)
+    if (!S.sec) return;   // MTF_SEG: the primary records (a hit's vkCmdExecuteCommands)
     vkEndCommandBuffer(S.sec);
     if (ex->recorded != S.rec0) vkCmdExecuteCommands(S.prim, 1, &S.sec);
     ex->cb = S.prim, S.sec = VK_NULL_HANDLE;
@@ -152,5 +152,5 @@ void vk_exec_sec_resume(VkExec *ex) {
 }
 
 void vk_exec_sec_log(void) {
-    if (sec_n > 0) rt_log("vk: MKW_SEC_DRAWS: %llu passes in %llu secondaries", (unsigned long long)n_pass, (unsigned long long)n_sec);
+    if (sec_n > 0) rt_log("vk: MTF_SEC_DRAWS: %llu passes in %llu secondaries", (unsigned long long)n_pass, (unsigned long long)n_sec);
 }

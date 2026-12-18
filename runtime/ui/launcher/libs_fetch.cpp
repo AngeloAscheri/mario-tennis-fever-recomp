@@ -1,6 +1,6 @@
 // The optional third-party libraries downloaded when the settings pick them (libs_fetch.h): tools/prepare/libs.py fetch
 // in the package's Python, its event lines ("progress", "ready", "done", "error") read by a thread of ours. Players
-// had to find these DLLs and copy them beside mkw.exe by hand (#788, #803); none ships in the package, as NVIDIA's
+// had to find these DLLs and copy them beside mtf.exe by hand (#788, #803); none ships in the package, as NVIDIA's
 // licence forbids distributing DLSS's files on their own, so each is downloaded from its official source and checked
 // against the sha256 pinned in libs.tsv.
 #include <SDL3/SDL.h>
@@ -91,7 +91,7 @@ static void start_locked(const char *features) {
     *cut = 0;
     if (!setup_tool(dir, "prepare/libs.py", python, script, sizeof python)) return fail_locked("no setup tools");
 #ifdef _WIN32
-    const char *dest = dir;   // beside mkw.exe, where the runtime loads them
+    const char *dest = dir;   // beside mtf.exe, where the runtime loads them
 #else
     const char *dest = cfg_game_dir();   // the AppImage's own folder is read-only: the game folder (vk_temporal.c)
 #endif

@@ -1,7 +1,7 @@
-// MKW_FRAMES=<file>: one tab-separated row per present (frame, world clock, A/B side, interval, replay and the render
+// MTF_FRAMES=<file>: one tab-separated row per present (frame, world clock, A/B side, interval, replay and the render
 // thread's waits), read by tools/runner/abstat.py. Why: the perf lines average 60 frames, and a 20 s race at the 660M's
 // pace gave 4-6 such windows per A/B side, too few to tell a change from noise (85 A/B runs to 25/11/2026: median
-// standard error of B - A 1.3 ms, 18 of them past two). Rows give the blocks of MKW_AB whole, their first frames
+// standard error of B - A 1.3 ms, 18 of them past two). Rows give the blocks of MTF_AB whole, their first frames
 // droppable. Buffered and flushed every 60 frames: a killed run loses at most that, and the render thread pays a
 // formatted write into memory per frame and one small write() per second or so.
 // host_ms: CLOCK_MONOTONIC at the row (plat_now_ns), the clock tools/runner records perf with (-k CLOCK_MONOTONIC), so
@@ -18,10 +18,10 @@ static const char *const cls[CPUCTR_N] = {"rep", "rout", "chk", "cout", "game"};
 // per value (cpuctr.c): column, divisor (µs, thousands of cycles and instructions, misses)
 static const char *const val[CPUCTR_V] = {"cpu_us", "kcyc", "kins", "miss", "rq_us", "wall_us", "wait_us", "held_us"};
 static const unsigned div_by[CPUCTR_V] = {1000, 1000, 1000, 1, 1000, 1000, 1000, 1000};
-static int state;   // 0: MKW_FRAMES not read yet; 1: writing; -1: off
+static int state;   // 0: MTF_FRAMES not read yet; 1: writing; -1: off
 
 static int frames_open(void) {
-    const char *path = cfg_get("MKW_FRAMES");
+    const char *path = cfg_get("MTF_FRAMES");
     if (!path || !*path) return -1;
     out = fopen(path, "w");
     if (!out) {
@@ -30,7 +30,7 @@ static int frames_open(void) {
     }
     setvbuf(out, NULL, _IOFBF, 1 << 16);
     fputs("frame\tworld_ms\thost_ms\tab\tinterval_us\treplay_us\tpipe_us\ttex_us\tfence_us\tpace_us", out);
-    // MKW_CPU_COUNTERS: per class of thread, CPU µs, thousands of cycles and of instructions, cache misses, run queue
+    // MTF_CPU_COUNTERS: per class of thread, CPU µs, thousands of cycles and of instructions, cache misses, run queue
     // µs, the spans measured (wall µs, waits µs)
     if (cpuctr_on())
         for (int c = 0; c < CPUCTR_N; c++)

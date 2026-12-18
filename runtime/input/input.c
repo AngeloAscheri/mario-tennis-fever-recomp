@@ -1,6 +1,6 @@
 // Host input for nn::hid (runtime/ov_input.c): an SDL3 gamepad (no SDL window needed), the keyboard and the mouse,
 // merged into Switch npad button bits and stick axes. Button order follows libnx HidNpadButton (ISC). The key and pad
-// bindings are the tables in input_map.c (mkw.ini overrides them). The keyboard and the mouse come from the window
+// bindings are the tables in input_map.c (mtf.ini overrides them). The keyboard and the mouse come from the window
 // system's back end (input_wsys.h: input_sdl.c), which also owns the cursor capture.
 // Keys and their map: runtime/input/README.md.
 // The gamepad also rumbles (input_rumble) and, when it has a gyro and an accelerometer, feeds the six-axis sensor from a
@@ -40,7 +40,7 @@ static SDL_Gamepad *pad;
 static uint64_t next_scan;
 static int pad_rumble;               // the open gamepad has rumble motors
 static volatile int32_t pad_labels[4];  // ... and the labels of its south, east, west, north buttons (PAD_LABEL_*), any thread
-static int pad_east_a;               // ... and labels its east face button A (Nintendo layout under MKW_PAD_LAYOUT=auto)
+static int pad_east_a;               // ... and labels its east face button A (Nintendo layout under MTF_PAD_LAYOUT=auto)
 static int pad_layout = -1;          // PAD_LAYOUT_* in effect for the open gamepad, -1 to pick again; live (cfg_version)
 static unsigned pad_layout_seen;
 static volatile int32_t pad_dz_shown = -1;       // the open gamepad's default left dead zone in tenths of a %, for the menu (any thread), -1 none
@@ -48,7 +48,7 @@ static volatile int32_t pad_layout_shown = -1;   // pad_layout for the menu (any
 static volatile int32_t last_device;           // INPUT_DEVICE_* the player used last, 0 none yet (input_last_device)
 static SDL_JoystickID sensor_pad[8]; // by player: the gamepad whose sensors the motion thread set up, 0 none
 static int sensor_ok[8];             // ... and it has both sensors, enabled
-static int motion_thread;            // 0 not started, 1 running, -1 off (MKW_MOTION=0, no SDL)
+static int motion_thread;            // 0 not started, 1 running, -1 off (MTF_MOTION=0, no SDL)
 static volatile int32_t started;     // start() ran, whatever state it left: what a poll checks without `lock`
 static volatile int32_t pad_layout_reset;   // player 1 has another gamepad: pad_layout_get picks again (any thread)
 
@@ -96,11 +96,11 @@ static void pads_spawn(void);
 static void snap_publish_locked(uint64_t want);
 static void pads_main(void *arg);
 
-// MKW_INPUT_THREAD (default 1; 0 as before; "ab"): the gamepads are read by a thread of their own and the game's polls
+// MTF_INPUT_THREAD (default 1; 0 as before; "ab"): the gamepads are read by a thread of their own and the game's polls
 // take its last sample, asking for a fresh one and waiting for it SNAP_WAIT_MS at most. Why: the poll ran SDL on the
 // game's thread, and when a gamepad connects or goes to sleep SDL's joystick lock is held for the whole enumeration
 // (SDL_UpdateJoysticks runs every driver's Detect under it: DirectInput and XInput listed again at once and 300 ms and
-// 2 s after each WM_DEVICECHANGE, SDL 3.4.18). Measured with MKW_INPUT_STALL_LOG, 4 XInput pads going to sleep one
+// 2 s after each WM_DEVICECHANGE, SDL 3.4.18). Measured with MTF_INPUT_STALL_LOG, 4 XInput pads going to sleep one
 // by one (w4p, 01/12/2026): the game's poll waited 198, 284 and 334 ms for this file's lock (the motion thread held it
 // inside SDL_UpdateGamepads, 250 times a second) and once 320 ms in its own SDL_UpdateGamepads; frames of 226 to 740 ms,
 // three or four per gamepad. With the thread a stalled SDL costs the game one wait of SNAP_WAIT_MS and the sample it
@@ -123,31 +123,31 @@ static const SDL_GamepadButton pad_sdl[PAD_COUNT] = {
     [PAD_DPAD_RIGHT] = SDL_GAMEPAD_BUTTON_DPAD_RIGHT, [PAD_DPAD_DOWN] = SDL_GAMEPAD_BUTTON_DPAD_DOWN,
 };
 
-static float mouse_sens = -1;              // MKW_MOUSE_SENS, 0 = mouse camera off; live (cfg_version)
+static float mouse_sens = -1;              // MTF_MOUSE_SENS, 0 = mouse camera off; live (cfg_version)
 static unsigned mouse_sens_seen;
 
 static float mouse_sens_get(void) {
     unsigned ver = cfg_version();
     if (mouse_sens >= 0 && ver == mouse_sens_seen) return mouse_sens;
     mouse_sens_seen = ver;
-    double v = cfg_double("MKW_MOUSE_SENS");
+    double v = cfg_double("MTF_MOUSE_SENS");
     mouse_sens = (float)(v < 0 ? 0 : v > 10 ? 10 : v);
     return mouse_sens;
 }
 
 
-static int kbm_on = -1;   // MKW_KEYBOARD_MOUSE, 0 = the keyboard and the mouse give the game no input (#663); live
+static int kbm_on = -1;   // MTF_KEYBOARD_MOUSE, 0 = the keyboard and the mouse give the game no input (#663); live
 static unsigned kbm_seen;
 
 static int kbm_get(void) {
     unsigned ver = cfg_version();
     if (kbm_on >= 0 && ver == kbm_seen) return kbm_on;
     kbm_seen = ver;
-    kbm_on = cfg_int("MKW_KEYBOARD_MOUSE") != 0;
+    kbm_on = cfg_int("MTF_KEYBOARD_MOUSE") != 0;
     return kbm_on;
 }
 
-// MKW_TOUCH and MKW_MOUSE_TOUCH (input_touch.c), live
+// MTF_TOUCH and MTF_MOUSE_TOUCH (input_touch.c), live
 static int touch_on = -1, mouse_touch_on;
 static unsigned touch_seen;
 
@@ -155,8 +155,8 @@ static void touch_cfg(void) {
     unsigned ver = cfg_version();
     if (touch_on >= 0 && ver == touch_seen) return;
     touch_seen = ver;
-    touch_on = cfg_int("MKW_TOUCH") != 0;
-    mouse_touch_on = cfg_int("MKW_MOUSE_TOUCH") != 0;
+    touch_on = cfg_int("MTF_TOUCH") != 0;
+    mouse_touch_on = cfg_int("MTF_MOUSE_TOUCH") != 0;
 }
 
 // The mouse camera as a right-stick sample, held for the whole presented frame. Under `lock`.
@@ -186,19 +186,19 @@ static void mouse_camera(int32_t out[2]) {
     out[1] = held[1];
 }
 
-static float dead_zone = -1;               // MKW_STICK_DEADZONE as a fraction of full tilt; live (cfg_version)
+static float dead_zone = -1;               // MTF_STICK_DEADZONE as a fraction of full tilt; live (cfg_version)
 static unsigned dead_zone_seen;
 
 static float dead_zone_get(void) {
     unsigned ver = cfg_version();
     if (dead_zone >= 0 && ver == dead_zone_seen) return dead_zone;
     dead_zone_seen = ver;
-    double v = cfg_double("MKW_STICK_DEADZONE");
+    double v = cfg_double("MTF_STICK_DEADZONE");
     dead_zone = (float)(v < 0 ? 0 : v > 40 ? 0.4 : v / 100);
     return dead_zone;
 }
 
-// The dead zone of a gamepad's stick (right: the right one). MKW_STICK_DEADZONE when the player set it; else, for an
+// The dead zone of a gamepad's stick (right: the right one). MTF_STICK_DEADZONE when the player set it; else, for an
 // Xbox controller, Microsoft's own values for its sticks (XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE 7849 and _RIGHT_ 8689 of
 // 32767: 24 % and 26.5 %), which do not come back to the centre as a Nintendo stick does. An Xbox Elite Series 2 on
 // Linux (xone, 17/11/2026) came to rest at 11-21 % of full tilt after a release and stayed there, the same value for up
@@ -206,7 +206,7 @@ static float dead_zone_get(void) {
 // direction the stick settled; at 25 it stopped. Steam's virtual gamepad (Steam Input, Big Picture) is left at the
 // default: Steam has applied its own dead zone already.
 static float dead_zone_for(SDL_Gamepad *g, int right) {
-    const char *set = cfg_get("MKW_STICK_DEADZONE");
+    const char *set = cfg_get("MTF_STICK_DEADZONE");
     if (set && *set) return dead_zone_get();
     SDL_GamepadType t = SDL_GetGamepadType(g);
     if ((t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE) && SDL_GetGamepadVendor(g) != 0x28de)
@@ -382,7 +382,7 @@ static void scan_pads(void) {
     input_wheel_map();
     int n = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
-    const char *p2_cfg = cfg_get("MKW_PAD_P2");
+    const char *p2_cfg = cfg_get("MTF_PAD_P2");
     int pad_p2 = p2_cfg && atoi(p2_cfg) > 0;
     for (int i = 0; ids && i < n; i++) {
         if (pad_is_open(ids[i]) || steam_hidden_id(ids[i])) continue;   // Steam's virtual pad plays for it (#882)
@@ -422,20 +422,20 @@ static void pad_adopt(void) {
     rt_log("input: gamepad \"%s\" %04x:%04x%s (%s, %s, east button %s)", SDL_GetGamepadName(pad), rv, rp,
            steam_virtual(pad) ? " Steam Input" : "", pad_rumble ? "rumble" : "no rumble",
            has_motion(pad) ? "gyro and accelerometer" : "no motion sensors", pad_east_a ? "labelled A" : "not labelled A");
-    const char *set = cfg_get("MKW_STICK_DEADZONE");
+    const char *set = cfg_get("MTF_STICK_DEADZONE");
     plat_xchg32(&pad_dz_shown, (int32_t)lroundf(dead_zone_for(pad, 0) * 1000));
     rt_log("input: stick dead zones %.1f %% left, %.1f %% right (%s)", dead_zone_for(pad, 0) * 100,
-           dead_zone_for(pad, 1) * 100, set && *set ? "MKW_STICK_DEADZONE" : "this controller's default; MKW_STICK_DEADZONE sets one");
+           dead_zone_for(pad, 1) * 100, set && *set ? "MTF_STICK_DEADZONE" : "this controller's default; MTF_STICK_DEADZONE sets one");
 }
 
 static SDL_Gamepad **pad_slot(int p) { return p ? &extra[p] : &pad; }
 
 static int pad_p2_on(void) {
-    const char *e = cfg_get("MKW_PAD_P2");
+    const char *e = cfg_get("MTF_PAD_P2");
     return e && atoi(e) > 0;
 }
 
-// The first player with a gamepad of its own: player 2 with MKW_PAD_P2.
+// The first player with a gamepad of its own: player 2 with MTF_PAD_P2.
 static int pad_first(void) { return pad_p2_on() ? 1 : 0; }
 
 int input_pad_can_move_up(int p) {
@@ -477,10 +477,10 @@ int input_pad_swap(int a, int b) {
     return ok;
 }
 
-// Under lock: MKW_PAD_P2 turned on or off while the game runs (the Controls row) moves the open gamepad at once instead
+// Under lock: MTF_PAD_P2 turned on or off while the game runs (the Controls row) moves the open gamepad at once instead
 // of at its next reconnection: on, player 1's goes to the first player without one (the keyboard stays player 1's);
 // off, player 2's comes back to player 1 if player 1 has none. Help forum on Discord, 02/12/2026: keyboard + one
-// controller for two players was only in mkw.ini.
+// controller for two players was only in mtf.ini.
 static void pad_p2_follow(void) {
     static int was = -1;
     int on = pad_p2_on();
@@ -506,7 +506,7 @@ static int pad_layout_get(int east_a) {
     if (pad_layout >= 0 && ver == pad_layout_seen && east_a == east_seen) return pad_layout;
     pad_layout_seen = ver, east_seen = east_a;
     int was = pad_layout;
-    const char *set = cfg_value("MKW_PAD_LAYOUT");
+    const char *set = cfg_value("MTF_PAD_LAYOUT");
     pad_layout = input_pad_layout_pick(set, east_a);
     if (pad_layout != was)
         rt_log("input: gamepad layout %s (pad_layout = %s)", pad_layout == PAD_LAYOUT_XBOX ? "xbox" : "nintendo", set);
@@ -514,7 +514,7 @@ static int pad_layout_get(int east_a) {
     return pad_layout;
 }
 
-// The MKW_BIND_* values last applied, one per line; the tables are built again when one changes (the menu's remapping rows write
+// The MTF_BIND_* values last applied, one per line; the tables are built again when one changes (the menu's remapping rows write
 // them while the game runs). Under lock.
 static unsigned binds_seen = ~0u;
 static char binds_applied[4096];
@@ -527,7 +527,7 @@ static void binds_refresh(void) {
     size_t len = 0;
     for (int a = 0; a < ACTION_COUNT; a++) {
         char var[32];
-        snprintf(var, sizeof var, "MKW_BIND_%s", input_action_name(a));
+        snprintf(var, sizeof var, "MTF_BIND_%s", input_action_name(a));
         const char *s = cfg_get(var);
         len += (size_t)snprintf(now + len, len < sizeof now ? sizeof now - len : 0, "%s\n", s ? s : "");
     }
@@ -536,10 +536,10 @@ static void binds_refresh(void) {
     input_map_configure();
 }
 
-// MKW_VIRTUAL_PADS=N (1-8): N virtual SDL gamepads, opened like real ones after them, to try local multiplayer without
+// MTF_VIRTUAL_PADS=N (1-8): N virtual SDL gamepads, opened like real ones after them, to try local multiplayer without
 // controllers. They have no input of their own: the script's "p<N>" lines press for their players.
 static void attach_virtual_pads(void) {
-    const char *e = cfg_get("MKW_VIRTUAL_PADS");
+    const char *e = cfg_get("MTF_VIRTUAL_PADS");
     int n = e ? atoi(e) : 0;
     if (n <= 0) return;
     if (n > INPUT_MAX_PLAYERS) n = INPUT_MAX_PLAYERS;
@@ -550,32 +550,32 @@ static void attach_virtual_pads(void) {
         d.naxes = SDL_GAMEPAD_AXIS_COUNT;
         d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
         d.name = "MKW virtual gamepad";
-        if (!SDL_AttachVirtualJoystick(&d)) rt_fatal("input: MKW_VIRTUAL_PADS: cannot attach gamepad %d (%s)", i + 1, SDL_GetError());
+        if (!SDL_AttachVirtualJoystick(&d)) rt_fatal("input: MTF_VIRTUAL_PADS: cannot attach gamepad %d (%s)", i + 1, SDL_GetError());
     }
-    rt_log("input: %d virtual gamepads (MKW_VIRTUAL_PADS)", n);
+    rt_log("input: %d virtual gamepads (MTF_VIRTUAL_PADS)", n);
 }
 
 static void start(void) {
     plat_mutex_lock(&glock);
     binds_refresh();
     plat_mutex_unlock(&glock);
-    const char *e = cfg_get("MKW_INPUT");
-    if (e && !strcmp(e, "none")) { state = -1; rt_log("input: disabled (MKW_INPUT=none)"); return; }
+    const char *e = cfg_get("MTF_INPUT");
+    if (e && !strcmp(e, "none")) { state = -1; rt_log("input: disabled (MTF_INPUT=none)"); return; }
     input_wheel_hint();
     steam_reveal();
     // Before the gamepads: SDL adds a DirectInput wheel's force feedback to its haptic list only while the joystick
     // scan runs with the haptic subsystem already up (SDL_dinputhaptic.c skips game controllers when it starts after
     // the joysticks), so a haptic subsystem started later finds no wheel to drive (wheel_ffb.c, a T248, 28/11/2026)
-    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON") && !SDL_InitSubSystem(SDL_INIT_HAPTIC))
+    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON") && !SDL_InitSubSystem(SDL_INIT_HAPTIC))
         rt_log("input: SDL haptic init failed (%s): no wheel force feedback", SDL_GetError());
     if (!SDL_Init(SDL_INIT_GAMEPAD)) { state = -1; rt_log("input: SDL gamepad init failed (%s), keyboard only", SDL_GetError()); }
     else state = 1;
     if (state == 1) {
         attach_virtual_pads();
-        switch2_start();   // Switch 2 controllers over Bluetooth, as virtual gamepads (MKW_SWITCH2)
-        renhdrum_start();  // HD Rumble and DualSense haptics for player 1's gamepad (MKW_RENHDRUM), before it is opened
+        switch2_start();   // Switch 2 controllers over Bluetooth, as virtual gamepads (MTF_SWITCH2)
+        renhdrum_start();  // HD Rumble and DualSense haptics for player 1's gamepad (MTF_RENHDRUM), before it is opened
         scan_pads();
-        if (thread_mode()) {   // MKW_INPUT_THREAD: the first sample here, before any poll asks for one
+        if (thread_mode()) {   // MTF_INPUT_THREAD: the first sample here, before any poll asks for one
             pads_spawn();
             snap_publish_locked(0);
         }
@@ -598,10 +598,10 @@ static void pick(int32_t *x, int32_t *y, int32_t kx, int32_t ky) {
     if (b > a) { *x = kx; *y = ky; }
 }
 
-// MKW_INPUT_STALL_LOG=1 (diagnosis): a line for every step of reading the gamepads that took over 3 ms, up to 400 of
+// MTF_INPUT_STALL_LOG=1 (diagnosis): a line for every step of reading the gamepads that took over 3 ms, up to 400 of
 // them: a poll's wait for one of this file's locks, the once-a-second scan (SDL_GetGamepads, opens and closes) and
-// SDL_UpdateGamepads, on whichever thread runs them (the pads' thread, or the poll's own with MKW_INPUT_THREAD=0 and
-// for a racing wheel). It found what MKW_INPUT_THREAD is for; with the thread on, the lines that are left say how
+// SDL_UpdateGamepads, on whichever thread runs them (the pads' thread, or the poll's own with MTF_INPUT_THREAD=0 and
+// for a racing wheel). It found what MTF_INPUT_THREAD is for; with the thread on, the lines that are left say how
 // long SDL kept the pads' thread, not the game.
 static int stall_log(void) {
     static int on = -1;
@@ -666,7 +666,7 @@ static void gamepad_physical(SDL_Gamepad *g, uint8_t pd[PAD_COUNT]) {
     pd[PAD_ZR] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > TRIGGER_ON;
 }
 
-// A gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks. A racing wheel (wheel.h) then
+// A gamepad's buttons (Switch bits after the layout and the MTF_BIND_* lines) and sticks. A racing wheel (wheel.h) then
 // steers with its angle and adds its pedals, clutch and paddles; player is the one it plays for (-1: the host UI's read,
 // which leaves the wheel's state alone).
 static void gamepad_read(SDL_Gamepad *g, int player, int layout, uint64_t *b, int32_t sl[2], int32_t sr[2]) {
@@ -694,7 +694,7 @@ int input_wheel_locked(void (*fn)(SDL_Gamepad *g, int player, void *ctx), void *
     return done;
 }
 
-// ---- the pads' thread (MKW_INPUT_THREAD, above)
+// ---- the pads' thread (MTF_INPUT_THREAD, above)
 // It does what a poll did on the game's thread: the scan once a second, SDL_UpdateGamepads and the read of every open
 // gamepad, under `lock`, and publishes the result. A poll asks for a sample and waits for it, so it still gets the
 // state as of its own call; polls within SNAP_REUSE_NS of a sample share it (the game reads its players one after the
@@ -824,7 +824,7 @@ static void snap_fresh_locked(void) {
 }
 
 // The start of a poll of player p's gamepad (state 1). 0: *s is its sample, no lock held. 1: the caller reads the
-// gamepad from SDL itself, as before, and holds `lock` until it is done: MKW_INPUT_THREAD=0, or a racing wheel's slot
+// gamepad from SDL itself, as before, and holds `lock` until it is done: MTF_INPUT_THREAD=0, or a racing wheel's slot
 // (wheel.c keeps the memory of the game's own polls: the pulsed accelerator counts them).
 static int slot_begin(int p, PadSnap *s) {
     memset(s, 0, sizeof *s);
@@ -847,7 +847,7 @@ static int slot_begin(int p, PadSnap *s) {
     return 1;
 }
 
-// glock held: a sampled gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks.
+// glock held: a sampled gamepad's buttons (Switch bits after the layout and the MTF_BIND_* lines) and sticks.
 static void snap_read(const PadSnap *s, int layout, uint64_t *b, int32_t sl[2], int32_t sr[2]) {
     *b |= input_map_pad_buttons(s->pd, layout);
     stick(s->ax[0], s->ax[1], s->dz[0], sl);
@@ -896,9 +896,9 @@ static uint64_t hack_seen_ns;
 
 static void hack_listening(int on[3]) {
     if (hacks_locked()) return;   // a plugin's lock (core/hacks/lock.c): turbo and freeze are inert, their pairs the game's
-    const char *t = cfg_value("MKW_TURBO");
+    const char *t = cfg_value("MTF_TURBO");
     on[HACK_KEY_TURBO] = !strcmp(t, "hold") || !strcmp(t, "toggle");
-    on[HACK_KEY_FREEZE] = on[HACK_KEY_STEP] = cfg_bool("MKW_FREEZE_KEYS");
+    on[HACK_KEY_FREEZE] = on[HACK_KEY_STEP] = cfg_bool("MTF_FREEZE_KEYS");
 }
 
 // `b` is the controller's own buttons, never the merged input: a keyboard key, a script or a recording mapped to Minus+ZR
@@ -1032,10 +1032,10 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     // A plugin's filter first (MkwPluginApi.input_filter): what it takes reaches neither the shortcut below nor the game
     plugins_input_filter(0, &b, st, &guide);
     int toggle = input_menu_gate(&combo_held, menu_is_open(), &b, st, guide);
-    // A press of the touchpad (DualShock 4, DualSense) opens or closes the menu too, whatever MKW_MENU_SHORTCUT says:
-    // the game has no touchpad (MKW-THWOMP caa4e748, MIT). MKW_MENU_TOUCHPAD=0 turns it off (discussion #1039)
+    // A press of the touchpad (DualShock 4, DualSense) opens or closes the menu too, whatever MTF_MENU_SHORTCUT says:
+    // the game has no touchpad (MKW-THWOMP caa4e748, MIT). MTF_MENU_TOUCHPAD=0 turns it off (discussion #1039)
     static int touch_held;
-    if (!cfg_bool("MKW_MENU_TOUCHPAD")) touch = 0;
+    if (!cfg_bool("MTF_MENU_TOUCHPAD")) touch = 0;
     if (touch && !touch_held) toggle = 1;
     touch_held = touch;
     static int overlay_held;   // L3+R3 step the performance overlay (F10)
@@ -1055,14 +1055,14 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
 }
 
 int input_cursor_allowed(void) {
-    const char *in = cfg_get("MKW_INPUT");
+    const char *in = cfg_get("MTF_INPUT");
     return g_block != 1 && g_menu != 1 && g_plugin != 1 && mouse_sens_get() > 0 && kbm_get() &&
            !(in && !strcmp(in, "none")) && input_touch_mode() != 2;
 }
 
 int input_touch_mode(void) {
     touch_cfg();
-    const char *in = cfg_get("MKW_INPUT");
+    const char *in = cfg_get("MTF_INPUT");
     if (!touch_on || g_block == 1 || g_menu == 1 || g_plugin == 1 || (in && !strcmp(in, "none"))) return 0;
     return mouse_touch_on && kbm_get() ? 2 : 1;
 }
@@ -1116,7 +1116,7 @@ static int gate(volatile int32_t *flag, wait_t *w, uint64_t *buttons, int32_t ax
 
 void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     static wait_t text_wait, menu_wait, plugin_wait;
-    lat_input_read();   // MKW_LATENCY: the first read of each frame
+    lat_input_read();   // MTF_LATENCY: the first read of each frame
     poll_merged(buttons, lx, ly, rx, ry);
     int32_t axes[4] = {*lx, *ly, *rx, *ry};
     int text = gate(&g_block, &text_wait, buttons, axes);
@@ -1131,7 +1131,7 @@ void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_
 
 void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     poll_merged(buttons, lx, ly, rx, ry);
-    const char *p2_cfg = cfg_get("MKW_PAD_P2");
+    const char *p2_cfg = cfg_get("MTF_PAD_P2");
     if (!p2_cfg || atoi(p2_cfg) <= 0 || state != 1) return;
     uint64_t b2 = 0;
     int32_t sl2[2] = {0, 0}, sr2[2] = {0, 0};
@@ -1140,9 +1140,9 @@ void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int
     plat_mutex_lock(&glock);
     if (direct) {
         if (extra[1] && SDL_GamepadConnected(extra[1]))
-            gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
+            gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
     } else if (s.on) {
-        snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b2, sl2, sr2);
+        snap_read(&s, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), s.east_a), &b2, sl2, sr2);
     }
     plat_mutex_unlock(&glock);
     if (direct) plat_mutex_unlock(&lock);
@@ -1187,9 +1187,9 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
             pads_update();
             SDL_Gamepad *g = extra[player];
             if (g && SDL_GamepadConnected(g))
-                gamepad_read(g, player, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
+                gamepad_read(g, player, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
         } else if (s.on) {
-            snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b, sl, sr);
+            snap_read(&s, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), s.east_a), &b, sl, sr);
         }
         generation = direct ? shake_generation(player) : s.generation;
         plat_mutex_unlock(&glock);
@@ -1347,7 +1347,7 @@ int input_pad_xbox_index(int player) {
 #endif
 
 int input_rumble_triggers_enabled(void) {
-    return cfg_bool("MKW_RUMBLE_TRIGGERS");
+    return cfg_bool("MTF_RUMBLE_TRIGGERS");
 }
 
 int input_rumble(int player, uint16_t low, uint16_t high, uint32_t ms) {
@@ -1420,20 +1420,20 @@ int input_motion_enabled(void) {
     unsigned v = cfg_version();
     if (on < 0 || v != seen) {
         seen = v;
-        on = cfg_bool("MKW_MOTION");
+        on = cfg_bool("MTF_MOTION");
     }
     return on;
 }
 
 // 250 Hz: the gamepads update (reports read, rumble expiry) and each player's newest gyro and accelerometer sample goes
 // into that player's fusion. Players 2-8 have their own (#302: player 2's gyro did nothing). A player whose gamepad has
-// no sensors (an XInput pad) or who has none takes a DSU server's instead when MKW_DSU=1 (dsu.c, #435): player N the
-// server's slot MKW_DSU_SLOT + N - 1. Without either, or with motion off (MKW_MOTION=0, live), nothing is fed and the
+// no sensors (an XInput pad) or who has none takes a DSU server's instead when MTF_DSU=1 (dsu.c, #435): player N the
+// server's slot MTF_DSU_SLOT + N - 1. Without either, or with motion off (MTF_MOTION=0, live), nothing is fed and the
 // six-axis sensor reads at rest.
 static void motion_main(void *arg) {
     (void)arg;
     int source[INPUT_MAX_PLAYERS] = {0};   // what fed each player last: 0 nothing, 1 its gamepad, 2 DSU (for the log)
-    int first_slot = 0;                    // MKW_DSU_SLOT, live
+    int first_slot = 0;                    // MTF_DSU_SLOT, live
     unsigned slot_seen = ~0u;
     _Static_assert(sizeof sensor_pad / sizeof sensor_pad[0] == INPUT_MAX_PLAYERS, "one sensor slot per player");
     for (;;) {
@@ -1452,7 +1452,7 @@ static void motion_main(void *arg) {
         plat_mutex_unlock(&lock);
         if (!input_motion_enabled()) continue;
         uint64_t now = kern_now_ns();
-        if (slot_seen != cfg_version()) slot_seen = cfg_version(), first_slot = cfg_int("MKW_DSU_SLOT");
+        if (slot_seen != cfg_version()) slot_seen = cfg_version(), first_slot = cfg_int("MTF_DSU_SLOT");
         for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
             double acc[3], gyro[3];
             int from = 0;   // 1 the gamepad's own sensors, 2 the DSU server (dsu.c), 0 none
@@ -1472,12 +1472,12 @@ void input_motion_start(void) {
     plat_mutex_lock(&lock);
     if (!state) start();
     if (!motion_thread) {
-        if (!input_motion_enabled()) rt_log("input: motion off (MKW_MOTION=0); it can be turned on while the game runs");
+        if (!input_motion_enabled()) rt_log("input: motion off (MTF_MOTION=0); it can be turned on while the game runs");
         if (state != 1) motion_thread = -1;
         else {
             if (!plat_thread_spawn(motion_main, NULL, "motion", 0)) rt_fatal("input: cannot start the motion thread");
             motion_thread = 1;
-            dsu_start();   // its own thread, idle until MKW_DSU=1 (live)
+            dsu_start();   // its own thread, idle until MTF_DSU=1 (live)
         }
     }
     plat_mutex_unlock(&lock);

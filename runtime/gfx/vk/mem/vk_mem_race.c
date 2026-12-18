@@ -6,14 +6,14 @@
 #include "vk_exec.h"
 #include "vk_mem_internal.h"
 
-// ---------------------------------------------------------------- MKW_SHADOW_RACE (diagnosis, default 0)
+// ---------------------------------------------------------------- MTF_SHADOW_RACE (diagnosis, default 0)
 // The GPU reads a shadow pool (vk_mem_shadow.c) straight from its host-visible buffer, and the sync before the next
 // submission copies the CPU's newer bytes into that same buffer: if the GPU is still running an earlier submission that
 // reads them, that one sees the newer bytes. A capture's serial replay drew a black cactus in one frame of some replays
 // and not in others, with every buffer of the draws the same at the pass end. Here every shadow
 // range a recording resolves is noted with its submission's fence; a sync that copies bytes different from the shadow's
 // over a noted range whose fence is not done yet and is not the one being synced logs it ("srace:" lines, the first
-// RACE_LINES, then a count per frame line with the shadow line). MKW_SHADOW_RACE=frame: by frame instead (below).
+// RACE_LINES, then a count per frame line with the shadow line). MTF_SHADOW_RACE=frame: by frame instead (below).
 
 #define RACE_LINES 20000
 
@@ -21,7 +21,7 @@ typedef struct { const PoolRec *r; uint64_t lo, hi, fence, frame; } RNote;
 
 int race_on = -1;
 static PlatMutex race_lock = PLAT_MUTEX_INIT;
-static RNote *notes;   // race_lock: MKW_SHADOW_RACE=frame's notes, all pools
+static RNote *notes;   // race_lock: MTF_SHADOW_RACE=frame's notes, all pools
 static int nnotes, cnotes;
 // The other modes keep each pool's notes in its bucket (by PoolRec address), in the order they were noted, and drop
 // the finished ones from the front: one list of every pool, walked and compacted whole at each copy, grew with the game
@@ -38,13 +38,13 @@ static uint64_t r_hits, r_bytes, r_lines;   // race_lock: since the last log, an
 static uint8_t *tmp;
 static uint64_t ctmp;
 
-// MKW_FENCE_EARLY with its precise guard (MKW_FENCE_EARLY_GUARD unset or 2; vk_sync.c prologue): the same notes, and a
+// MTF_FENCE_EARLY with its precise guard (MTF_FENCE_EARLY_GUARD unset or 2; vk_sync.c prologue): the same notes, and a
 // copy that would change bytes a running submission reads first waits for that submission's GPU work (race_on 2: no
 // srace lines). The game, told a fence is done once recorded, rewrote such bytes when the GPU ran behind (fe3: 20
 // copies at the first frame of a B block, the GPU 6 submissions behind); a wait before every part cost 7.7 ms each (fe1).
 static uint64_t r_waits, r_wait_ns;   // shadow_lock: since the last log
 
-// MKW_SHADOW_RACE=frame (race_on 3): could the game build frame N+1 while frame N is still being recorded and drawn?
+// MTF_SHADOW_RACE=frame (race_on 3): could the game build frame N+1 while frame N is still being recorded and drawn?
 // Today it cannot: it waits for N's fence first (nvnSyncWait, ~14 ms a frame in split screen, sim2-crit). Here the
 // notes are kept by frame, finished or not, and each copy counts the bytes it changes over ranges that the frame
 // before (age 1) and the one before that (age 2) read, and over earlier submissions of the same frame (age 0): what a
@@ -63,12 +63,12 @@ static uint64_t cmark;
 
 int race_level(void) {
     if (race_on < 0) {
-        const char *e = cfg_get("MKW_SHADOW_RACE"), *fe = cfg_get("MKW_FENCE_EARLY"), *g = cfg_get("MKW_FENCE_EARLY_GUARD");
+        const char *e = cfg_get("MTF_SHADOW_RACE"), *fe = cfg_get("MTF_FENCE_EARLY"), *g = cfg_get("MTF_FENCE_EARLY_GUARD");
         race_on = e && !strcmp(e, "frame") ? 3 : e && *e && strcmp(e, "0") ? 1
                   : fe && *fe && strcmp(fe, "0") && (!g || atoi(g) == 2) ? 2 : 0;
-        if (race_on == 3) rt_log("mem: shadow copies over ranges the frames before read are counted (MKW_SHADOW_RACE=frame)");
-        if (race_on == 1) rt_log("mem: shadow copies over ranges a running submission reads are logged (MKW_SHADOW_RACE)");
-        if (race_on == 2) rt_log("mem: shadow copies over ranges a running submission reads wait for it while fences end early (MKW_FENCE_EARLY)");
+        if (race_on == 3) rt_log("mem: shadow copies over ranges the frames before read are counted (MTF_SHADOW_RACE=frame)");
+        if (race_on == 1) rt_log("mem: shadow copies over ranges a running submission reads are logged (MTF_SHADOW_RACE)");
+        if (race_on == 2) rt_log("mem: shadow copies over ranges a running submission reads wait for it while fences end early (MTF_FENCE_EARLY)");
     }
     return race_on;
 }
@@ -107,7 +107,7 @@ void race_note(const PoolRec *r, uint64_t lo, uint64_t hi) {
     plat_mutex_unlock(&race_lock);
 }
 
-// race_lock held: MKW_SHADOW_RACE=frame, the copy (or merge) of [a, b) for a submission of frame `now`.
+// race_lock held: MTF_SHADOW_RACE=frame, the copy (or merge) of [a, b) for a submission of frame `now`.
 static void frame_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, const uint8_t *old) {
     uint64_t now = vk_exec_presented, len = b - a;
     int k = 0, any = 0;
@@ -116,7 +116,7 @@ static void frame_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync,
         if (notes[i].frame + AGES > now) notes[k++] = notes[i];   // older frames go
     nnotes = k;
     f_copied += len;
-    if (len > cmark && !(mark = realloc(mark, cmark = len))) rt_fatal("vk: out of memory (MKW_SHADOW_RACE)");
+    if (len > cmark && !(mark = realloc(mark, cmark = len))) rt_fatal("vk: out of memory (MTF_SHADOW_RACE)");
     for (int i = 0; i < nnotes; i++) {
         const RNote *n = &notes[i];
         if (n->r != r || n->fence >= sync || n->lo >= b || n->hi <= a) continue;
@@ -126,7 +126,7 @@ static void frame_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync,
         for (uint64_t x = lo - a; x < hi - a; x++) mark[x] |= bit;
     }
     if (!any) return;
-    if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MKW_SHADOW_RACE)");
+    if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MTF_SHADOW_RACE)");
     if (old) memcpy(tmp, old, len);
     else mem_copy_out(tmp, a, len);
     const uint8_t *s = r->smap + (a - r->import_lo);
@@ -189,7 +189,7 @@ uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, con
             if (memcmp(old + (lo - a), s, len)) r_hits++, wait = n->fence;
             continue;
         }
-        if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MKW_SHADOW_RACE)");
+        if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MTF_SHADOW_RACE)");
         if (old) memcpy(tmp, old + (lo - a), len);
         else mem_copy_out(tmp, lo, len);
         if (race_on == 2) {
@@ -212,7 +212,7 @@ uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, con
     return wait;
 }
 
-// race_lock held: MKW_SHADOW_RACE=frame, every 120 frames.
+// race_lock held: MTF_SHADOW_RACE=frame, every 120 frames.
 static void frame_log(uint64_t frame) {
     {
         rt_log("mem: shadow race by frame at frame %llu: %.1f KiB copied in, %.1f KiB noted as read; changed under an "
@@ -252,7 +252,7 @@ void race_log(uint64_t frame) {
     plat_mutex_unlock(&race_lock);
 }
 
-// ---------------------------------------------------------------- MKW_SHADOW_WATCH=<lo>-<hi>[,...] (hex; diagnosis)
+// ---------------------------------------------------------------- MTF_SHADOW_WATCH=<lo>-<hi>[,...] (hex; diagnosis)
 // Every change the shadow syncs make to the shadow inside [lo, hi), every pending GPU write they skip there and every
 // write-back over it, one "swatch:" line each with the frame and the submission: the order of CPU copies and GPU
 // results over one buffer (the per-instance records the culling dispatch writes).
@@ -261,13 +261,13 @@ static uint64_t wr[4][2];
 static int nwr;
 
 void watch_init(void) {
-    const char *e = cfg_get("MKW_SHADOW_WATCH");
+    const char *e = cfg_get("MTF_SHADOW_WATCH");
     for (const char *p = e; p && nwr < 4 && strchr(p, '-');) {
         char *end;
         wr[nwr][0] = strtoull(p, &end, 16);
         wr[nwr][1] = strtoull(end + 1, &end, 16);
         if (wr[nwr][1] > watch_hi) watch_hi = wr[nwr][1];
-        rt_log("mem: shadow changes over [%#llx, %#llx) logged (MKW_SHADOW_WATCH)", (unsigned long long)wr[nwr][0],
+        rt_log("mem: shadow changes over [%#llx, %#llx) logged (MTF_SHADOW_WATCH)", (unsigned long long)wr[nwr][0],
                (unsigned long long)wr[nwr][1]);
         nwr++;
         p = *end == ',' ? end + 1 : NULL;
@@ -293,7 +293,7 @@ void watch_copy(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync) {
 static void watch_one(const PoolRec *r, uint64_t lo, uint64_t hi, uint64_t sync) {
     uint64_t len = hi - lo;
     plat_mutex_lock(&race_lock);
-    if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MKW_SHADOW_WATCH)");
+    if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MTF_SHADOW_WATCH)");
     mem_copy_out(tmp, lo, len);
     const uint8_t *s = r->smap + (lo - r->import_lo);
     uint64_t diff = 0, zero = 0, first = 0;

@@ -1,14 +1,14 @@
 // mkw-recomp plugin extension "ui", version 1: a mod's pages, tabs, home-screen items and toasts, drawn by the runtime
-// in its own look. A plugin includes this header instead of mkw_plugin.h (it brings it along) and links against
+// in its own look. A plugin includes this header instead of mtf_plugin.h (it brings it along) and links against
 // nothing of mkw-recomp.
 //
 // How a plugin gets the table (MkwUiApi):
-//   - in the game: mkw_ui_get(api) from mkw_plugin_init or later, which asks MkwPluginApi.extension("ui", 1). A named
-//     extension and not a new MKW_PLUGIN_API_VERSION, so this surface does not depend on the API's number;
-//   - in both processes: the optional export mkw_ui_init below. The start screen is its own process, before any game:
-//     mkw_plugin_init is not called there and no game entry exists, which is why the export gets MkwUiApi and not
+//   - in the game: mtf_ui_get(api) from mtf_plugin_init or later, which asks MkwPluginApi.extension("ui", 1). A named
+//     extension and not a new MTF_PLUGIN_API_VERSION, so this surface does not depend on the API's number;
+//   - in both processes: the optional export mtf_ui_init below. The start screen is its own process, before any game:
+//     mtf_plugin_init is not called there and no game entry exists, which is why the export gets MkwUiApi and not
 //     MkwPluginApi (most of that table could only be NULL there). The start screen loads the library of a mod the
-//     player has enabled only when its file exports mkw_ui_init; in the game it is called after mkw_plugin_init
+//     player has enabled only when its file exports mtf_ui_init; in the game it is called after mtf_plugin_init
 //     returned 0, with the same table extension("ui", 1) gives.
 //
 // Declarative: the plugin registers pages, tabs and items by id, and each page has a build callback that only appends
@@ -27,7 +27,7 @@
 // Faults: every callback of a plugin runs guarded (platform.h plat_guard_run). An access violation, an illegal
 // instruction or a division by zero inside one ends that callback, removes everything the plugin registered, refuses
 // what it registers afterwards until the next start, tells the player once and calls on_fault's callback. Not covered,
-// as for an overlay drawing (mkw_plugin.h overlay_on_fault): a stack overflow, a wait that never ends, a C++ exception
+// as for an overlay drawing (mtf_plugin.h overlay_on_fault): a stack overflow, a wait that never ends, a C++ exception
 // that leaves the callback, memory spoiled before the fault, and the plugin's own threads.
 //
 // Text is UTF-8. Sizes (spacer, image, canvas) are in units of a picture 1080 lines high: the runtime scales them
@@ -39,7 +39,7 @@
 // version 1 working. A plugin that needs exact pixels draws them in a canvas.
 //
 // Languages: a mod ships its texts as catalogs and the runtime picks the text, so no table of translations is
-// compiled into a plugin and a translator edits a file. (Added within version 1: MKW_UI_HAS(ui, MkwUiApi, text).)
+// compiled into a plugin and a translator edits a file. (Added within version 1: MTF_UI_HAS(ui, MkwUiApi, text).)
 //   - the files: <mod folder>/i18n/<lang>.json beside mod.json and plugin/, one per language, <lang> spelled exactly
 //     as the runtime's menu languages: en ja fr de it es nl pt pt-BR ru zh-Hans zh-Hant ko es-419 ca gl eu pl tr uk th
 //     vi id ar hi (pt is Portugal's Portuguese, es Spain's Spanish, es-419 Latin America's). A file of another name
@@ -84,43 +84,43 @@
 //
 // Growing: the two tables and every struct carry their size and only grow at their end. Everything below the line
 // "added within version 1" of a table came after the first runtime with this header was built: test it with
-// MKW_UI_HAS before calling it when the plugin must also run on that first runtime.
-#ifndef MKW_UI_H
-#define MKW_UI_H
+// MTF_UI_HAS before calling it when the plugin must also run on that first runtime.
+#ifndef MTF_UI_H
+#define MTF_UI_H
 
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define MKW_UI_EXT_NAME "ui"
-#define MKW_UI_VERSION 1
+#define MTF_UI_EXT_NAME "ui"
+#define MTF_UI_VERSION 1
 
 // 1 when the runtime's table (a const MkwUiApi * or a const MkwUiBuilder *) has the entry: its size reaches it.
-// MKW_UI_HAS(ui, MkwUiApi, data_dir), MKW_UI_HAS(b, MkwUiBuilder, ask).
-#define MKW_UI_HAS(table, type, entry) ((table)->size >= offsetof(type, entry) + sizeof((table)->entry))
+// MTF_UI_HAS(ui, MkwUiApi, data_dir), MTF_UI_HAS(b, MkwUiBuilder, ask).
+#define MTF_UI_HAS(table, type, entry) ((table)->size >= offsetof(type, entry) + sizeof((table)->entry))
 
-enum { MKW_UI_HOST_LAUNCHER = 1, MKW_UI_HOST_GAME = 2 };   // MkwUiApi.host: the start screen's process, the game's
+enum { MTF_UI_HOST_LAUNCHER = 1, MTF_UI_HOST_GAME = 2 };   // MkwUiApi.host: the start screen's process, the game's
 
 enum {   // what a registration is: MkwUiApi.remove's kind
-    MKW_UI_ANY,         // remove: whatever has the id
-    MKW_UI_PAGE,
-    MKW_UI_NAV_ITEM,    // id "page/entry" for remove
-    MKW_UI_TAB,
-    MKW_UI_HOME_ITEM,
-    MKW_UI_TOAST,
-    MKW_UI_WELCOME,     // MkwUiApi.welcome
-    MKW_UI_ASK,         // MkwUiApi.ask: a question still waiting or shown goes without an answer
-    MKW_UI_DOCUMENT,    // MkwUiApi.document_set
+    MTF_UI_ANY,         // remove: whatever has the id
+    MTF_UI_PAGE,
+    MTF_UI_NAV_ITEM,    // id "page/entry" for remove
+    MTF_UI_TAB,
+    MTF_UI_HOME_ITEM,
+    MTF_UI_TOAST,
+    MTF_UI_WELCOME,     // MkwUiApi.welcome
+    MTF_UI_ASK,         // MkwUiApi.ask: a question still waiting or shown goes without an answer
+    MTF_UI_DOCUMENT,    // MkwUiApi.document_set
 };
 
-enum { MKW_UI_TONE_NORMAL, MKW_UI_TONE_DIM, MKW_UI_TONE_INFO, MKW_UI_TONE_OK, MKW_UI_TONE_WARN, MKW_UI_TONE_ERROR };
+enum { MTF_UI_TONE_NORMAL, MTF_UI_TONE_DIM, MTF_UI_TONE_INFO, MTF_UI_TONE_OK, MTF_UI_TONE_WARN, MTF_UI_TONE_ERROR };
 
 enum {   // flags of a registration
-    MKW_UI_DISABLED = 1,   // shown greyed out, not activated
-    MKW_UI_BUSY = 2,       // shown with the runtime's spinner
-    MKW_UI_HIDDEN = 4,     // registered but not shown: cheaper to flip than remove and register again
+    MTF_UI_DISABLED = 1,   // shown greyed out, not activated
+    MTF_UI_BUSY = 2,       // shown with the runtime's spinner
+    MTF_UI_HIDDEN = 4,     // registered but not shown: cheaper to flip than remove and register again
 };
 
 // An icon, wherever one is taken (a sidebar entry, a tab, a home item, a toast, a card, a list item):
@@ -129,14 +129,14 @@ enum {   // flags of a registration
 //   AVATAR   a person: a disc in a colour picked from name with name's first letter on it, and texture (when it is
 //            not 0 and still alive) drawn round over the disc. name NULL or "": a plain disc.
 // A texture the runtime cannot resolve (destroyed, not uploaded yet) draws as if it were 0.
-enum { MKW_UI_ICON_NONE, MKW_UI_ICON_NAMED, MKW_UI_ICON_TEXTURE, MKW_UI_ICON_AVATAR };
+enum { MTF_UI_ICON_NONE, MTF_UI_ICON_NAMED, MTF_UI_ICON_TEXTURE, MTF_UI_ICON_AVATAR };
 typedef struct MkwUiIcon {
-    uint32_t kind;        // MKW_UI_ICON_*
+    uint32_t kind;        // MTF_UI_ICON_*
     uint32_t texture;     // TEXTURE, AVATAR: texture_create's handle
     const char *name;     // NAMED: the icon's name; AVATAR: the person's name
 } MkwUiIcon;
 
-enum { MKW_UI_BADGE_NONE = 0, MKW_UI_BADGE_DOT = -1 };   // a badge: a count above 0, a dot, or none
+enum { MTF_UI_BADGE_NONE = 0, MTF_UI_BADGE_DOT = -1 };   // a badge: a count above 0, a dot, or none
 
 struct MkwUiBuilder;
 typedef void (*MkwUiBuildFn)(const struct MkwUiBuilder *b, void *user);
@@ -145,8 +145,8 @@ typedef void (*MkwUiBuildFn)(const struct MkwUiBuilder *b, void *user);
 // set again with the same id to change it (a badge's count, a title, HIDDEN): the runtime keeps a copy.
 
 enum {
-    MKW_UI_LAYOUT_CONTENT = 1,           // one scrolling column: build's descriptors
-    MKW_UI_LAYOUT_SIDEBAR_CONTENT = 2,   // [sidebar | content]: the page's nav items on the left, the selected one's
+    MTF_UI_LAYOUT_CONTENT = 1,           // one scrolling column: build's descriptors
+    MTF_UI_LAYOUT_SIDEBAR_CONTENT = 2,   // [sidebar | content]: the page's nav items on the left, the selected one's
                                          // descriptors on the right; build may be NULL
 };
 // How a page comes on screen when the runtime opens it (MkwUiApi.open, a home item, a shortcut, a toast, a welcome
@@ -166,7 +166,7 @@ enum {
 //           scrolling column; a SIDEBAR_CONTENT page shows no sidebar there, only its own build and then its first
 //           entry that is not HIDDEN. The page is read again from the registry each frame, so registering it again
 //           changes its header at once (a subtitle's count).
-//   POPUP   (added within version 1, later: only with MKW_UI_HAS(ui, MkwUiApi, popup); a runtime from before it
+//   POPUP   (added within version 1, later: only with MTF_UI_HAS(ui, MkwUiApi, popup); a runtime from before it
 //           refuses the page) a card centred over whatever is on screen (the home, a page, a drawer; in the game the
 //           overlay or the game itself), dimmed behind it: a header as DRAWER's (icon, title, subtitle), the content
 //           scrolling under it in a column about 720 units wide, as tall as the content up to 85 % of the picture,
@@ -175,21 +175,21 @@ enum {
 //           at a time (of any mod): a second takes its place. A PAGE opened from it ("core:settings") closes it
 //           first; a DRAWER opened from it closes it too. A SIDEBAR_CONTENT page shows no sidebar there, as in a
 //           drawer: its own build, then its start_entry (or its first entry that is not HIDDEN).
-enum { MKW_UI_PRESENT_PAGE = 0, MKW_UI_PRESENT_DRAWER = 1, MKW_UI_PRESENT_POPUP = 2 };
+enum { MTF_UI_PRESENT_PAGE = 0, MTF_UI_PRESENT_DRAWER = 1, MTF_UI_PRESENT_POPUP = 2 };
 
 // A page: the mod's Options page (the runtime opens the plugin's page with the id "options" from Mods > the mod >
 // Options), a tab's content, or a page another one opens (MkwUiApi.open). An id must not start with "core:".
 typedef struct MkwUiPage {
-    uint32_t size, layout;      // MKW_UI_LAYOUT_*
+    uint32_t size, layout;      // MTF_UI_LAYOUT_*
     const char *id, *title;
     MkwUiBuildFn build;         // CONTENT: the page. SIDEBAR_CONTENT: optional, drawn above the selected entry's
     void *user;
-    uint32_t flags, pad;        // MKW_UI_*
+    uint32_t flags, pad;        // MTF_UI_*
     // ---- added within version 1 (read when size reaches it)
     const char *title_key;      // NULL, or the key of the title in the mod's catalogs (see "Languages"): the runtime
                                 // shows that text in the menu language of each frame, and title when no catalog has it
     // ---- added within version 1, later (read when size reaches present; a smaller struct is a PAGE)
-    uint32_t present;           // MKW_UI_PRESENT_*: how MkwUiApi.open, a home item, a shortcut or a toast shows it.
+    uint32_t present;           // MTF_UI_PRESENT_*: how MkwUiApi.open, a home item, a shortcut or a toast shows it.
                                 // Another value is refused. A tab's page is drawn in its tab whatever this says
     uint32_t pad2;
     MkwUiIcon icon;             // DRAWER: the icon before the title in its header (NONE: the runtime's own)
@@ -207,7 +207,7 @@ typedef struct MkwUiPage {
 // by a SIDEBAR_CONTENT page: those of a CONTENT page are accepted and kept (the page may change its layout by being
 // registered again) but not drawn.
 typedef struct MkwUiNavItem {
-    uint32_t size, flags;       // MKW_UI_*
+    uint32_t size, flags;       // MTF_UI_*
     const char *page;           // the page's id
     const char *id, *label;     // id: unique in its page
     MkwUiIcon icon;
@@ -218,12 +218,12 @@ typedef struct MkwUiNavItem {
     const char *label_key;      // as MkwUiPage.title_key, for label
 } MkwUiNavItem;
 
-enum { MKW_UI_TAB_OVERLAY = 1 };   // MkwUiTab.where: the in-game overlay's tab row (0 means the same)
+enum { MTF_UI_TAB_OVERLAY = 1 };   // MkwUiTab.where: the in-game overlay's tab row (0 means the same)
 // A tab ("Replays"). Its content is a page of the plugin's (page) or, with page NULL, build's descriptors in a
 // CONTENT layout. The page may be of either layout (a SIDEBAR_CONTENT page shows its sidebar inside the tab) and may
 // be registered after the tab: until it is there the tab shows nothing.
 typedef struct MkwUiTab {
-    uint32_t size, where;       // MKW_UI_TAB_*
+    uint32_t size, where;       // MTF_UI_TAB_*
     const char *id, *title;
     MkwUiIcon icon;
     int32_t badge, order;       // order: among the mods' tabs; the runtime's own tabs keep their places
@@ -235,10 +235,10 @@ typedef struct MkwUiTab {
     const char *title_key;      // as MkwUiPage.title_key; a tab needs title or title_key
 } MkwUiTab;
 
-enum { MKW_UI_HOME_DOCK = 1, MKW_UI_HOME_CARD = 2, MKW_UI_HOME_SIDEBAR = 3, MKW_UI_HOME_SHORTCUT = 4 };
-// A controller button a SHORTCUT home item answers to. Not the style of a button (MKW_UI_BUTTON_NORMAL ...), whose
+enum { MTF_UI_HOME_DOCK = 1, MTF_UI_HOME_CARD = 2, MTF_UI_HOME_SIDEBAR = 3, MTF_UI_HOME_SHORTCUT = 4 };
+// A controller button a SHORTCUT home item answers to. Not the style of a button (MTF_UI_BUTTON_NORMAL ...), whose
 // enum shares the prefix. On a keyboard: Y is F and X is X, the keys the runtime's own hints name for those buttons.
-enum { MKW_UI_BUTTON_NONE = 0, MKW_UI_BUTTON_Y = 1, MKW_UI_BUTTON_X = 2 };
+enum { MTF_UI_BUTTON_NONE = 0, MTF_UI_BUTTON_Y = 1, MTF_UI_BUTTON_X = 2 };
 // Something on the home screen: an icon in the dock, a card, an entry of the side panel ("Replays" with a count), or
 // a shortcut (added within version 1: a runtime from before it refuses that kind, so register a DOCK item instead
 // when home_item returns 0 for it).
@@ -256,18 +256,18 @@ enum { MKW_UI_BUTTON_NONE = 0, MKW_UI_BUTTON_Y = 1, MKW_UI_BUTTON_X = 2 };
 // activated. A shortcut needs a title (or title_key); its icon, subtitle and tone are not shown. The in-game overlay
 // has no home screen: it shows no home item.
 typedef struct MkwUiHomeItem {
-    uint32_t size, kind;        // MKW_UI_HOME_*
+    uint32_t size, kind;        // MTF_UI_HOME_*
     const char *id, *title, *subtitle;
     MkwUiIcon icon;
     int32_t badge, order;
-    uint32_t flags, tone;       // MKW_UI_*; MKW_UI_TONE_* of the badge and the subtitle
+    uint32_t flags, tone;       // MTF_UI_*; MTF_UI_TONE_* of the badge and the subtitle
     const char *page;
     void (*activate)(void *user);
     void *user;
     // ---- added within version 1
     const char *title_key, *subtitle_key;   // as MkwUiPage.title_key, for title and for subtitle
     // ---- added within version 1, later (read when size reaches it; a smaller struct has none)
-    uint32_t button;            // SHORTCUT: MKW_UI_BUTTON_*; another value is refused. The other kinds: not read
+    uint32_t button;            // SHORTCUT: MTF_UI_BUTTON_*; another value is refused. The other kinds: not read
 } MkwUiHomeItem;
 
 // A toast. One with the id of a toast still shown replaces it in place (a download's progress, an item that changed);
@@ -279,7 +279,7 @@ typedef struct MkwUiHomeItem {
 // game's while the overlay is closed: a toast is then only shown, and can be pressed once the player opened the
 // overlay while its card is still there (give such a toast the seconds for that).
 typedef struct MkwUiToast {
-    uint32_t size, tone;        // MKW_UI_TONE_*
+    uint32_t size, tone;        // MTF_UI_TONE_*
     const char *id, *title, *text;
     MkwUiIcon icon;
     float seconds;
@@ -290,21 +290,21 @@ typedef struct MkwUiToast {
 } MkwUiToast;
 
 // A step of the start screen's welcome: a page of the plugin's the start screen opens by itself, for what must be
-// settled before the player plays (a consent, a sign-in). Register it in mkw_ui_init: the start screen decides what
+// settled before the player plays (a consent, a sign-in). Register it in mtf_ui_init: the start screen decides what
 // it shows first right after that call. While the step is not DONE:
 //   - REQUIRED: the start screen opens page over the home at every start (once the game files are set up) and
 //     whenever the player presses Play, instead of starting the game; a start that would skip the start screen
-//     (Steam's Big Picture, MKW_START_SCREEN) shows it. The player can always leave the page (Back) and reach the rest
+//     (Steam's Big Picture, MTF_START_SCREEN) shows it. The player can always leave the page (Back) and reach the rest
 //     of the start screen, the Mods page included: only Play waits;
 //   - not REQUIRED: the start screen opens page over the home once per player profile (the runtime remembers that it
-//     did, in the mod's settings file under the key "mkw.welcome.<id>"), and never holds Play.
+//     did, in the mod's settings file under the key "mtf.welcome.<id>"), and never holds Play.
 // The plugin says when the step is done by setting it again with DONE (or removing it): the runtime keeps no answer
 // of its own, so the plugin decides per player (MkwUiBuilder.profile_name, setting_get) and may take DONE back (a
 // server asked for the consent again). Steps are shown in order, one at a time; the page stays open when its step
 // becomes DONE: close it with MkwUiApi.open(ctx, NULL). In the game a welcome is kept and not shown.
-enum { MKW_UI_WELCOME_REQUIRED = 1, MKW_UI_WELCOME_DONE = 2 };
+enum { MTF_UI_WELCOME_REQUIRED = 1, MTF_UI_WELCOME_DONE = 2 };
 typedef struct MkwUiWelcome {
-    uint32_t size, flags;       // MKW_UI_WELCOME_*
+    uint32_t size, flags;       // MTF_UI_WELCOME_*
     const char *id;
     const char *page;           // the page of the plugin's to show; it may be registered after the step
     int32_t order;              // ascending among every mod's steps
@@ -315,11 +315,11 @@ typedef struct MkwUiWelcome {
 // answers as buttons and the runtime's Cancel under them. answer(user, id, i) runs once on the UI thread, guarded: i
 // is the answer's index, or -1 when the player dismissed the question (Cancel, Back). One question shows at a time;
 // asked again with the id of one still waiting or shown, it replaces that one. It goes without an answer when the
-// plugin removes it (MkwUiApi.remove, MKW_UI_ASK), when its UI closes and when the host ends. In the game it shows
+// plugin removes it (MkwUiApi.remove, MTF_UI_ASK), when its UI closes and when the host ends. In the game it shows
 // while the overlay is open and waits while it is closed. For a question that belongs to a page prefer
 // MkwUiBuilder.ask, which needs no callback.
 typedef struct MkwUiAsk {
-    uint32_t size, style;       // MKW_UI_BUTTON_* of the first answer (DANGER for "Delete")
+    uint32_t size, style;       // MTF_UI_BUTTON_* of the first answer (DANGER for "Delete")
     const char *id, *title, *text;
     const char *const *answers;
     uint32_t n_answers, pad;
@@ -341,18 +341,18 @@ typedef struct MkwUiCanvas {
 } MkwUiCanvas;
 typedef void (*MkwUiDrawFn)(const MkwUiCanvas *c, void *user);
 
-enum { MKW_UI_BUTTON_NORMAL, MKW_UI_BUTTON_PRIMARY, MKW_UI_BUTTON_DANGER };   // button's style
+enum { MTF_UI_BUTTON_NORMAL, MTF_UI_BUTTON_PRIMARY, MTF_UI_BUTTON_DANGER };   // button's style
 
-// More flags of a text row, beside mkw_plugin.h's MKW_INPUT_PASSWORD (1) and MKW_INPUT_DIGITS (2): what the
+// More flags of a text row, beside mtf_plugin.h's MTF_INPUT_PASSWORD (1) and MTF_INPUT_DIGITS (2): what the
 // on-screen keyboard offers and what the runtime lets into the plugin's buffer.
 enum {
-    MKW_INPUT_NAME = 4,   // a name: A-Z a-z 0-9 _ -
-    MKW_INPUT_CODE = 8,   // a code: A-Z 0-9, letters typed in lower case become capitals
+    MTF_INPUT_NAME = 4,   // a name: A-Z a-z 0-9 _ -
+    MTF_INPUT_CODE = 8,   // a code: A-Z 0-9, letters typed in lower case become capitals
 };
 
 // The rules of row_text2's field, beyond its flags.
 typedef struct MkwUiTextRule {
-    uint32_t size, flags;       // MKW_INPUT_*
+    uint32_t size, flags;       // MTF_INPUT_*
     int32_t min_chars;          // the keyboard's OK waits for this many characters; 0: none (an empty text is always
                                 // accepted when min_chars is 0)
     int32_t max_chars;          // the keyboard takes no more; 0: as many as buf holds
@@ -361,13 +361,13 @@ typedef struct MkwUiTextRule {
 
 // An item of a list for list_item2: what list_item takes, plus a second line, a tone and flags.
 typedef struct MkwUiListItem {
-    uint32_t size, flags;       // MKW_UI_DISABLED, MKW_UI_BUSY (the runtime's spinner in the icon's place)
+    uint32_t size, flags;       // MTF_UI_DISABLED, MTF_UI_BUSY (the runtime's spinner in the icon's place)
     const char *id, *title;
     const char *detail;         // at the right ("Saved", "1:02.3")
     const char *subtitle;       // a second line under the title, muted; NULL: none
     MkwUiIcon icon;             // AVATAR for a person
     int32_t badge;
-    uint32_t tone;              // MKW_UI_TONE_* of detail, and of the state dot on the icon (NORMAL: no dot, detail
+    uint32_t tone;              // MTF_UI_TONE_* of detail, and of the state dot on the icon (NORMAL: no dot, detail
                                 // in the runtime's usual colour; DIM: no dot, detail muted)
     const char *const *actions;
     int32_t n_actions;
@@ -375,18 +375,18 @@ typedef struct MkwUiListItem {
 } MkwUiListItem;
 
 // A column of MkwUiBuilder.column: its share of the width, how its descriptors line up, and what is drawn under it.
-enum { MKW_UI_ALIGN_START = 0, MKW_UI_ALIGN_CENTER = 1 };   // MkwUiColumn.align
+enum { MTF_UI_ALIGN_START = 0, MTF_UI_ALIGN_CENTER = 1 };   // MkwUiColumn.align
 // MkwUiColumn.flags. DARK: its background is dark, so its descriptors take the dark theme's colours (texts,
 // headings, rows, outlines), whatever the player's theme; the accent and the primary buttons stay as they are.
-enum { MKW_UI_COLUMN_DARK = 1 };
+enum { MTF_UI_COLUMN_DARK = 1 };
 typedef struct MkwUiColumn {
     uint32_t size;              // sizeof(MkwUiColumn) of the plugin
     float weight;               // its share of the width, against the other columns' (0: 1)
-    uint32_t align;             // MKW_UI_ALIGN_*: of its texts, headings, buttons, images and canvases
+    uint32_t align;             // MTF_UI_ALIGN_*: of its texts, headings, buttons, images and canvases
     float inset;                // room between the column's box and its descriptors, in units (0 to 120)
     MkwUiDrawFn background;     // may be NULL: a canvas under the column, over its whole box (as tall as the tallest
     void *user;                 // column), drawn with user; a background counts as one of the build's canvases
-    uint32_t flags;             // MKW_UI_COLUMN_*
+    uint32_t flags;             // MTF_UI_COLUMN_*
 } MkwUiColumn;
 
 // ---- the builder: what build gets. Valid during that call only, on its thread; every entry takes b back. The calls
@@ -395,7 +395,7 @@ typedef struct MkwUiColumn {
 // written the new value where the plugin's current one was; the plugin stores it (MkwUiApi.setting_set) or acts on it.
 typedef struct MkwUiBuilder {
     uint32_t size;          // sizeof(MkwUiBuilder) of the runtime: an entry is there when its offset is below size
-    uint32_t host;          // MKW_UI_HOST_*
+    uint32_t host;          // MTF_UI_HOST_*
     float scale;            // the UI scale: 1 at 1080 lines (the runtime applies it; here for a canvas's textures)
     int32_t opened;         // 1 in the first build after the page, tab or entry came on screen, else 0
     const char *language;       // the menu language now ("en", "pt-BR"...)
@@ -419,7 +419,7 @@ typedef struct MkwUiBuilder {
     int (*row_range)(const struct MkwUiBuilder *b, const char *id, const char *label, const char *desc, double lo,
                      double hi, double step, const char *fmt, double *value);
     // A one-line text: buf (cap bytes with the NUL, at most 256) holds the current text and gets the player's when
-    // they leave the field. flags: MKW_INPUT_* (PASSWORD, DIGITS, NAME, CODE). hint shows while it is empty. The
+    // they leave the field. flags: MTF_INPUT_* (PASSWORD, DIGITS, NAME, CODE). hint shows while it is empty. The
     // keyboard takes cap - 1 characters at most, and what does not fit buf's bytes is cut at a whole character.
     int (*row_text)(const struct MkwUiBuilder *b, const char *id, const char *label, const char *hint, char *buf,
                     int cap, uint32_t flags);
@@ -444,7 +444,7 @@ typedef struct MkwUiBuilder {
     // 1 when the descriptor with this id was pressed since the last build (what button and row_action return).
     int (*was_activated)(const struct MkwUiBuilder *b, const char *id);
 
-    // ---- added within version 1 (MKW_UI_HAS(b, MkwUiBuilder, entry))
+    // ---- added within version 1 (MTF_UI_HAS(b, MkwUiBuilder, entry))
     // list_item with MkwUiListItem's extras (an avatar, a second line, a tone); the same return values.
     int (*list_item2)(const struct MkwUiBuilder *b, const MkwUiListItem *item);
     // row_text with a rule (may be NULL: as row_text with flags 0).
@@ -456,7 +456,7 @@ typedef struct MkwUiBuilder {
     // a level meter only needs its current value here.
     void (*progress)(const struct MkwUiBuilder *b, const char *label, float fraction, const char *text,
                      uint32_t tone);
-    // A question over the page (a modal card): title, text, 1 to 4 answers as buttons (style: MKW_UI_BUTTON_* of the
+    // A question over the page (a modal card): title, text, 1 to 4 answers as buttons (style: MTF_UI_BUTTON_* of the
     // first, DANGER for "Delete") and the runtime's Cancel under them, where the focus starts. Call it in every build
     // while the question stands: it returns 0 while the player has not answered, 1 + i in the one build after they
     // pressed answer i, -1 in the one build after they dismissed it (Cancel, Back). A build that no longer calls it
@@ -469,16 +469,16 @@ typedef struct MkwUiBuilder {
     void (*document)(const struct MkwUiBuilder *b, const char *doc_id);
     // MkwUiApi.text for the plugin whose build this is: the text of key in the mod's catalogs in the menu language
     // (see "Languages" at the top), or fallback as it was passed (NULL too) when no catalog has it. Pass the result
-    // where a descriptor takes a text: b->button(b, "watch", b->tr(b, "replay.watch", "Watch"), MKW_UI_BUTTON_PRIMARY).
+    // where a descriptor takes a text: b->button(b, "watch", b->tr(b, "replay.watch", "Watch"), MTF_UI_BUTTON_PRIMARY).
     const char *(*tr)(const struct MkwUiBuilder *b, const char *key, const char *fallback);
     // tr with every {name} of the text that is one of the n names replaced by its value, as MkwUiApi.format: the
     // result (at most 1023 bytes, cut at a character) is the build's, valid until build returns.
     //     const char *names[] = {"n"}, *values[] = {count};
-    //     b->text(b, MKW_UI_TONE_DIM, b->trf(b, "ghosts.saved", "{n} saved", names, values, 1));
+    //     b->text(b, MTF_UI_TONE_DIM, b->trf(b, "ghosts.saved", "{n} saved", names, values, 1));
     const char *(*trf)(const struct MkwUiBuilder *b, const char *key, const char *fallback, const char *const *names,
                        const char *const *values, int n);
 
-    // ---- added within version 1, later (MKW_UI_HAS(b, MkwUiBuilder, column); columns_end and heading with it)
+    // ---- added within version 1, later (MTF_UI_HAS(b, MkwUiBuilder, column); columns_end and heading with it)
     // Columns side by side: each column call starts the next one (c NULL: MkwUiColumn's defaults), the descriptors
     // after it go into it, until the next column, columns_end or the build's end. At most 4: a fifth is left out and
     // what follows it stays in the fourth. A column inside a list ends the list. Where the page's content is
@@ -487,25 +487,25 @@ typedef struct MkwUiBuilder {
     void (*column)(const struct MkwUiBuilder *b, const MkwUiColumn *c);
     void (*columns_end)(const struct MkwUiBuilder *b);   // the whole width again; nothing without columns
     // A heading line, larger than section's (a title's size, no rule under it), wrapped; centred in a column whose
-    // align is MKW_UI_ALIGN_CENTER.
+    // align is MTF_UI_ALIGN_CENTER.
     void (*heading)(const struct MkwUiBuilder *b, const char *text);
 } MkwUiBuilder;
 
 // ---- the table. Every entry takes ctx back: the plugin it is, so the runtime needs no table per plugin.
 typedef struct MkwUiApi {
     uint32_t size;          // sizeof(MkwUiApi) of the runtime: an entry is there when its offset is below size
-    uint32_t version;       // MKW_UI_VERSION of the runtime
-    uint32_t host;          // MKW_UI_HOST_*
+    uint32_t version;       // MTF_UI_VERSION of the runtime
+    uint32_t host;          // MTF_UI_HOST_*
     uint32_t pad;
     void *ctx;
     const char *port_version, *mod_dir, *mod_name;   // as MkwPluginApi's
     // The menu language and the player at the time the table was handed out; a build gets the current ones.
     const char *language, *profile_name;
 
-    void (*log)(void *ctx, const char *fmt, ...);   // the process's log (mkw.log, launcher.log), prefixed with the mod
+    void (*log)(void *ctx, const char *fmt, ...);   // the process's log (mtf.log, launcher.log), prefixed with the mod
     // This mod's settings for the player playing (the next start's player, in the start screen): the same file as
     // MkwPluginApi.setting_get / setting_set, so what a page stores in the start screen the plugin reads in the game.
-    // Keys that start with "mkw." are the runtime's own (a welcome step's "shown once").
+    // Keys that start with "mtf." are the runtime's own (a welcome step's "shown once").
     int (*setting_get)(void *ctx, const char *key, char *out, size_t cap);
     int (*setting_set)(void *ctx, const char *key, const char *value);
     // The runtime's text for key in the menu language, NULL when it has none: the runtime's until the language
@@ -518,7 +518,7 @@ typedef struct MkwUiApi {
     int (*tab)(void *ctx, const MkwUiTab *tab);
     int (*home_item)(void *ctx, const MkwUiHomeItem *item);
     int (*toast)(void *ctx, const MkwUiToast *toast);
-    // Takes away what this plugin registered with the id (kind MKW_UI_*; a page's sidebar entries go with it, one
+    // Takes away what this plugin registered with the id (kind MTF_UI_*; a page's sidebar entries go with it, one
     // entry is "page/entry"). Returns how many registrations went. A callback of one that went is not called again
     // once remove returned, except one already running.
     int (*remove)(void *ctx, uint32_t kind, const char *id);
@@ -541,19 +541,19 @@ typedef struct MkwUiApi {
 
     // cb(user) once, on the UI thread, after a fault in a callback removed the plugin's registrations (cb NULL:
     // nothing is told). One callback is kept: a second call replaces the first. It is forgotten once it ran, and
-    // whenever the plugin's UI closes (what on_close tells of): set it again in each mkw_ui_init. After a fault
+    // whenever the plugin's UI closes (what on_close tells of): set it again in each mtf_ui_init. After a fault
     // nothing can be registered until the next start, but on_close still runs when the host ends.
     void (*on_fault)(void *ctx, void (*cb)(void *user), void *user);
     // cb(user) when this host is done with the plugin's UI: the start screen ends (Play or Quit; on Windows its
     // process then waits for the game's with the library still loaded, so stop your threads here), the player
     // disabled the mod on the Mods page, or the game ends. Registrations are gone when it returns. In the start screen
-    // mkw_ui_init is called again if the player enables the mod again.
+    // mtf_ui_init is called again if the player enables the mod again.
     // One callback is kept (a second call replaces the first, cb NULL takes it away) and it runs at most once: the
-    // runtime forgets it when it calls it, so a plugin whose mkw_ui_init runs again sets it again there. It is not
-    // called when the plugin's mkw_ui_init declined or faulted before setting it, nor for a UI that never opened.
+    // runtime forgets it when it calls it, so a plugin whose mtf_ui_init runs again sets it again there. It is not
+    // called when the plugin's mtf_ui_init declined or faulted before setting it, nor for a UI that never opened.
     void (*on_close)(void *ctx, void (*cb)(void *user), void *user);
 
-    // ---- added within version 1 (MKW_UI_HAS(ui, MkwUiApi, entry))
+    // ---- added within version 1 (MTF_UI_HAS(ui, MkwUiApi, entry))
     // The folder for this mod's own files of the player playing (the next start's player, in the start screen) into
     // out: <player folder>/mod-data/<mod folder>, beside mod-settings. Outside the mod's folder, so it survives an
     // update or a new import of the mod (which replace that folder), and inside the player's, so each player profile
@@ -572,7 +572,7 @@ typedef struct MkwUiApi {
     // Sets or updates a step of the start screen's welcome (MkwUiWelcome); 1 done, 0 refused.
     int (*welcome)(void *ctx, const MkwUiWelcome *welcome);
     // A long text for MkwUiBuilder.document, kept by the runtime under id until it is set again, removed (utf8 NULL,
-    // or MkwUiApi.remove with MKW_UI_DOCUMENT) or the plugin's UI closes: len bytes of UTF-8 (at most 256 KiB;
+    // or MkwUiApi.remove with MTF_UI_DOCUMENT) or the plugin's UI closes: len bytes of UTF-8 (at most 256 KiB;
     // longer is cut at a character), copied. For what a builder string cannot hold (a privacy policy). Lines are
     // read as plain Markdown: "# " and "## " (and deeper) start a heading, "- " or "* " a list item, an empty line
     // ends a paragraph, the lines of a paragraph are joined; "**" is dropped and "[text](address)" shows as
@@ -596,8 +596,8 @@ typedef struct MkwUiApi {
     size_t (*format)(void *ctx, const char *key, const char *fallback, const char *const *names,
                      const char *const *values, int n, char *out, size_t cap);
 
-    // ---- added within version 1, later (MKW_UI_HAS(ui, MkwUiApi, popup); MkwUiPage.start_entry came with it)
-    // Shows page_id, a page of the plugin's whatever its present says, as a popup (MKW_UI_PRESENT_POPUP's look) over
+    // ---- added within version 1, later (MTF_UI_HAS(ui, MkwUiApi, popup); MkwUiPage.start_entry came with it)
+    // Shows page_id, a page of the plugin's whatever its present says, as a popup (MTF_UI_PRESENT_POPUP's look) over
     // whatever is on screen. In the start screen: over the home or the page shown. In the game: while the overlay
     // is open, over it; while the game has the screen, the runtime brings its overlay up for the popup alone (the
     // game waits as with the menu, also while another plugin holds the menu with menu_redirect) and takes it down
@@ -611,16 +611,16 @@ typedef struct MkwUiApi {
     int (*popup)(void *ctx, const char *page_id);
 } MkwUiApi;
 
-// The export, optional: MKW_PLUGIN_EXPORT int mkw_ui_init(const MkwUiApi *ui, uint32_t ui_version, const char **message).
-// ui_version is the runtime's MKW_UI_VERSION (ui->version); ui stays valid until the process ends. Return 0 to go on;
+// The export, optional: MTF_PLUGIN_EXPORT int mtf_ui_init(const MkwUiApi *ui, uint32_t ui_version, const char **message).
+// ui_version is the runtime's MTF_UI_VERSION (ui->version); ui stays valid until the process ends. Return 0 to go on;
 // anything else declines (logged with message): the plugin's UI is left out, the plugin itself goes on.
 typedef int (*MkwUiInit)(const MkwUiApi *ui, uint32_t ui_version, const char **message);
 
 // In the game: the table from the plugin API's, NULL on a runtime without the extension (its table ends before
 // extension) or without this version of it.
-static inline const MkwUiApi *mkw_ui_get(const MkwPluginApi *api) {
+static inline const MkwUiApi *mtf_ui_get(const MkwPluginApi *api) {
     if (!api || api->size < offsetof(MkwPluginApi, extension) + sizeof api->extension || !api->extension) return NULL;
-    return (const MkwUiApi *)api->extension(MKW_UI_EXT_NAME, MKW_UI_VERSION);
+    return (const MkwUiApi *)api->extension(MTF_UI_EXT_NAME, MTF_UI_VERSION);
 }
 
 #ifdef __cplusplus

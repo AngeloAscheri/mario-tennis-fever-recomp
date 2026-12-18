@@ -1,4 +1,4 @@
-// The internal render resolution (MKW_RESOLUTION, Screen tab): a RomFS overlay written at start, in place of
+// The internal render resolution (MTF_RESOLUTION, Screen tab): a RomFS overlay written at start, in place of
 // tools/romfs/resolution.py, so the player picks it in the settings instead of in the setup (Adrià 06/11/2026).
 //
 // Default "original": the console's own. 720 is the development machine's (a Radeon 660M; the run scripts set it with
@@ -9,11 +9,11 @@
 // Gyml/GamePerformanceGraphicsConfigGParam/30_Extendted...bgyml (BYML v7: Resolution{Low,Middle}{For3D,Screen}
 // [ForDiv,ForDiv4], 1080/900/1440; it renders at 2560x1440). The integers are patched where they are: every *For3D*
 // field to LINES / 0.65 when docked (the scene renders at 65 % of For3D lines whatever the GPU load: 720 -> 1108,
-// measured in races 31/10/2026) and to LINES in handheld mode (MKW_OPERATION_MODE=handheld: the scene renders at all of
-// For3D's lines, 540 -> 831 drew 1476x828; measured with MKW_PASS_TIMING on 1.8.0 13/11/2026), except 2 players'
+// measured in races 31/10/2026) and to LINES in handheld mode (MTF_OPERATION_MODE=handheld: the scene renders at all of
+// For3D's lines, 540 -> 831 drew 1476x828; measured with MTF_PASS_TIMING on 1.8.0 13/11/2026), except 2 players'
 // For3DForDiv, to LINES (each half renders at all of its lines: 984x1108 at 720 / 0.65, 28/11/2026), and every
 // *Screen* field to LINES. The archive is compressed again and written with its manifest.tsv to
-// <game dir>/cache/resolution-<LINES>/, which romfs.c loads as an overlay (MKW_ROMFS_PATCHES, when that is unset). A
+// <game dir>/cache/resolution-<LINES>/, which romfs.c loads as an overlay (MTF_ROMFS_PATCHES, when that is unset). A
 // directory already written for the same original is reused.
 #include <math.h>
 #include <stdio.h>
@@ -34,20 +34,20 @@
 #define SCENE_SCALE 0.65   // docked; handheld renders all of For3D's lines
 #define PATCHER "div2-1x"  // in the manifest: an overlay written before a change to the patched values is written again
 
-// The temporal upscalers (MKW_TEMPORAL, gfx/vk/exec/vk_temporal.c) render the 3D scene at a share of the screen's
-// lines (MKW_TEMPORAL_QUALITY) and take the place of the game's own upscale from the scene to the screen; in thousandths,
+// The temporal upscalers (MTF_TEMPORAL, gfx/vk/exec/vk_temporal.c) render the 3D scene at a share of the screen's
+// lines (MTF_TEMPORAL_QUALITY) and take the place of the game's own upscale from the scene to the screen; in thousandths,
 // 0 when they are off or the engine cannot come up on this PC (vk_tmp_engine_usable). The same table as vk_temporal.c's.
 int vk_tmp_engine_usable(void);   // gfx/vk/exec/vk_temporal.c
 static int temporal_permille(void) {
-    if (!strcmp(cfg_value("MKW_TEMPORAL"), "off")) return 0;
+    if (!strcmp(cfg_value("MTF_TEMPORAL"), "off")) return 0;
     if (!vk_tmp_engine_usable()) {
-        rt_log("temporal: MKW_TEMPORAL=%s is not available on this PC: the 3D scene keeps the game's own resolution",
-               cfg_value("MKW_TEMPORAL"));
+        rt_log("temporal: MTF_TEMPORAL=%s is not available on this PC: the 3D scene keeps the game's own resolution",
+               cfg_value("MTF_TEMPORAL"));
         return 0;
     }
     static const struct { const char *name; int pm; } q[] = {
         {"native", 1000}, {"quality", 667}, {"balanced", 580}, {"performance", 500}, {"ultra", 333}};
-    const char *v = cfg_value("MKW_TEMPORAL_QUALITY");
+    const char *v = cfg_value("MTF_TEMPORAL_QUALITY");
     for (size_t i = 0; i < sizeof q / sizeof *q; i++)
         if (!strcmp(v, q[i].name)) return q[i].pm;
     return 667;
@@ -142,7 +142,7 @@ static void note_1440_cap(const char *archive, int lines) {
                "%d lines need a 1.8.0 dump", lines);
 }
 
-// The overlay directory for MKW_RESOLUTION (lines, 0: the game's) and the detail distance (lod, 0: the game's), written
+// The overlay directory for MTF_RESOLUTION (lines, 0: the game's) and the detail distance (lod, 0: the game's), written
 // when missing; NULL when it cannot be made.
 static const char *write_overlay(int lines, uint32_t r3d, float lod) {
     static char dir[PLAT_PATH_MAX * 2];
@@ -223,12 +223,12 @@ static int g_lines;   // romfs_resolution_lines
 static int g_scene_pm = 1000;   // romfs_resolution_scene_permille
 
 const char *romfs_resolution_overlay(void) {
-    const char *v = cfg_value("MKW_RESOLUTION");
-    int lines = strcmp(v, "original") ? cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0;   // the same bounds as patches.c
+    const char *v = cfg_value("MTF_RESOLUTION");
+    int lines = strcmp(v, "original") ? cfg_int_in("MTF_RESOLUTION", 0, 4320) : 0;   // the same bounds as patches.c
     if (lines < 0) lines = 0;
-    // MKW_DETAIL_DISTANCE (Graphics tab): the game's LODDistanceRatio, 2 in 1.0.0; the
+    // MTF_DETAIL_DISTANCE (Graphics tab): the game's LODDistanceRatio, 2 in 1.0.0; the
     // console's value writes nothing
-    float lod = (float)cfg_double("MKW_DETAIL_DISTANCE");
+    float lod = (float)cfg_double("MTF_DETAIL_DISTANCE");
     if (lod == 2.0f) lod = 0;
     // With a temporal upscaler the screen keeps its lines (the console's 1440 docked, 1080 handheld, when the setting
     // is original) and the 3D scene renders at the quality's share of them: the game upscales from one to the other,

@@ -1,9 +1,9 @@
-// Function census (MKW_FN_CENSUS=<list>, out to <list>.out): how often each listed function of main runs, and on how
+// Function census (MTF_FN_CENSUS=<list>, out to <list>.out): how often each listed function of main runs, and on how
 // many frames, so a census of candidate sites (tools/analisis/bin/perstep.py) can tell code that runs once per logic
 // step (a call on nearly every frame of a scene) from code that runs on load or on an event (fps-libres: 1 295 frame
 // timers and smoothings, which the static call graph cannot place: through vtable slots it reaches all of main).
 //
-// It rides the function-entry hook of the lifted code (FN_ENTER, g_fnprof), as MKW_IMPORT_CENSUS does. A call counts
+// It rides the function-entry hook of the lifted code (FN_ENTER, g_fnprof), as MTF_IMPORT_CENSUS does. A call counts
 // when the callee is in the list (a hash probe after a range check); a frame counts once per function, the first call
 // that sees a new frame number swapping it in. The file is rewritten every 600 frames and at exit, so a run cut short
 // keeps what it saw.
@@ -51,13 +51,13 @@ static void add_key(uint64_t addr) {
 }
 
 void fncensus_init(void) {
-    const char *p = cfg_get("MKW_FN_CENSUS");
+    const char *p = cfg_get("MTF_FN_CENSUS");
     if (!p || !*p) return;
     const RtLoaded *m = ldr_module(0);
     if (strcmp(m->name, "main")) rt_fatal("fncensus: module 0 is %s, not main", m->name);
     main_base = m->base;
     FILE *f = fopen(p, "r");
-    if (!f) rt_fatal("fncensus: cannot read %s (MKW_FN_CENSUS)", p);
+    if (!f) rt_fatal("fncensus: cannot read %s (MTF_FN_CENSUS)", p);
     char line[256];
     while (fgets(line, sizeof line, f)) {
         unsigned long long off;
@@ -67,7 +67,7 @@ void fncensus_init(void) {
     snprintf(out_path, sizeof out_path, "%s.out", p);
     fncensus_on = 1;
     rt_fnprof_set(1);
-    rt_log("fncensus: counting calls and frames of %d functions of main (MKW_FN_CENSUS=%s, out %s)", nkeys, p,
+    rt_log("fncensus: counting calls and frames of %d functions of main (MTF_FN_CENSUS=%s, out %s)", nkeys, p,
            out_path);
 }
 
@@ -78,7 +78,7 @@ void fncensus_write(void) {
     FILE *f = fopen(tmp, "w");
     if (!f) { rt_log("fncensus: cannot write %s", tmp); return; }
     uint64_t frames = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
-    fprintf(f, "# function\tcalls\tframes_hit\tfirst_frame\tlast_frame\trun_frames (MKW_FN_CENSUS, fncensus.c)\n");
+    fprintf(f, "# function\tcalls\tframes_hit\tfirst_frame\tlast_frame\trun_frames (MTF_FN_CENSUS, fncensus.c)\n");
     for (int i = 0; i < HSIZE; i++) {
         if (!keys[i]) continue;
         uint64_t n = __atomic_load_n(&calls[i], __ATOMIC_RELAXED);

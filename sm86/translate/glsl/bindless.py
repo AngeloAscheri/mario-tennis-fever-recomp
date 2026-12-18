@@ -4,9 +4,9 @@ per-draw table the replay writes when the submission is sent, not through descri
 Why: a recorded Vulkan command buffer cannot be patched, and the replay can only reuse what it recorded for an earlier
 frame (translating frame N+1 ahead of its submit) if every per-draw value that changes between frames is read by the
 GPU at execution. In a 2-player race 83 % of the big submission's 16-draw segments repeat two frames later once the
-constant banks, storage buffers and textures are left out, 27 % with them recorded (MKW_REC_DUMP and
+constant banks, storage buffers and textures are left out, 27 % with them recorded (MTF_REC_DUMP and
 tools/run/recseq.py, sim2-dump2, 27/11/2026); the ceiling of the whole design took the frame from 21.9 to 17.5 ms
-(MKW_SPEC_CEIL, sim2-spec).
+(MTF_SPEC_CEIL, sim2-spec).
 
 How: the classic program (head.py) declares a binding per bank and buffer; here those declarations go and the same
 binding numbers index a row of the table: row entry N is uvec4(address low, address high, bound bytes, 0) of what the
@@ -26,7 +26,7 @@ and updated after bind) holds arrays of views by type and of samplers, and row e
 uvec4(view index, sampler index, 0, 0); `tB_I` becomes the combined sampler built from the two. The row index is the
 same for every invocation of a draw, so no nonuniformEXT. Storage images keep their bindings.
 Task and mesh programs keep the classic form (their push constants carry the mesh path's pointers). The reflection
-says "bindless": 1 or 2; the runtime (MKW_BINDLESS) fills the rows.
+says "bindless": 1 or 2; the runtime (MTF_BINDLESS) fills the rows.
 """
 
 import re

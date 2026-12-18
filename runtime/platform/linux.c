@@ -84,7 +84,7 @@ PlatThread *plat_thread_new(PlatThreadFn fn, void *arg, const char *name) {
 }
 
 // glibc places each thread's static TLS (the program's and that of the libraries loaded at start) at the top of the
-// stack it is given, and pthread_create fails with EINVAL when the stack cannot hold it. Ours is 234 KiB (build/mkw's
+// stack it is given, and pthread_create fails with EINVAL when the stack cannot hold it. Ours is 234 KiB (build/mtf's
 // PT_TLS, 12/12/2026), so the 64 KiB threads (classic.c's live switch, linux_sys.c's reaper) never started on Linux. A
 // stack size is the room a thread needs to run plus this: the TLS blocks of every loaded object, each with its
 // alignment, rounded up to whole pages. Measured once; dl_iterate_phdr is safe from any thread. From totk-pc-recomp
@@ -130,7 +130,7 @@ PlatThread *plat_thread_new_ex(PlatThreadFn fn, void *arg, const char *name, siz
 // The physical core of each logical processor is in /sys/devices/system/cpu/cpu<n>/topology/core_id together with its
 // package; the lowest-numbered processor of each (package, core) pair is the core's first.
 // The count of the first call, kept (perf fork): sched_getaffinity(0) is the calling thread's mask, and once
-// MKW_REPLAY_CORE has moved every other thread off the replay thread's core, a later caller saw 5 of 6 cores: MKW_WB_PAR,
+// MTF_REPLAY_CORE has moved every other thread off the replay thread's core, a later caller saw 5 of 6 cores: MTF_WB_PAR,
 // which asks after the first present, went off on the Steam Machine (no "fence write-backs on 4 threads" line; the
 // Windows side of it is upstream #1035). The first call comes at start, before any placement.
 static int cores_cnt = -1;
@@ -591,7 +591,7 @@ PlatFiber *plat_fiber_new(size_t stack, void (*fn)(void *arg), void *arg) {
         return NULL;
     }
     mprotect(m, 4096, PROT_NONE);
-    plat_mem_name(m, stack, "mkw fiber stack");
+    plat_mem_name(m, stack, "mtf fiber stack");
     f->stack = m, f->size = stack;
     uint64_t *top = (uint64_t *)(((uintptr_t)m + stack) & ~(uintptr_t)15);
 #if defined(__aarch64__)
@@ -727,7 +727,7 @@ int plat_thread_priority_get(void) {
 // rtkit takes only a process with RLIMIT_RTTIME (SDL sets it): past 100 ms of CPU without sleeping the kernel sends
 // SIGXCPU, past 200 SIGKILL. The handler puts the thread back to normal, so a stall costs its priority, not the game.
 // In the game, booting against 336 busy processes in six groups: 9 and 6 gaps without it, 2 and 1 with it (40-55 s).
-// The caller decides whether to ask (audren.c: only with MKW_RTKIT=1).
+// The caller decides whether to ask (audren.c: only with MTF_RTKIT=1).
 static pid_t rt_tid;   // the real-time thread; 0 none, -1 it was put back to normal (nothing asks again)
 
 static void rt_overrun(int sig) {

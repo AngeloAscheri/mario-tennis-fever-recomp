@@ -18,9 +18,9 @@ namespace {
 
 kit::ToastKind ToastKindOf(uint32_t tone) {
     switch (tone) {
-    case MKW_UI_TONE_OK: return kit::ToastKind::Success;
-    case MKW_UI_TONE_WARN: return kit::ToastKind::Warning;
-    case MKW_UI_TONE_ERROR: return kit::ToastKind::Error;
+    case MTF_UI_TONE_OK: return kit::ToastKind::Success;
+    case MTF_UI_TONE_WARN: return kit::ToastKind::Warning;
+    case MTF_UI_TONE_ERROR: return kit::ToastKind::Error;
     default: return kit::ToastKind::Info;
     }
 }
@@ -31,7 +31,7 @@ void ToastFeed::Feed(kit::Ui &ui, const char *tag) {
     UiNotice notice;
     while (ui_reg_notice_take(&notice)) {
         rt_log("%s: mod %s: %s", tag, notice.mod, notice.detail);
-        if (notice.kind != UI_NOTICE_FAULT) continue; // a declined mkw_ui_init is the log's: the mod chose it
+        if (notice.kind != UI_NOTICE_FAULT) continue; // a declined mtf_ui_init is the log's: the mod chose it
         kit::ToastSpec t;
         t.id = std::string("fault:") + notice.mod;
         t.title = notice.mod;
@@ -61,7 +61,7 @@ void ToastFeed::Feed(kit::Ui &ui, const char *tag) {
     }
     const uint32_t version = ui_reg_version();
     UiReg toasts[UI_OWNER_TOASTS * 8];
-    const int n = version == seen_ ? 0 : ui_reg_list(MKW_UI_TOAST, UI_OWNER_ANY, nullptr, toasts, static_cast<int>(sizeof toasts / sizeof *toasts));
+    const int n = version == seen_ ? 0 : ui_reg_list(MTF_UI_TOAST, UI_OWNER_ANY, nullptr, toasts, static_cast<int>(sizeof toasts / sizeof *toasts));
     for (int i = 0; i < n; ++i) {
         const UiReg &r = toasts[i];
         kit::ToastSpec t;
@@ -73,8 +73,8 @@ void ToastFeed::Feed(kit::Ui &ui, const char *tag) {
         t.title = r.title;
         t.body = r.text;
         t.icon = NamedIcon(r.icon_kind, r.icon);
-        if (r.icon_kind == MKW_UI_ICON_AVATAR) t.avatar = t.image_round = true, t.avatar_name = r.icon;
-        if (r.icon_kind == MKW_UI_ICON_AVATAR || r.icon_kind == MKW_UI_ICON_TEXTURE) t.image = r.icon_texture;
+        if (r.icon_kind == MTF_UI_ICON_AVATAR) t.avatar = t.image_round = true, t.avatar_name = r.icon;
+        if (r.icon_kind == MTF_UI_ICON_AVATAR || r.icon_kind == MTF_UI_ICON_TEXTURE) t.image = r.icon_texture;
         t.kind = ToastKindOf(r.tone);
         t.stay_ms = r.seconds > 0 ? static_cast<uint32_t>(std::clamp(r.seconds, 1.0f, 60.0f) * 1000) : 5000;
         t.pressable = pressable;
@@ -132,8 +132,8 @@ void AskFeed::Frame(kit::Ui &ui, int (*copy)(const char *utf8)) {
         m.title = ask.title;
         m.body = ask.text;
         for (int i = 0; i < ask.n_answers; ++i) {
-            const kit::ButtonKind kind = i > 0 || ask.style == MKW_UI_BUTTON_NORMAL ? kit::ButtonKind::Outline
-                                         : ask.style == MKW_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Primary;
+            const kit::ButtonKind kind = i > 0 || ask.style == MTF_UI_BUTTON_NORMAL ? kit::ButtonKind::Outline
+                                         : ask.style == MTF_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Primary;
             m.actions.push_back({ask.answers[i], kind, true, ""});
         }
         m.bottom = ui.strings.cancel;

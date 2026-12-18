@@ -1,4 +1,4 @@
-// MKW_EARLY_SUBMASK (default 1 with the early-read waits; 0 off, "ab": used in the B blocks): which 64-byte pieces a
+// MTF_EARLY_SUBMASK (default 1 with the early-read waits; 0 off, "ab": used in the B blocks): which 64-byte pieces a
 // submit writes, from its submit (gfx/nvn/api/nvn_subw.c), for the early-read waits of memory_early.c. The replay's
 // mask (mem_early_gpu_wrote) comes when it records the writer, after the game's read in 98 % of the waits with the
 // game ahead (sim2-piece35). A submit whose writes are all known (nvn_subw.c tells the unknown ones apart) has its
@@ -22,7 +22,7 @@ int mem_early_sub_mode(void) {
     if (mode < 0) {
         int m = mem_early_waits() ? rt_knob("EARLY_SUBMASK", "1") : 0;
         if (m && !(smask = plat_mem_alloc(RT_ADDRESS_LIMIT / PAGE * sizeof *smask))) m = 0;
-        rt_log("mem: what a submit writes is known at the submit for the early-read waits %s (MKW_EARLY_SUBMASK)",
+        rt_log("mem: what a submit writes is known at the submit for the early-read waits %s (MTF_EARLY_SUBMASK)",
                m == 2 ? "in the B blocks" : m ? "on" : "off");
         __atomic_store_n(&mode, m, __ATOMIC_RELEASE);
     }
@@ -71,10 +71,10 @@ int mem_early_sub_bits(uint64_t p, uint64_t w, uint64_t *bits) {
     return known;
 }
 
-// ---------------------------------------------------------------- MKW_EARLY_PART
-// MKW_EARLY_PART (default 0; with MKW_EARLY_READ=3 and MKW_EARLY_SUBMASK, a measurement): an early read of a page waits
+// ---------------------------------------------------------------- MTF_EARLY_PART
+// MTF_EARLY_PART (default 0; with MTF_EARLY_READ=3 and MTF_EARLY_SUBMASK, a measurement): an early read of a page waits
 // for the part of the writer's submission that holds the page's last write, not for the whole submission. With the
-// frame wait a frame late (MKW_FENCE_LATE) the shadow cascades' page (read by exe+0x52957 every frame) waited for the
+// frame wait a frame late (MTF_FENCE_LATE) the shadow cascades' page (read by exe+0x52957 every frame) waited for the
 // whole of the newest frame, ~37 ms a read wait (w60fw), while its writers are dispatches near the start of a
 // submission of thousands of ops (w60wp, w60ep4: ops ~1100-1300). Here: the pages such reads waited for (candidates);
 // for each part the replay sends (vk_sync_split_with), those its walk of the submission (gfx/vk/exec/vk_exec_early.c)
@@ -87,14 +87,14 @@ static uint64_t cand_clock;
 static PlatMutex pc_lock = PLAT_MUTEX_INIT;
 static PlatCond pc_cv = PLAT_COND_INIT;
 static int (*part_wait_fn)(uint64_t value, uint64_t timeout_ns), (*gpu_wait_fn)(uint64_t fence, uint64_t timeout_ns);
-static int64_t pw_n[2], pw_ns[2], pw_back[2];   // [rt_ab()]: per MKW_AB block kind
+static int64_t pw_n[2], pw_ns[2], pw_back[2];   // [rt_ab()]: per MTF_AB block kind
 static int cand_find(uint64_t page);   // pc_lock: part waits, their time, and reads that waited for the whole submission
 
 void mem_early_set_part(int (*part_wait)(uint64_t value, uint64_t timeout_ns), int (*gpu_wait)(uint64_t, uint64_t)) {
     part_wait_fn = part_wait, gpu_wait_fn = gpu_wait;
 }
 
-// MKW_EARLY_READ_DRY=diff: the GPU at fence itself, not its completion (the page then is the submission's own: by the
+// MTF_EARLY_READ_DRY=diff: the GPU at fence itself, not its completion (the page then is the submission's own: by the
 // time the completion thread counts fence done, the next submission's part may have merged its own bytes there)
 // Returns the fence page's part is published for then (newer than fence: the next submission's may be in the page).
 uint64_t mem_early_part_gpu(uint64_t page, uint64_t fence) {
@@ -110,7 +110,7 @@ int mem_early_part_on(void) {
     static int on = -1;
     if (on < 0) {
         int v = mem_early_sub_mode() > 0 ? rt_knob("EARLY_PART", "0") : 0;
-        if (v) rt_log("mem: an early read waits for the part of the submission with the page's last write%s (MKW_EARLY_PART)",
+        if (v) rt_log("mem: an early read waits for the part of the submission with the page's last write%s (MTF_EARLY_PART)",
                       v == 2 ? " in the B blocks" : "");
         __atomic_store_n(&on, v, __ATOMIC_RELEASE);
     }
@@ -174,8 +174,8 @@ int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
         for (int k = 0; k < 2; k++)
             if (pw_n[k] + pw_back[k])
                 rt_log("mem: early reads that waited for their part %lld, %.2f ms a wait; for the whole submission "
-                       "%lld%s (MKW_EARLY_PART)", (long long)pw_n[k], pw_n[k] ? pw_ns[k] / 1e6 / (double)pw_n[k] : 0.0,
-                       (long long)pw_back[k], k ? " (MKW_AB B blocks)" : cfg_get("MKW_AB") ? " (MKW_AB A blocks)" : "");
+                       "%lld%s (MTF_EARLY_PART)", (long long)pw_n[k], pw_n[k] ? pw_ns[k] / 1e6 / (double)pw_n[k] : 0.0,
+                       (long long)pw_back[k], k ? " (MTF_AB B blocks)" : cfg_get("MTF_AB") ? " (MTF_AB A blocks)" : "");
         pw_n[0] = pw_n[1] = pw_ns[0] = pw_ns[1] = pw_back[0] = pw_back[1] = 0;
     }
     plat_mutex_unlock(&pc_lock);

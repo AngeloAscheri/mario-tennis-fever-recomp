@@ -57,28 +57,28 @@ void *cmd_rec(cmd_t *o, uint32_t op, size_t payload);   // a zeroed payload of o
 // Array-carrying binds take the prefix fields plus n elements; the replay reads only the first n.
 #define RECN(o, OP, T, ARR, N) ((T *)cmd_rec((o), (OP), offsetof(T, ARR) + sizeof(((T *)0)->ARR[0]) * (size_t)(N)))
 #define RECN_RAW(o, OP, T, ARR, N) ((T *)cmd_rec_raw((o), (OP), offsetof(T, ARR) + sizeof(((T *)0)->ARR[0]) * (size_t)(N)))
-// nvn_rec_census.c, MKW_REC_CENSUS: the lead of each submit's draws over their recordings' end
+// nvn_rec_census.c, MTF_REC_CENSUS: the lead of each submit's draws over their recordings' end
 int nvn_rc_on(void);
 void nvn_rc_begin(const void *cmd);
 void nvn_rc_inline(const void *cmd, uint64_t handle);
 void nvn_rc_end(const void *cmd, const uint8_t *copy);
 void nvn_rc_def(uint64_t reads, uint64_t changed);
 void nvn_rc_submit(const uint64_t *handles, int n);
-int nvn_rf_on(void);                 // nvn_rec_fixed.c: MKW_REC_CENSUS=fixed, what the recordings called again hold
+int nvn_rf_on(void);                 // nvn_rec_fixed.c: MTF_REC_CENSUS=fixed, what the recordings called again hold
 void nvn_rf_call(uint64_t handle);   // a recording called (inlined) into another
 void nvn_rf_submit(void);            // every submit: the census line every 1500
-int nvn_rs_on(void);                 // nvn_rec_seq.c: 1 when MKW_REC_CENSUS=seq or MKW_REC_DUMP is active
-void nvn_rs_op(const uint8_t *p);    // nvn_rec_seq.c: MKW_REC_CENSUS=seq, each op of a submit as resolve_deferred walks it
+int nvn_rs_on(void);                 // nvn_rec_seq.c: 1 when MTF_REC_CENSUS=seq or MTF_REC_DUMP is active
+void nvn_rs_op(const uint8_t *p);    // nvn_rec_seq.c: MTF_REC_CENSUS=seq, each op of a submit as resolve_deferred walks it
 void nvn_rs_end(void);               // the submit's walk done: compared with the previous big submit
 void cmd_copy_view(view_t *dst, uint8_t *has, const NVNtextureView *v);
 const tex_t *cmd_tex_pin(const NVNtexture *nt);
-uint64_t cmd_pin_count(void);   // texture pins kept (MKW_PRIV_LOG)
+uint64_t cmd_pin_count(void);   // texture pins kept (MTF_PRIV_LOG)
 // nvn_cmd_copies.c: the recording copies behind command handles. by_command: keyed by command memory (a recording made
 // without control memory), released when the game adds that command memory again; otherwise by control memory.
 uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n);   // the recording [p, p + n) copied into one checked block
 uint8_t *cmd_seg_resize(uint8_t *seg, size_t used, size_t cap, size_t *got);   // a recording buffer (a block)
 void cmd_seg_free(uint8_t *seg);
-int cmd_copy_takes(size_t n);                 // MKW_REC_HANDOVER: a recording of n bytes hands its buffer over
+int cmd_copy_takes(size_t n);                 // MTF_REC_HANDOVER: a recording of n bytes hands its buffer over
 uint8_t *cmd_copy_take(uint8_t *seg, size_t n);   // the recording in its buffer becomes the copy, checked
 void cmd_copy_set_def_offs(uint8_t *copy, const uint32_t *offs, uint32_t n);   // attach submit-time op offsets to copy
 int cmd_copy_def_list(uint64_t handle, const uint32_t **offs, uint32_t *n);    // 1 if copy has a valid side-list

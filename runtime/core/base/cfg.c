@@ -1,6 +1,6 @@
-// mkw.ini: file-backed defaults for the MKW_* environment variables (the keyboard layout: runtime/input/README.md; each setting: the table below).
+// mtf.ini: file-backed defaults for the MTF_* environment variables (the keyboard layout: runtime/input/README.md; each setting: the table below).
 // Format: "key = value" lines, '#' or ';' at the start of a line begins a comment, [sections] only group. A key is a
-// variable name without "MKW_" (an optional MKW_ prefix is accepted), case-insensitive. A value is the rest of the
+// variable name without "MTF_" (an optional MTF_ prefix is accepted), case-insensitive. A value is the rest of the
 // line, trimmed, optionally in double quotes; an empty value counts as unset. The environment wins over the file.
 //
 // Live settings: cfg_set changes a value in memory (readers see the new pointer; the old string is kept, so a pointer
@@ -18,7 +18,7 @@
 #include "utf16.h"
 #endif
 
-#define PREFIX "MKW_"
+#define PREFIX "MTF_"
 #define PREFIX_LEN (sizeof PREFIX - 1)
 #define CFG_MAX_KEYS 512
 
@@ -32,8 +32,8 @@ static int save_ok = 1;                         // the last cfg_save_to wrote (o
 
 // One row per name the runtime reads (and the patch sets in generated/), without the prefix. A file key outside the
 // table is logged as unknown, so a new variable gets its row here. S: a setting the menu shows (CfgMeta: the value in
-// effect when the key is unset, what the key accepts, whether it applies at once) and the mkw.ini section cfg_set
-// writes it to when the file lacks it (mkw.ini's section names; NULL: none). The only place a default lives:
+// effect when the key is unset, what the key accepts, whether it applies at once) and the mtf.ini section cfg_set
+// writes it to when the file lacks it (mtf.ini's section names; NULL: none). The only place a default lives:
 // consumers read cfg_value / cfg_int / cfg_double / cfg_bool. A row with an empty default has no fixed value (it
 // depends on the machine); its consumer reads cfg_get and keeps an "unset" branch. K: a key with no menu row (add it in
 // alphabetical order, one per line, so two additions rarely meet); KS: the same with an ini section.
@@ -205,7 +205,7 @@ static const CfgRow rows[] = {
     S("GB_MATURE", "launcher", "obfuscate", "obfuscate|show", LIVE),   // the GameBanana tab's rated mods: blurred, or shown
                                                      // (a blurred page still names the content ratings)
     S("GAME_DIR", "launcher", "", NULL, RESTART),   // unset: beside the executable; the launcher remembers the selection there
-    // The start screen itself: the classic one (ui/launcher) or the native one (ui/shell; MKW_UI in the environment says the
+    // The start screen itself: the classic one (ui/launcher) or the native one (ui/shell; MTF_UI in the environment says the
     // same and wins), and the native one's look (ui/kit kit_theme.h)
     S("SHELL", "ui", "classic", "classic|native", RESTART),
     S("UI_THEME", "ui", "light", NULL, LIVE),   // light, dark or mod:<folder> (ui/shell/host/shell_themes.h)
@@ -534,10 +534,10 @@ static void add(char *key, char *value, int line) {
     key = norm_key(key);
     value = unquote(value);
     if (!*key) return;
-    // Not in the table, still read: cfg_get takes any MKW_ name from here, like the environment (#637: REPLAY_PAR = 0
+    // Not in the table, still read: cfg_get takes any MTF_ name from here, like the environment (#637: REPLAY_PAR = 0
     // was applied, and "unknown key" made it look ignored)
     if (!is_known(key))
-        rt_log("cfg: mkw.ini line %d: '%s' is not one of the settings' keys: still read as MKW_%s (a misspelt name "
+        rt_log("cfg: mtf.ini line %d: '%s' is not one of the settings' keys: still read as MTF_%s (a misspelt name "
                "does nothing)", line, key, key);
     if (!*value) return;   // "key =" leaves the setting at its default
     for (int i = 0; i < n_entries; i++)
@@ -567,7 +567,7 @@ static int read_ini(const char *path, void (*visit)(char *, char *, int, void *)
         char *s = trim(p);
         char *eq = strchr(s, '=');
         if (*s && *s != '#' && *s != ';' && *s != '[') {
-            if (!eq) rt_log("cfg: mkw.ini line %d: no '=' in '%s'", line, s);
+            if (!eq) rt_log("cfg: mtf.ini line %d: no '=' in '%s'", line, s);
             else {
                 *eq = 0;
                 visit(trim(s), trim(eq + 1), line, ctx);
@@ -601,7 +601,7 @@ int cfg_reload_key(const char *name) {
     if (snprintf(key, sizeof key, "%s", name) >= (int)sizeof key) return 0;
     ReloadKey r = {norm_key(key), NULL};
     if (!*r.key) return 0;
-    snprintf(path, sizeof path, "%s/mkw.ini", cfg_game_dir());
+    snprintf(path, sizeof path, "%s/mtf.ini", cfg_game_dir());
     if (!read_ini(path, read_key, &r) || !r.value) {
         rt_log("cfg: could not reload %s from %s; keeping its previous value", name, path);
         return 0;
@@ -631,15 +631,15 @@ int cfg_reload_key(const char *name) {
     return 1;
 }
 
-// ---- device profiles: defaults for a known machine, below the environment and mkw.ini and above the table, so any
-// key the player sets wins and resetting a key in the menu returns to the profile's value. MKW_DEVICE_PROFILE = auto
+// ---- device profiles: defaults for a known machine, below the environment and mtf.ini and above the table, so any
+// key the player sets wins and resetting a key in the menu returns to the profile's value. MTF_DEVICE_PROFILE = auto
 // (default: the Steam Deck when the firmware says so), desktop (none) or deck.
 //
 // The Steam Deck (LCD Jupiter, OLED Galileo; 1280x800, 16:10, 4 Zen 2 cores, RDNA 2 with 8 CUs sharing 16 GB): a
 // window at the screen's 1280x800, fullscreen and vsync, as gamescope composes Game Mode.
 // RESOLUTION 720: with "original" the output already shrinks to the 720 lines a 16:9 picture gets on the 800-line
 // screen (patches.c output_size), but the 3D scene still renders at the console's docked 2560x1440 (romfs_res.c),
-// passes of that size taking 16 of the GPU's 42 ms a frame (MKW_PASS_TIMING with MKW_VK_RECORDER=0). With 720 they
+// passes of that size taking 16 of the GPU's 42 ms a frame (MTF_PASS_TIMING with MTF_VK_RECORDER=0). With 720 they
 // go: race median 36.3 -> 23.4 ms (time trial, low quality preset, UMA 1 GB, 13/11/2026), 35.7 -> 24.6 ms without the
 // timing; a docked Deck on a large screen can pick a higher one in the menu.
 static const struct { const char *key, *value; } DECK[] = {
@@ -711,7 +711,7 @@ const char *cfg_steam_video_driver(void) {
     return NULL;
 #else
     const char *own = getenv("SDL_VIDEODRIVER"), *wl = getenv("WAYLAND_DISPLAY"), *x = getenv("DISPLAY"),
-               *gs = getenv("GAMESCOPE_WAYLAND_DISPLAY"), *off = cfg_get("MKW_STEAM_X11");
+               *gs = getenv("GAMESCOPE_WAYLAND_DISPLAY"), *off = cfg_get("MTF_STEAM_X11");
     if ((own && *own) || (gs && *gs) || (off && !strcmp(off, "0")) || !cfg_steam_started()) return NULL;
     return wl && *wl && x && *x ? "x11" : NULL;
 #endif
@@ -866,8 +866,8 @@ int cfg_int_in(const char *name, int lo, int hi) {
 }
 
 // "0", "off", "false", "no" are false and "1", "on", "true", "yes" true, in any case; another number is true as it was; a
-// word that is none of these gives the default, as cfg_int does. Only "0" was false before: MKW_DISCORD=off switched
-// Rich Presence on, MKW_LAN=off the LAN sockets and MKW_UPDATE_CHECK=off the update check, all rows of "0|1".
+// word that is none of these gives the default, as cfg_int does. Only "0" was false before: MTF_DISCORD=off switched
+// Rich Presence on, MTF_LAN=off the LAN sockets and MTF_UPDATE_CHECK=off the update check, all rows of "0|1".
 int cfg_bool(const char *name) {
     static const char *const no[] = {"0", "off", "false", "no"}, *const yes[] = {"1", "on", "true", "yes"};
     const char *v = cfg_value(name);
@@ -947,7 +947,7 @@ static void put(Out *o, const char *s, size_t n) {
     if (o->n + n + 1 > o->cap) {
         o->cap = (o->n + n + 1) * 2;
         o->buf = realloc(o->buf, o->cap);
-        if (!o->buf) rt_fatal("cfg: out of memory writing mkw.ini");
+        if (!o->buf) rt_fatal("cfg: out of memory writing mtf.ini");
     }
     memcpy(o->buf + o->n, s, n);
     o->n += n;
@@ -1004,7 +1004,7 @@ int cfg_save_to(const char *path) {
     // after[i]: entries to write after line i (-1 = none); replace[i]: the entry whose value line i now carries
     int *replace = malloc(sizeof(int) * ((size_t)nl + 1)), *after_key = malloc(sizeof(int) * (size_t)(n + 1));
     char *drop = calloc((size_t)nl + 1, 1);   // lines of a reset key
-    if (!lines || !replace || !after_key || !drop) rt_fatal("cfg: out of memory writing mkw.ini");
+    if (!lines || !replace || !after_key || !drop) rt_fatal("cfg: out of memory writing mtf.ini");
     for (int i = 0, at = 0; i < nl; i++) {
         size_t start = (size_t)at;
         while ((uint64_t)at < size && text[at] != '\n') at++;
@@ -1130,6 +1130,21 @@ static int resolve_game_dir(const char *path, char *out, size_t cap) {
     return 1;
 }
 
+// Files an installation of 0.3.0 or older has under the names of the runtime it came from: the settings and the game
+// code library its setup built. Renamed once, so neither the settings nor a new setup are lost (18/12/2026).
+static void migrate_old_names(const char *dir) {
+    static const char *const names[][2] = {
+        {"mkw.ini", "mtf.ini"}, {"mkwgame.so", "mtfgame.so"}, {"mkwgame.dll", "mtfgame.dll"}, {"mkwgame.id", "mtfgame.id"}};
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        char from[PLAT_PATH_MAX * 2 + 16], to[PLAT_PATH_MAX * 2 + 16];
+        snprintf(from, sizeof from, "%s/%s", dir, names[i][0]);
+        snprintf(to, sizeof to, "%s/%s", dir, names[i][1]);
+        if (!plat_file_exists(from) || plat_file_exists(to)) continue;
+        int e = plat_fs_rename(from, to, 1);
+        rt_log("cfg: %s renamed to %s%s", from, names[i][1], e ? " failed" : "");
+    }
+}
+
 static int find_ini(void) {
     if (ini_path[0]) return 1;
     char path[PLAT_PATH_MAX * 2];
@@ -1137,7 +1152,11 @@ static int find_ini(void) {
     char *cut = plat_last_sep(path);
     if (!cut) cut = strrchr(path, '/');
     if (!cut || cut + 10 >= path + sizeof path) return 0;
-    strcpy(cut + 1, "mkw.ini");
+    char sep = *cut;   // '/' or, on Windows, '\\'
+    *cut = 0;
+    migrate_old_names(path);
+    *cut = sep;
+    strcpy(cut + 1, "mtf.ini");
     snprintf(ini_path, sizeof ini_path, "%s", path);
     snprintf(launcher_ini, sizeof launcher_ini, "%s", path);
     *cut = 0;
@@ -1163,7 +1182,7 @@ int cfg_game_dir_invalid(void) { return game_dir_invalid; }
 // caller restarts it after success so no DLL, shader cache or settings from the old installation survive the switch.
 int cfg_select_game_dir(const char *path) {
     cfg_game_dir();
-    if (cfg_from_env("MKW_GAME_DIR")) return 0;
+    if (cfg_from_env("MTF_GAME_DIR")) return 0;
     char resolved[CFG_GAME_DIR_MAX + 1];
     game_dir_invalid = !resolve_game_dir(path, resolved, sizeof resolved);
     if (game_dir_invalid) {
@@ -1178,7 +1197,7 @@ int cfg_select_game_dir(const char *path) {
     int i = 0, old_n = n_entries;
     while (i < n_entries && strcmp(entries[i].key, "GAME_DIR")) i++;
     CfgEntry old = i < n_entries ? entries[i] : (CfgEntry){0};
-    cfg_set("MKW_GAME_DIR", resolved);
+    cfg_set("MTF_GAME_DIR", resolved);
     if (cfg_save_to(launcher_ini)) return 1;
     // A failed selector write must not leak into the current installation on the next settings save.
     if (i < old_n) entries[i] = old;
@@ -1196,7 +1215,7 @@ static void load_ini(void) {
     for (int i = 0; i < n_entries; i++) {
         char var[128];
         snprintf(var, sizeof var, PREFIX "%s", entries[i].key);
-        if (getenv(var)) rt_log("cfg: %s is set in the environment and overrides mkw.ini", var);
+        if (getenv(var)) rt_log("cfg: %s is set in the environment and overrides mtf.ini", var);
     }
 }
 
@@ -1205,9 +1224,9 @@ void cfg_init(void) {
     if (initialized) return;
     initialized = 1;
     load_ini();
-    const char *selected = cfg_get("MKW_GAME_DIR");
+    const char *selected = cfg_get("MTF_GAME_DIR");
     // RecompLauncher names the folder it keeps a game's data in ({data}, <game>/recompdata) in RECOMPLAUNCHER_DATA,
-    // for the game and its setup step, with its Easy Setup or without. With no folder chosen here (MKW_GAME_DIR, or
+    // for the game and its setup step, with its Easy Setup or without. With no folder chosen here (MTF_GAME_DIR, or
     // Choose game folder), the game is built, set and saved there, so one folder holds it however it was started.
     const char *launcher_data = getenv("RECOMPLAUNCHER_DATA");
     if ((!selected || !*selected) && launcher_data && *launcher_data) selected = launcher_data;
@@ -1224,7 +1243,8 @@ void cfg_init(void) {
 #endif
         } else if (strcmp(game_dir, dir)) {
             snprintf(game_dir, sizeof game_dir, "%s", dir);
-            snprintf(ini_path, sizeof ini_path, "%s/mkw.ini", game_dir);
+            migrate_old_names(game_dir);
+            snprintf(ini_path, sizeof ini_path, "%s/mtf.ini", game_dir);
             // Each installation keeps its own RomFS path and settings. The launcher ini holds the selection only.
             cfg_load(ini_path);
             char key[] = "GAME_DIR", value[sizeof game_dir];
@@ -1234,6 +1254,6 @@ void cfg_init(void) {
         }
     }
     if (profile_of())
-        rt_log("cfg: device profile Steam Deck: defaults for the keys mkw.ini does not set (MKW_DEVICE_PROFILE=desktop "
+        rt_log("cfg: device profile Steam Deck: defaults for the keys mtf.ini does not set (MTF_DEVICE_PROFILE=desktop "
                "turns it off)");
 }

@@ -148,7 +148,7 @@ kit::Input InputMap::Take(bool typing) {
     // the controllers: every pad drives the start screen, each by its own labels
     uint32_t held = 0;
     float sx = 0, sy = 0, scroll = 0;
-    const char *setting = cfg_value("MKW_PAD_LAYOUT");
+    const char *setting = cfg_value("MTF_PAD_LAYOUT");
     for (int i = 0; i < kPads; i++) {
         SDL_Gamepad *g = pads_[i];
         if (!g) continue;

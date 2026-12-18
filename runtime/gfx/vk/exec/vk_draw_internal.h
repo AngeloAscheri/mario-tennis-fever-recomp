@@ -48,14 +48,14 @@ typedef struct {
     VkPipeState st;                      // the state vk_pipeline_set_dynamic last recorded
     int st_valid;                        // st is what the bound pipeline was given (cleared at each graphics bind)
     int dyn_valid;                       // st is still what the dynamic state was set from (kept across binds: every
-                                         // graphics pipeline lists the same dynamic states; MKW_DYN_DIFF)
+                                         // graphics pipeline lists the same dynamic states; MTF_DYN_DIFF)
     VkBuffer vb[17];                     // vertex buffers last bound
     VkDeviceSize vo[17], vsz[17], vstr[17];
     int vcls[17];                        // their pool class and pool record, for the census
     void *vpool[17];
     NVNbufferRange vin[16];              // the ranges they were resolved from, under vk_mem_gen vgen
     uint32_t vin_used;                   // the streams of vin that were read (the others were bound to zeros)
-    uint32_t vsnap;                      // the streams bound from the uniform snapshot (MKW_USNAP_VBUF): never reused
+    uint32_t vsnap;                      // the streams bound from the uniform snapshot (MTF_USNAP_VBUF): never reused
     uint64_t vgen;
     int vb_valid;
     uint8_t support[SUPPORT_BYTES];      // last support buffer and where it lives
@@ -88,10 +88,10 @@ extern _Thread_local DrawB *dtl_b DRAW_SHARED;   // vk_exec_draw.c
 extern _Thread_local uint32_t c0_dim[3] DRAW_SHARED, c0_binst DRAW_SHARED;
 extern _Thread_local const GfxShader *c0_cs DRAW_SHARED;
 extern _Thread_local uint64_t bind_gen DRAW_SHARED;
-extern _Thread_local int pd_on DRAW_SHARED;            // MKW_TRACE=draw timing (prepare_draw_ex sets it per draw)
+extern _Thread_local int pd_on DRAW_SHARED;            // MTF_TRACE=draw timing (prepare_draw_ex sets it per draw)
 
-// MKW_BIND_STATS counters (vk_exec_bind.c bind_stats).
-// MKW_BIND_STATS counters (bind_stats).
+// MTF_BIND_STATS counters (vk_exec_bind.c bind_stats).
+// MTF_BIND_STATS counters (bind_stats).
 typedef struct {
     int on;
     uint64_t draws, bind[2], desc[2], push, push_skip, set_new, set_reuse, same_prog, same_all, bind_skip, ubo_skip;
@@ -101,17 +101,17 @@ extern _Thread_local DrawBS BS DRAW_SHARED;
 
 static inline int bind_stats_on(void) {
     if (BS.on < 0) {
-        const char *e = cfg_get("MKW_BIND_STATS");
+        const char *e = cfg_get("MTF_BIND_STATS");
         BS.on = e && *e && strcmp(e, "0");
     }
     return BS.on;
 }
 
-// MKW_TRACE=draw: prepare_draw_ex (PD) and bind_resources (BR) by stage, TSC ticks; vk_exec_dstat.c reports them.
+// MTF_TRACE=draw: prepare_draw_ex (PD) and bind_resources (BR) by stage, TSC ticks; vk_exec_dstat.c reports them.
 enum { PD_HEAD, PD_SHADER, PD_FEEDBACK, PD_PIPE, PD_STATE, PD_RES, PD_VB, PD_N };
 enum { BR_SIG, BR_C0, BR_UBO, BR_SSBO, BR_TEX, BR_CHECK, BR_SETS, BR_N };   // BR_C0: c0, compiler constants, support
 extern _Thread_local uint64_t pd_tsc[PD_N] DRAW_SHARED, pd_n DRAW_SHARED, br_tsc[BR_N] DRAW_SHARED;
-extern _Thread_local uint64_t td_stat[7] DRAW_SHARED;   // MKW_TRACE=perf: memo hits, of them first in the submission, misses, not memoised; miss TSC, hit TSC, texture lock TSC
+extern _Thread_local uint64_t td_stat[7] DRAW_SHARED;   // MTF_TRACE=perf: memo hits, of them first in the submission, misses, not memoised; miss TSC, hit TSC, texture lock TSC
 
 // The inline uniform updates of the submission being replayed, newest last (a ring of UPD_N). op_update_ub writes them
 // into the buffer's GPU copy; guest memory gets them only from the write-back when the submission ends. The terrain
@@ -164,11 +164,11 @@ static inline int in_fbl(const VkExec *ex, VkImage img) {
     return 0;
 }
 
-// MKW_TEX_MEMO (tex_info, feedback_scan): 0 off, 1 on, 2 (=check) computes every hit again and stops on a difference.
+// MTF_TEX_MEMO (tex_info, feedback_scan): 0 off, 1 on, 2 (=check) computes every hit again and stops on a difference.
 static inline int td_mode(void) {
     static int on = -1;
     if (on < 0) {
-        const char *e = cfg_value("MKW_TEX_MEMO");
+        const char *e = cfg_value("MTF_TEX_MEMO");
         on = !strcmp(e, "check") ? 2 : strcmp(e, "0") != 0;
     }
     return on;
@@ -220,7 +220,7 @@ static inline void bind_pipeline(VkExec *ex, VkPipelineBindPoint bp, VkPipeline 
 uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off);
 // A bank binding covering the rows a SM86_BINDLESS program reads at literal indices (vk_exec_bind.c)
 VkDescriptorBufferInfo vk_ubo_cover(VkExec *ex, int gfx_stage, int slot, uint32_t rows, VkDescriptorBufferInfo bi);
-void vk_exec_bl_rows(VkExec *ex, const VkPipeInfo *info, const VkDescSlot *d);   // vk_exec_bl.c, MKW_BINDLESS
+void vk_exec_bl_rows(VkExec *ex, const VkPipeInfo *info, const VkDescSlot *d);   // vk_exec_bl.c, MTF_BINDLESS
 void note_written(VkExec *ex, uint64_t addr, uint64_t size);
 // vk_exec_written.c: one owner per GPU-written range among the threads recording a submission's chunks
 void vk_exec_wshare_set(uint64_t fence);                                  // the submission shared, 0: none
@@ -247,12 +247,12 @@ int vk_exec_res_numeric(uint64_t h, const GfxShaderRes *r, int storage);
 // vk_exec_draw.c
 int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code, uint32_t *len);
 const GfxShader *shader_for(VkExec *ex, int st, int *present);
-uint64_t vk_exec_ssbo_wbits(const GfxShader *s, int st);   // vk_exec_bind.c: MKW_EARLY_SUBMASK, what s writes
+uint64_t vk_exec_ssbo_wbits(const GfxShader *s, int st);   // vk_exec_bind.c: MTF_EARLY_SUBMASK, what s writes
 void spec_census(VkExec *ex, const GfxShader *s, int st);
 int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh);
 // vk_exec_ubuf.c
 uint64_t ubo_ptr(const VkExec *ex, int st, const GfxShaderRes *r);
-// MKW_BIND_XF (vk_exec_xbind.c, a measurement): descriptors kept across frames by the draw's inputs
+// MTF_BIND_XF (vk_exec_xbind.c, a measurement): descriptors kept across frames by the draw's inputs
 int xb_mode(void);
 const VkDescSlot *xb_get(uint64_t key, const VkPipeInfo *info, uint32_t nd);
 void xb_put(uint64_t key, const VkPipeInfo *info, const VkDescSlot *d, uint32_t nd, const uint8_t *keep,
@@ -271,7 +271,7 @@ void vk_exec_bind_shutdown(void);
 typedef struct { uint8_t key[2][32]; uint8_t has_fs; } DrawRecent;
 extern DrawRecent recent[RECENT_N] DRAW_SHARED;
 extern volatile uint32_t recent_at DRAW_SHARED;
-// MKW_COUNT_LOCAL (vk_mem_log.c): a ring per recording thread, listed for vk_exec_recent_log. With one ring every chunk
+// MTF_COUNT_LOCAL (vk_mem_log.c): a ring per recording thread, listed for vk_exec_recent_log. With one ring every chunk
 // thread wrote it at each draw: "the same program as the last one" seldom holds when several threads take turns.
 typedef struct { DrawRecent r[RECENT_N]; uint32_t at; } DrawRecentRing;
 extern _Thread_local DrawRecentRing *recent_mine DRAW_SHARED;

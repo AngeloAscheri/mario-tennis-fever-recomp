@@ -8,7 +8,7 @@
 #ifdef _WIN32
 #include <windows.h>
 
-static const char HANDLE_PROP[] = "mkw.process.handle";
+static const char HANDLE_PROP[] = "mtf.process.handle";
 
 static void SDLCALL close_handle(void *, void *value) { CloseHandle((HANDLE)value); }
 

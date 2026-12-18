@@ -1,9 +1,9 @@
-// MKW_REPLAY_PAR_WSHARE (default 1; "ab": in the B blocks): the GPU-written ranges of a submission recorded in chunks
+// MTF_REPLAY_PAR_WSHARE (default 1; "ab": in the B blocks): the GPU-written ranges of a submission recorded in chunks
 // (vk_exec_par.c), shared by the threads that record it. Each thread keeps the ranges it binds writable in its own
 // command buffer resources (note_written, vk_exec_cb.c: one CbRes per thread and fence), so a range that chunks on
 // several threads wrote was noted pending and merged back once per thread at the same fence: 775 -> 1,175 MiB
 // compared per 60 frames for the same 8.6-8.8 MiB the GPU changed, merge_back 2.65 -> 3.40 ms a frame (#610,
-// i7-14700F, 2-player race, MKW_WB_CENSUS). Here the first thread to note a range at the fence owns it: only its
+// i7-14700F, 2-player race, MTF_WB_CENSUS). Here the first thread to note a range at the fence owns it: only its
 // CbRes reports it pending and written back, once, as the serial replay's single CbRes does. Keyed by the fence as
 // well, so a range is never merged into an earlier fence's write-back, which completes before a later write of it.
 #include <stdlib.h>

@@ -1,4 +1,4 @@
-// NVIDIA Reflex for MKW (MKW_REFLEX=off|on|boost, live): the glue between the runtime and vk_reflex.c (the
+// NVIDIA Reflex for MKW (MTF_REFLEX=off|on|boost, live): the glue between the runtime and vk_reflex.c (the
 // VK_NV_low_latency2 calls). One application frame is one game present: its id is the number the back end gives that
 // present (vk_backend.c game_frames), the same on the game thread, the replay and the present thread.
 //
@@ -27,7 +27,7 @@ static struct {
     VkSwapchainKHR sc_handle;
     VkReflexMode mode;         // as last set on the swapchain
     unsigned cfg_seen;
-    int want;                  // MKW_REFLEX now
+    int want;                  // MTF_REFLEX now
     uint64_t sim_id;           // the frame the game thread is simulating
     uint64_t sleeps, timeouts;
 } L = {.cfg_seen = ~0u};
@@ -72,11 +72,11 @@ int vk_rfx_available(void) {
     return a;
 }
 
-// The menu's note under MKW_REFLEX: 0 none, 1 after a restart (VK_NV_low_latency2 is enabled only with Reflex asked
+// The menu's note under MTF_REFLEX: 0 none, 1 after a restart (VK_NV_low_latency2 is enabled only with Reflex asked
 // for at start, vk_device.c), 2 not available on this PC (no VK_NV_low_latency2: not an NVIDIA driver).
 int vk_rfx_menu_state(void) {
     const VkCtx *c = vk_ctx();
-    if (!strcmp(cfg_value("MKW_REFLEX"), "off") || !c) return 0;
+    if (!strcmp(cfg_value("MTF_REFLEX"), "off") || !c) return 0;
     if (!c->low_latency2_have) return 2;
     return __atomic_load_n(&L.r, __ATOMIC_ACQUIRE) ? 0 : 1;
 }
@@ -89,7 +89,7 @@ const void *vk_rfx_swapchain_pnext(VkSwapchainLatencyCreateInfoNV *storage, cons
 }
 
 static VkReflexMode cfg_mode(void) {
-    const char *v = cfg_value("MKW_REFLEX");
+    const char *v = cfg_value("MTF_REFLEX");
     return !strcmp(v, "boost") ? VK_REFLEX_BOOST : !strcmp(v, "on") ? VK_REFLEX_ON : VK_REFLEX_OFF;
 }
 

@@ -1,7 +1,7 @@
 // A mod's own texts (mod_text.c): the catalogs it ships as <mod folder>/i18n/<lang>.json, read when a text is first
 // asked for in a language and looked up along the runtime's chain: the menu language, its base language ("pt-BR" ->
 // "pt", "es-419" -> "es", "zh-Hant" -> "zh"), then English ("en"). The store behind MkwUiApi.text / format, the
-// builder's tr / trf and the *_key fields of a registration (mkw_ui.h says what a mod author needs to know).
+// builder's tr / trf and the *_key fields of a registration (mtf_ui.h says what a mod author needs to know).
 //
 // A catalog is one flat JSON object of strings, UTF-8: { "ghosts.title": "Ghosts", "ghosts.count": "{n} saved" }.
 // Bounded where it enters: a file over MOD_TEXT_FILE_MAX, one that is not such an object (the line is logged) or one

@@ -40,8 +40,8 @@ const char *pack_read_error(Pack *p);
 // len bytes at off of a PACK_RAW or PACK_READ file into buf; 0 on a read or format error. Thread-safe.
 int pack_read_at(Pack *p, const PackEntry *e, uint64_t off, void *buf, uint64_t len);
 
-int pack_unpack_main(int argc, char **argv);   // mkw --unpack PACKAGE DEST [PREFIX...] (pack_unpack.c)
-int pack_verify_main(int argc, char **argv);   // mkw --verify PACKAGE (pack_verify.c)
+int pack_unpack_main(int argc, char **argv);   // mtf --unpack PACKAGE DEST [PREFIX...] (pack_unpack.c)
+int pack_verify_main(int argc, char **argv);   // mtf --verify PACKAGE (pack_verify.c)
 
 // The .nx backend (nx.cpp), behind pack.c.
 typedef struct NxPack NxPack;

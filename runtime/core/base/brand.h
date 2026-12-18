@@ -1,6 +1,7 @@
 // mtf-recomp: the names the player sees, in one place: mkw-recomp's runtime wrote "Mario Kart World", "MKW Recomp" and
 // its repository where the start screen, the messages and the update check name the game, the port and its releases.
-// Internal names (the MKW_* switches, mkw.ini, the mkw executable) stay mkw-recomp's (runtime/MTF.md).
+// The internal names are the port's too since 18/12/2026: the MTF_* switches, mtf.ini, the mtf executable and the
+// mtfgame library (runtime/MTF.md); cfg.c renames an older installation's files once.
 #pragma once
 
 #define PORT_GAME "Mario Tennis Fever"                          // the game: window and shortcut names

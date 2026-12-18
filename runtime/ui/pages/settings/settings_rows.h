@@ -1,5 +1,5 @@
 // The settings rows of the native Settings page, without any drawing (settings_rows.cpp): a row of the settings
-// recorder (ui/menu/option_rows.h OptSink, plugin/mkw_plugin.h MkwSettingRow) copied into strings of its own, what a
+// recorder (ui/menu/option_rows.h OptSink, plugin/mtf_plugin.h MkwSettingRow) copied into strings of its own, what a
 // press on it sends back with the semantics of the runtime's own menu (ui/menu/option_rows.cpp: opt_choice_list,
 // opt_slider, opt_slider_auto), and which rows a page shows (the launcher hides a setting that depends on another one
 // instead of greying it). No UI library, no cfg, no OS: the tests check the same stepping and cascades the page uses.
@@ -12,12 +12,12 @@
 #include <string>
 #include <vector>
 
-#include "mkw_plugin.h"
+#include "mtf_plugin.h"
 
 namespace pages {
 
 struct SetRow {
-    uint32_t kind = 0, flags = 0; // MKW_SET_*, MKW_SETF_*
+    uint32_t kind = 0, flags = 0; // MTF_SET_*, MTF_SETF_*
     int capture_cell = -1;
     std::string id, label, desc, note, value, value_text, fmt;
     std::vector<std::string> values, names; // CHOICE
@@ -27,7 +27,7 @@ struct SetRow {
     bool cell_enabled[3] = {false, false, false};
 
     bool Has(uint32_t f) const { return (flags & f) != 0; }
-    bool Off() const { return Has(MKW_SETF_DISABLED); }
+    bool Off() const { return Has(MTF_SETF_DISABLED); }
 };
 
 constexpr size_t kMaxSetRows = 400;  // of one tab (Controls with its bindings is the longest, about 80)
@@ -37,7 +37,7 @@ constexpr size_t kMaxSetText = 1024; // of one string of a row, in bytes
 // The recorder's row in strings of its own, cut at whole UTF-8 characters. false: not a row.
 bool CopySetRow(const MkwSettingRow *given, SetRow &out);
 
-// A slider's number as the runtime writes it to mkw.ini: whole for a step of 1 or more, else "%g" on the step.
+// A slider's number as the runtime writes it to mtf.ini: whole for a step of 1 or more, else "%g" on the step.
 std::string SetNumber(double n, double step);
 // TOGGLE: the switch's other state (value "1" is on).
 std::string ToggleFlip(const SetRow &r);

@@ -4,7 +4,7 @@
 // The game asks both before saving a replay: main+0xf1bc10 takes the save's size minus what it holds minus the free space
 // of "save", 0x8000 bytes when that is negative, rounded up to 16 KiB, as the room the file system itself needs; and
 // main+0x8e9d60 reads the free space alone. The host directory has no size of its own and the dump no control.nacp, so
-// the figures are mkw-neo's (MIT, dm/host/hle_fs.c, its fallback without control data): 256 MiB of data with a 16 MiB
+// the figures are mtf-neo's (MIT, dm/host/hle_fs.c, its fallback without control data): 256 MiB of data with a 16 MiB
 // journal, and 256 MiB free on any mount.
 #include <stdint.h>
 

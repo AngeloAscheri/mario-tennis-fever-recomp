@@ -6,14 +6,14 @@
 // when an environment variable fixes it.
 //
 //   opt_begin("##screen", scale);
-//   opt_toggle("MKW_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);
+//   opt_toggle("MTF_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);
 //   opt_end();
 //
-// key: the setting's MKW_ name, which must have a cfg_meta row. Present path only (ImGui).
+// key: the setting's MTF_ name, which must have a cfg_meta row. Present path only (ImGui).
 #pragma once
 #include "imgui.h"
 
-#include "plugin/mkw_plugin.h"   // MkwSettingRow: the recorder below
+#include "plugin/mtf_plugin.h"   // MkwSettingRow: the recorder below
 
 extern "C" {
 #include "ui_text.h"
@@ -94,7 +94,7 @@ bool opt_slider_auto(const char *key, UiTextId label, int lo, int hi, UiTextId d
                      const char *auto_name, int start);
 
 // Binding rows (remapping on the Controls tab): a label and three cells, each selectable on its own (left / right move between them).
-// opt_bind_header: the column titles above them. opt_bind_row: key is the setting's name without MKW_ (BIND_A; the
+// opt_bind_header: the column titles above them. opt_bind_row: key is the setting's name without MTF_ (BIND_A; the
 // description names it when the environment sets it); a disabled cell shows its text greyed and takes no cursor; note
 // (NULL none) follows the description. Returns the cell A / Enter / a click activated (0..2), 10 + the cell Delete,
 // Backspace or X cleared, or -1. opt_focus_key("<key>#<cell>") puts the cursor on a cell.
@@ -104,11 +104,11 @@ void opt_bind_icon(int cell, int pad, int kind);   // before opt_bind_row: cell 
 int opt_bind_row(const char *key, const char *label, UiTextId desc, const char *const cells[3], const bool enabled[3],
                  const char *note = nullptr);
 
-// mkw.ini is written a moment after the last change (a held slider would rewrite it every frame) and when the menu
+// mtf.ini is written a moment after the last change (a held slider would rewrite it every frame) and when the menu
 // closes. opt_save_tick: on every frame the menu lays out; force: write now if anything is pending. 1 while a write is
 // pending.
 int opt_save_tick(int force);
-// A change made outside a row (Reset, F10): mkw.ini is written as after a row's change.
+// A change made outside a row (Reset, F10): mtf.ini is written as after a row's change.
 void opt_save_soon(void);
 
 // ---- the recorder (plugin API 6: MkwPluginApi.settings_rows / settings_set, plugin/plugin_overlay.cpp)
@@ -120,7 +120,7 @@ void opt_save_soon(void);
 struct OptSink {
     MkwSettingFn cb;                        // NULL: nothing reported (a pass that only applies inject_value)
     void *user;
-    uint32_t flags;                         // MKW_SETF_* added to every row (MKW_SETF_DIM)
+    uint32_t flags;                         // MTF_SETF_* added to every row (MTF_SETF_DIM)
     const char *inject_id, *inject_value;   // NULL: no change
     int result;                             // out: 0 no row has inject_id, 1 changed, 2 found (nothing to change),
                                             // -1 refused (greyed out, or a value the row does not take)

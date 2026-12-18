@@ -1,6 +1,6 @@
 // Windows: the newest crash record Windows Error Reporting kept of a program (plat_last_crash_record, platform.h).
 // A fast fail (0xC0000409: a stack cookie, a C runtime check, a driver's __fastfail) ends the process without any
-// exception handler of ours running, and its mkw.log ends with no error line (#927 #979 #1025 #1032). Windows still
+// exception handler of ours running, and its mtf.log ends with no error line (#927 #979 #1025 #1032). Windows still
 // writes "Application Error" (event 1000) to the Application log with the faulting module, its offset and the code:
 // the next start copies it into its own log. wevtapi.dll is loaded on first use, so the build links nothing more.
 #include <stdio.h>

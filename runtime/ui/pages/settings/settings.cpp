@@ -3,7 +3,7 @@
 // The tabs and their rows are what ui/menu/settings_tabs.cpp replays into its recorder (settings_tab_record: labels in
 // the menu language, lists built from the machine, rows greyed by its rules, in its order), and a change is injected
 // into the same replay, so it does what the menu's row does (cfg_set, the Quality cascade, a library's download, a
-// binding's capture) and reaches mkw.ini through the menu's own delayed save (opt_save_tick). Nothing here names a
+// binding's capture) and reaches mtf.ini through the menu's own delayed save (opt_save_tick). Nothing here names a
 // setting: a row added to the menu shows up with no change. The mods' tabs of the in-game menu (MkwPluginApi.settings_tab,
 // drawn through MkwPage with Dear ImGui; they exist in the game's process only) come after General, as in the menu.
 //
@@ -145,5 +145,5 @@ void pages::settings(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     }
     binds_capture_tick(); // a binding's capture polls the devices itself
     settings_view(ui, ctx, r, source, text, state);
-    opt_save_tick(0); // mkw.ini a moment after the last change
+    opt_save_tick(0); // mtf.ini a moment after the last change
 }

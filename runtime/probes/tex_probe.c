@@ -1,4 +1,4 @@
-// mkw --probe-vkmem: texture memory checks. The CPU part: block-linear copies against an
+// mtf --probe-vkmem: texture memory checks. The CPU part: block-linear copies against an
 // independent reference, ASTC void-extent blocks, and the NVN -> VkFormat table against GPU0. The GPU part:
 // guest heap imported as a VkBuffer, write watch against CPU, GPU and ReadFile writes, the virtual-pool page table,
 // and textures uploaded from block-linear storage and read back.
@@ -717,7 +717,7 @@ static int test_textures(pool_t *tpool, pool_t *phys) {
 }
 
 // Device-local memory full (#443: RTX 3050 4 GB, chunks left empty drew a dark band): with the device-local heap capped
-// by MKW_GPU_MEM_LIMIT_HEAP<n> (heap 0 on a discrete GPU, heap 1 on the Radeon 660M: the log's "mem: types" line),
+// by MTF_GPU_MEM_LIMIT_HEAP<n> (heap 0 on a discrete GPU, heap 1 on the Radeon 660M: the log's "mem: types" line),
 // fill what device-local memory is left, then back a physical pool; its chunk has to land outside device-local memory
 // and the GPU write through a virtual page has to read back. Skipped without a cap: it would fill a real GPU's VRAM.
 // The same for a sparse texture's tile (#63: RX 580 and Ryzen 7 5700G, "no memory for a tile slot" and black terrain):
@@ -777,11 +777,11 @@ static int test_phys_full(uint8_t *h) {
     int capped = 0;
     for (int i = 0; i < 16 && !capped; i++) {
         char name[32];
-        snprintf(name, sizeof name, "MKW_GPU_MEM_LIMIT_HEAP%d", i);
+        snprintf(name, sizeof name, "MTF_GPU_MEM_LIMIT_HEAP%d", i);
         capped = cfg_get(name) != NULL;
     }
     if (!capped) {
-        printf("probe-vkmem: physical pool with device-local memory full: skipped (needs MKW_GPU_MEM_LIMIT_HEAP<n>=1 on "
+        printf("probe-vkmem: physical pool with device-local memory full: skipped (needs MTF_GPU_MEM_LIMIT_HEAP<n>=1 on "
                "the device-local heap)\n");
         return test_sparse_full(h, 0);
     }
@@ -836,7 +836,7 @@ static int test_big_upload(uint8_t *h) {
 }
 
 // ---- A frozen imported region: the GPU reads and writes a region of guest memory, imported into Vulkan, that
-// mem_freeze made read-only, also when the freeze lands while the GPU works on it. MKW_FREEZE_IDLE (default 60) freezes
+// mem_freeze made read-only, also when the freeze lands while the GPU works on it. MTF_FREEZE_IDLE (default 60) freezes
 // idle regions of imported pools at the start of a submission, while earlier ones may still be on the GPU, and a region
 // only the GPU writes looks idle: in a 9-minute race the GPU wrote into an already frozen region about 32 times a frame
 // (RTX 3080 Ti, 30/11/2026). Three projects advise against protecting imported pages: LASRecomp never does on Windows
@@ -909,7 +909,7 @@ static int fi_run(FrozenImport *d) {
     GCHECK(s, "frozen import: staging buffer");
 
     // vk_pool_init and the lazy backing at the resolve thawed the region with mem_thaw, which holds it writable for
-    // FRZ_HOLD_MS (5 s, memory.c) against file reads still in flight; in the game MKW_FREEZE_IDLE freezes it once that
+    // FRZ_HOLD_MS (5 s, memory.c) against file reads still in flight; in the game MTF_FREEZE_IDLE freezes it once that
     // is over, so the probe waits as well (refused at once without the wait, 30/11/2026).
     fill64(m, FI_SIZE, 1);
     uint64_t t0 = plat_now_ms();
@@ -1000,7 +1000,7 @@ static int test_freeze_import(uint8_t *h) {
 }
 
 // Memory priorities (vk_mem_prio.c): a device that offers VK_EXT_memory_priority has it on unless
-// MKW_VK_MEM_PRIORITY=0; a VMA pool asks for its priority, and with pageable memory a block's priority changes.
+// MTF_VK_MEM_PRIORITY=0; a VMA pool asks for its priority, and with pageable memory a block's priority changes.
 static int test_priority(void) {
     VkCtx *c = vk_ctx();
     uint32_t n = 0;
@@ -1011,15 +1011,15 @@ static int test_priority(void) {
     int offered = 0;
     for (uint32_t i = 0; i < n; i++) offered |= !strcmp(ep[i].extensionName, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
     free(ep);
-    const char *e = cfg_get("MKW_VK_MEM_PRIORITY");
+    const char *e = cfg_get("MTF_VK_MEM_PRIORITY");
     int off = e && !strcmp(e, "0");
-    GCHECK(c->has_memory_priority == (offered && !off), "VK_EXT_memory_priority offered %d, MKW_VK_MEM_PRIORITY %s, on %d",
+    GCHECK(c->has_memory_priority == (offered && !off), "VK_EXT_memory_priority offered %d, MTF_VK_MEM_PRIORITY %s, on %d",
            offered, e ? e : "(unset)", c->has_memory_priority);
     GCHECK(off ? vk_mem_prio_mode() == VK_MEM_PRIO_OFF : vk_mem_prio_mode() != VK_MEM_PRIO_OFF || !offered,
-           "mode %d with MKW_VK_MEM_PRIORITY %s", vk_mem_prio_mode(), e ? e : "(unset)");
+           "mode %d with MTF_VK_MEM_PRIORITY %s", vk_mem_prio_mode(), e ? e : "(unset)");
     g_gpu_checks += 2;
     if (!c->has_memory_priority) {
-        printf("probe-vkmem: memory priority off (%s)\n", offered ? "MKW_VK_MEM_PRIORITY=0" : "not offered");
+        printf("probe-vkmem: memory priority off (%s)\n", offered ? "MTF_VK_MEM_PRIORITY=0" : "not offered");
         return 0;
     }
     VmaAllocationCreateInfo fa = {.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
@@ -1117,7 +1117,7 @@ static int test_gpu(void) {
     if (test_phys_full(h)) return 1;
     if (test_freeze_import(h)) return 1;
     if (test_prio_blocks(h)) return 1;
-    const char *cap = cfg_get("MKW_SHADOW_SUBMIT");   // a measurement, off by default
+    const char *cap = cfg_get("MTF_SHADOW_SUBMIT");   // a measurement, off by default
     if (vk_mem_shadow_on() && cap && !strcmp(cap, "1") && test_capture(&pool)) return 1;
     VkMemStats st;
     vk_mem_stats(&st);

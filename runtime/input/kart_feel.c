@@ -13,7 +13,7 @@
 // What comes out (WheelFeel, wheel.h): speed against the highest speed seen lately (the world's units are the game's
 // own; a decaying peak keeps 0..1 meaningful across classes, 50cc to 200cc), the yaw rate, a jolt (a landing from the
 // air, or a hit: the speed cut short within a few frames) and air time (falling or gliding: the camera dropping for a while).
-// MKW_WHEEL_FEEL_LOG=1 logs the raw values four times a second for tuning.
+// MTF_WHEEL_FEEL_LOG=1 logs the raw values four times a second for tuning.
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +27,7 @@
 
 enum { CAMS_MAX = 16 };
 
-// The replay thread's collection for the frame being recorded (MKW_REPLAY_PAR records on several threads: clock)
+// The replay thread's collection for the frame being recorded (MTF_REPLAY_PAR records on several threads: clock)
 static PlatMutex clock_ = PLAT_MUTEX_INIT;
 static struct { uintptr_t key; uint32_t area; float m[12]; } cams[CAMS_MAX];
 static int ncams;
@@ -160,7 +160,7 @@ int kart_feel_poll(int player, WheelFeel *out) {
             h->yaw = yaw, h->seq = seq, h->at = at;
             static int log_on = -1;
             static uint64_t log_at;
-            if (log_on < 0) log_on = cfg_get("MKW_WHEEL_FEEL_LOG") && atoi(cfg_get("MKW_WHEEL_FEEL_LOG")) > 0;   // a diagnostic knob
+            if (log_on < 0) log_on = cfg_get("MTF_WHEEL_FEEL_LOG") && atoi(cfg_get("MTF_WHEEL_FEEL_LOG")) > 0;   // a diagnostic knob
             if (log_on && now - log_at > 250000000ull) {
                 log_at = now;
                 rt_log("wheel feel: player %d speed %.2f (peak %.2f) yaw %.3f rad/s vy %.2f ay %.1f jolt %.2f fall %.2f s",

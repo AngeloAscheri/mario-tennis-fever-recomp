@@ -26,11 +26,11 @@ const char *const kAsk = "mp.ask";         // the modal of a build's question
 
 uint32_t ToneColour(const kit::Palette &p, uint32_t tone) {
     switch (tone) {
-    case MKW_UI_TONE_DIM: return p.text_muted;
-    case MKW_UI_TONE_INFO: return p.accent;
-    case MKW_UI_TONE_OK: return p.good;
-    case MKW_UI_TONE_WARN: return p.warn;
-    case MKW_UI_TONE_ERROR: return p.bad;
+    case MTF_UI_TONE_DIM: return p.text_muted;
+    case MTF_UI_TONE_INFO: return p.accent;
+    case MTF_UI_TONE_OK: return p.good;
+    case MTF_UI_TONE_WARN: return p.warn;
+    case MTF_UI_TONE_ERROR: return p.bad;
     default: return p.text;
     }
 }
@@ -68,20 +68,20 @@ bool FindModPage(const std::string &mod, const std::string &page, UiReg *out) {
     // a mod may have several plugin files, each an owner of its own under the mod's name
     for (uint32_t owner = 1; owner < UI_OWNERS; ++owner) {
         if (ui_reg_owner_state(owner) != UI_OWNER_OPEN || OwnerName(owner) != mod) continue;
-        if (ui_reg_find(owner, MKW_UI_PAGE, page.c_str(), out)) return true;
+        if (ui_reg_find(owner, MTF_UI_PAGE, page.c_str(), out)) return true;
     }
     return false;
 }
 
 std::string NamedIcon(uint32_t icon_kind, const char *icon) {
-    return icon_kind == MKW_UI_ICON_NAMED && icon && *icon && kit::HasIcon(icon) ? std::string(icon) : std::string();
+    return icon_kind == MTF_UI_ICON_NAMED && icon && *icon && kit::HasIcon(icon) ? std::string(icon) : std::string();
 }
 
 kit::Art IconArt(uint32_t icon_kind, const char *name, uint32_t texture_handle, TextureFn texture) {
     kit::Art art;
-    if (icon_kind != MKW_UI_ICON_TEXTURE && icon_kind != MKW_UI_ICON_AVATAR) return art;
+    if (icon_kind != MTF_UI_ICON_TEXTURE && icon_kind != MTF_UI_ICON_AVATAR) return art;
     art.image = texture && texture_handle ? texture(texture_handle) : 0;
-    if (icon_kind == MKW_UI_ICON_AVATAR) art.avatar = art.round = true, art.name = name ? name : "";
+    if (icon_kind == MTF_UI_ICON_AVATAR) art.avatar = art.round = true, art.name = name ? name : "";
     return art;
 }
 
@@ -181,9 +181,9 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     info.host = host_;
     info.scale = ui.Scale();
     info.language = menu_lang();
-    info.profile_name = host_ == MKW_UI_HOST_GAME ? profile_.c_str() : launcher_player_name();
-    sidebar_ = reg.variant == MKW_UI_LAYOUT_SIDEBAR_CONTENT && !drawer_;
-    const bool entries_shown = reg.variant == MKW_UI_LAYOUT_SIDEBAR_CONTENT; // in a drawer: the first, without a sidebar
+    info.profile_name = host_ == MTF_UI_HOST_GAME ? profile_.c_str() : launcher_player_name();
+    sidebar_ = reg.variant == MTF_UI_LAYOUT_SIDEBAR_CONTENT && !drawer_;
+    const bool entries_shown = reg.variant == MTF_UI_LAYOUT_SIDEBAR_CONTENT; // in a drawer: the first, without a sidebar
 
     // the sidebar's entries, and the one shown
     UiReg navs[UI_OWNER_NAVS];
@@ -193,16 +193,16 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     // found below, so the first shown is
     if (entered && reg.page[0]) selected_ = reg.page;
     if (entries_shown) {
-        const int all = ui_reg_list(MKW_UI_NAV_ITEM, reg.owner, reg.id, navs, UI_OWNER_NAVS);
+        const int all = ui_reg_list(MTF_UI_NAV_ITEM, reg.owner, reg.id, navs, UI_OWNER_NAVS);
         for (int i = 0; i < all; ++i) {
-            if (navs[i].flags & MKW_UI_HIDDEN) continue;
+            if (navs[i].flags & MTF_UI_HIDDEN) continue;
             navs[n_navs] = navs[i];
             kit::SidebarItem e;
             e.key = navs[i].id;
             e.title = navs[i].title;
             e.icon = NamedIcon(navs[i].icon_kind, navs[i].icon);
             e.art = IconArt(navs[i].icon_kind, navs[i].icon, navs[i].icon_texture, texture);
-            e.locked = (navs[i].flags & MKW_UI_DISABLED) != 0;
+            e.locked = (navs[i].flags & MTF_UI_DISABLED) != 0;
             entries.push_back(e);
             if (selected_ == navs[i].id) shown = n_navs;
             ++n_navs;
@@ -268,7 +268,7 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
     for (int i = 0; i < n;) {
         int at = i; // the next column, or the end
         while (at < n && items[at].kind != UI_ITEM_COLUMN) ++at;
-        if (!Run(ui, pass, serial, i, at, x0, x1, py, texture, MKW_UI_ALIGN_START)) return false;
+        if (!Run(ui, pass, serial, i, at, x0, x1, py, texture, MTF_UI_ALIGN_START)) return false;
         if (at == n) break;
         int end = at; // its set's end (the registry always closes a set)
         while (end < n && items[end].kind != UI_ITEM_COLUMNS_END) ++end;
@@ -321,7 +321,7 @@ bool ModPage::Columns(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int 
         b.x0 = stacked ? x0 : left, b.x1 = stacked ? x1 : left + room * col.w / weights;
         b.y0 = stacked ? y : top;
         left = b.x1 + kGap;
-        if (col.ivalue & MKW_UI_COLUMN_DARK) { // the dark theme's colours, the accent as it is
+        if (col.ivalue & MTF_UI_COLUMN_DARK) { // the dark theme's colours, the accent as it is
             kit::Palette dark = kit::DerivePalette(kit::BasePalette(kit::Scheme::Dark), kit::ContrastFactor(ui.theme.contrast));
             dark.accent = keep.accent, dark.accent_soft = keep.accent_soft, dark.on_accent = keep.on_accent;
             ui.theme.pal = dark;
@@ -350,7 +350,7 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
                   uint32_t align) {
     const kit::Palette &p = ui.theme.pal;
     const kit::TypeScale &type = ui.theme.type;
-    const bool centre = align == MKW_UI_ALIGN_CENTER;
+    const bool centre = align == MTF_UI_ALIGN_CENTER;
     int n = 0;
     const UiItem *items = ui_pass_items(pass, &n);
     float y = *py;
@@ -434,11 +434,11 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
             field.max_length = std::clamp(it.hi > 0 ? static_cast<int>(it.hi) : it.ivalue, 1, UI_TEXT_MAX - 1);
             field.min_length = std::clamp(static_cast<int>(it.lo), 0, field.max_length);
             field.rule = it.fmt;
-            if (it.style & MKW_INPUT_DIGITS) field.charset = kit::Charset::Digits;
-            else if (it.style & MKW_INPUT_CODE) field.charset = kit::Charset::Code;
-            else if (it.style & MKW_INPUT_NAME) field.charset = kit::Charset::Gamertag;
+            if (it.style & MTF_INPUT_DIGITS) field.charset = kit::Charset::Digits;
+            else if (it.style & MTF_INPUT_CODE) field.charset = kit::Charset::Code;
+            else if (it.style & MTF_INPUT_NAME) field.charset = kit::Charset::Gamertag;
             std::string text = held ? held->text : it.value;
-            if (!(it.style & MKW_INPUT_PASSWORD)) {
+            if (!(it.style & MTF_INPUT_PASSWORD)) {
                 const kit::Reply reply = ui.TextRow(field, &text, x0, y, x1);
                 if (reply.changed) Send(serial, it, UI_EV_VALUE, 0, 0, text.c_str());
                 y += reply.h;
@@ -473,7 +473,7 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
         case UI_ITEM_BUTTON: {
             kit::ButtonSpec b;
             b.id = id, b.label = it.label, b.enabled = enabled;
-            b.kind = it.style == MKW_UI_BUTTON_PRIMARY ? kit::ButtonKind::Primary : it.style == MKW_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Outline;
+            b.kind = it.style == MTF_UI_BUTTON_PRIMARY ? kit::ButtonKind::Primary : it.style == MTF_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Outline;
             const float bx = centre ? (x0 + x1 - ui.ButtonWidth(b)) / 2 : x0 + ui.theme.m.row_pad;
             const kit::Reply reply = ui.Button(b, bx, y + 14);
             if (reply.activated && enabled) Send(serial, it, UI_EV_ACTIVATE, 0, 0, nullptr);
@@ -491,7 +491,7 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
             ui.RectFill(x0, top, x1, top + h, p.surface, ui.theme.m.radius_card);
             if (enabled && ui.Focused(id)) ui.FocusRing(x0 - 4, top - 4, x1 + 4, top + h + 4, ui.theme.m.radius_card + 4, p.focus_fill, ui.theme.m.ring);
             const float keep = ui.SetAlpha(ui.Alpha() * (enabled ? 1.0f : 0.45f));
-            const uint32_t tone = it.style == MKW_UI_TONE_NORMAL ? p.accent : ToneColour(p, it.style);
+            const uint32_t tone = it.style == MTF_UI_TONE_NORMAL ? p.accent : ToneColour(p, it.style);
             if (art.Set()) ui.DrawArt(art, ix, top + (h - 56) / 2, 56);
             else if (!icon.empty()) ui.Icon(icon, ix, top + (h - 56) / 2, 56, tone, 1.8f);
             ui.TextFit(kit::Weight::SemiBold, type.body, tx, top + 26 + (type.body_line - type.body * kit::kLine) / 2, p.text, it.label, tw);
@@ -512,12 +512,12 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
             row.art = IconArt(it.icon_kind, it.icon, it.texture, texture);
             row.busy = (it.flags & UI_ITEMF_BUSY) != 0;
             row.subtitle = it.desc;
-            if (it.style == MKW_UI_TONE_DIM) row.value_colour = p.text_muted;
-            else if (it.style != MKW_UI_TONE_NORMAL) row.state = row.value_colour = ToneColour(p, it.style);
+            if (it.style == MTF_UI_TONE_DIM) row.value_colour = p.text_muted;
+            else if (it.style != MTF_UI_TONE_NORMAL) row.state = row.value_colour = ToneColour(p, it.style);
             row.value = it.value;
             if (it.ivalue > 0) row.value += (row.value.empty() ? "" : "  \xC2\xB7  ") + std::to_string(it.ivalue);
             row.kind = it.n_names > 0 ? kit::RowKind::Chevron : row.value.empty() ? kit::RowKind::Plain : kit::RowKind::Value;
-            row.dot = it.ivalue == MKW_UI_BADGE_DOT;
+            row.dot = it.ivalue == MTF_UI_BADGE_DOT;
             const kit::Reply reply = ui.Row(row, x0, y, x1);
             if (reply.activated && enabled) {
                 if (it.n_names <= 0) {
@@ -544,7 +544,7 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
             const float h = 84, cy = y + h / 2, body = type.body;
             const float tw = std::min(300.0f, ui.TextWidth(kit::Weight::Regular, body, it.value));
             const float vx1 = x1 - m.row_pad, bx1 = vx1 - (tw > 0 ? tw + 24 : 0), bx0 = bx1 - 420;
-            const uint32_t colour = it.style == MKW_UI_TONE_NORMAL ? p.accent : ToneColour(p, it.style);
+            const uint32_t colour = it.style == MTF_UI_TONE_NORMAL ? p.accent : ToneColour(p, it.style);
             if (it.num < 0) {
                 ui.Spinner(bx1 - 22, cy, 44);
             } else {
@@ -606,8 +606,8 @@ void ModPage::Ask(kit::Ui &ui) {
     modal.title = ask_item_->label;
     modal.body = ask_item_->value;
     for (int k = 0; k < ask_item_->n_names; ++k) {
-        const kit::ButtonKind kind = k > 0 || ask_item_->style == MKW_UI_BUTTON_NORMAL ? kit::ButtonKind::Outline
-                                     : ask_item_->style == MKW_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Primary;
+        const kit::ButtonKind kind = k > 0 || ask_item_->style == MTF_UI_BUTTON_NORMAL ? kit::ButtonKind::Outline
+                                     : ask_item_->style == MTF_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Primary;
         modal.actions.push_back({ask_item_->names[k], kind, true, ""});
     }
     modal.bottom = ui.strings.cancel;

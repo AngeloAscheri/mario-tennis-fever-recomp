@@ -1,13 +1,13 @@
 // Switch 2 controllers (Pro Controller 2, Joy-Con 2) over Bluetooth LE, which SDL does not drive (it has them over USB
 // only). A transport finds and connects them (linux_switch2.c: BlueZ over D-Bus; switch2_win.c: WinRT) and hands each
-// one to switch2.c, which speaks the protocol (switch2_proto.h, from mkw-neo) and shows the controller to the rest of
+// one to switch2.c, which speaks the protocol (switch2_proto.h, from mtf-neo) and shows the controller to the rest of
 // the input as a virtual SDL gamepad: players, button layout, gyro and rumble then work as for any other gamepad.
-// MKW_SWITCH2=1 (Settings > Controls) turns it on; it runs on the transport's own thread, never the game's.
+// MTF_SWITCH2=1 (Settings > Controls) turns it on; it runs on the transport's own thread, never the game's.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 
-void switch2_start(void);   // input.c's start: the transport's thread, when MKW_SWITCH2=1
+void switch2_start(void);   // input.c's start: the transport's thread, when MTF_SWITCH2=1
 // The battery of the virtual gamepad with this SDL joystick id (SDL keeps no power state for a virtual one): its band
 // (S2_BATTERY_*, switch2_proto.h; 0 not ours or none reported yet) and *mv its voltage. Any thread.
 int switch2_battery(uint32_t sdl_id, int *mv);

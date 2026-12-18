@@ -1,4 +1,4 @@
-# MKW_INPUT_SCRIPT: from a new save to a free match, Mario against Donkey Kong (CPU, intermediate) on the stadium's
+# MTF_INPUT_SCRIPT: from a new save to a free match, Mario against Donkey Kong (CPU, intermediate) on the stadium's
 # grass court. Ticks are 60 Hz game time from the first present (runtime/input/input_script.c). Needs a profile with no
 # save: the first start goes through the tutorial. Timings measured on 327680 (27/11/2026).
 # Intro movie, title screen, the tutorial's first messages

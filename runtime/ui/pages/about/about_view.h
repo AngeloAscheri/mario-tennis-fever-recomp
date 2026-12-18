@@ -1,7 +1,7 @@
 // The "about" page's drawing (about_view.cpp): what the program is, its version, the licences of what it is made of and
 // who made what. Static text, a snapshot of two facts from the glue (about.cpp); a test can fill it and rasterise it.
-#ifndef MKW_UI_ABOUT_VIEW_H
-#define MKW_UI_ABOUT_VIEW_H
+#ifndef MTF_UI_ABOUT_VIEW_H
+#define MTF_UI_ABOUT_VIEW_H
 
 #include <string>
 

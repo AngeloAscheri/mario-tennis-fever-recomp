@@ -1,4 +1,4 @@
-// ImGui ID conflicts logged to mkw.log instead of ImGui's popup (id_check.h). The count is ImGui's own (ItemAdd in
+// ImGui ID conflicts logged to mtf.log instead of ImGui's popup (id_check.h). The count is ImGui's own (ItemAdd in
 // imgui.cpp: HoveredIdPreviousFrameItemCount), which it keeps with ConfigDebugHighlightIdConflicts off.
 #include "imgui.h"
 #include "imgui_internal.h"   // GImGui: HoveredIdPreviousFrame and its item count, HoveredWindow

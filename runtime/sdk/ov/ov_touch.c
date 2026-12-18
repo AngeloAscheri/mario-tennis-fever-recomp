@@ -1,4 +1,4 @@
-// nn::hid touch screen for MKW: the window's fingers (and the mouse with MKW_MOUSE_TOUCH), from input/input_touch.c.
+// nn::hid touch screen for MKW: the window's fingers (and the mouse with MTF_MOUSE_TOUCH), from input/input_touch.c.
 // Every read is one new sample, with no touches while nobody touches the screen. totk-pc-recomp has no touch overrides
 // (TotK never reads the touch screen).
 #include "host.h"
@@ -18,7 +18,7 @@ static void ov_touch_states(Cpu *c) {
         ret_x(c, 0);
         return;
     }
-    if (!input_touch_mode()) input_touch_lift_all();   // the menu or a text entry opened, or MKW_TOUCH turned off
+    if (!input_touch_mode()) input_touch_lift_all();   // the menu or a text entry opened, or MTF_TOUCH turned off
     input_touch_fill(out, plat_now_ns());
     ret_x(c, 1);
 }

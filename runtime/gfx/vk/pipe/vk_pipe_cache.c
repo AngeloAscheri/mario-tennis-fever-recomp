@@ -35,7 +35,7 @@ static char new_path[PLAT_PATH_MAX * 2], idx_path[PLAT_PATH_MAX * 2];
 // The cache file lives in the selected game folder, so every installation (the main build and each private fork) has its own:
 // forks that shared build\v121's cache broke each other's runs (2026-10-22). The other two files go beside it.
 static void cache_path_init(void) {
-    const char *cfg_path = cfg_get("MKW_PIPELINE_CACHE");
+    const char *cfg_path = cfg_get("MTF_PIPELINE_CACHE");
     if (cfg_path && *cfg_path && strlen(cfg_path) < sizeof P.cache_path) strcpy(P.cache_path, cfg_path);
     else snprintf(P.cache_path, sizeof P.cache_path, "%s/pipeline-cache.bin", cfg_game_dir());
     size_t n = strlen(P.cache_path);
@@ -502,19 +502,19 @@ static void autosave_once(void) {
     if (!P.ready) return;
     uint64_t now = plat_now_ms();
     if (*(volatile uint32_t *)&K.pend_n && now - last_keys >= 2000) last_keys = now, keys_flush();
-    // MKW_PIPE_AUTOSAVE_S (perf-deck, default 20; 0 = never while running): each save copies the driver cache
+    // MTF_PIPE_AUTOSAVE_S (perf-deck, default 20; 0 = never while running): each save copies the driver cache
     // (92 MB on the Deck after a few races) under the driver's cache lock and writes it out, ~1 s hitches there.
     static int64_t ivl = -1;
     if (ivl < 0) {
-        const char *e = cfg_get("MKW_PIPE_AUTOSAVE_S");
+        const char *e = cfg_get("MTF_PIPE_AUTOSAVE_S");
         char *end = NULL;
         long s = e && *e ? strtol(e, &end, 10) : 20;
         if (e && *e && (*end || s < 0)) {   // atoi made a typo ("off") mean 0, the save turned off silently
-            rt_log("vk_pipeline: MKW_PIPE_AUTOSAVE_S='%s' is not a number of seconds: default 20", e);
+            rt_log("vk_pipeline: MTF_PIPE_AUTOSAVE_S='%s' is not a number of seconds: default 20", e);
             s = 20;
         }
         ivl = (int64_t)s * 1000;
-        if (ivl != 20000) rt_log("vk_pipeline: autosave %s (MKW_PIPE_AUTOSAVE_S)", ivl > 0 ? e : "off while running");
+        if (ivl != 20000) rt_log("vk_pipeline: autosave %s (MTF_PIPE_AUTOSAVE_S)", ivl > 0 ? e : "off while running");
     }
     // Not in a race (#533, perf-deck: 0.3-1.1 s hitches mid-race on the Deck): the copy holds the driver's cache lock,
     // which the replay's fast links wait on. The keys above still go every 2 s; the cache follows at the next menu.
@@ -545,7 +545,7 @@ static void autosave_once(void) {
 // On its own thread: the save (vkGetPipelineCacheData and the file write, about 60 ms) and the key appends (a flush to
 // the disk each) ran on the present thread, and the render thread waited for it to take the next frame.
 static void autosave_main(void *arg) {
-    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    plat_thread_background();   // off the frame's fast cores (MTF_FAST_CORES)
     (void)arg;
     plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
     for (;;) {

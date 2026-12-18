@@ -60,7 +60,7 @@ static bool manifest_port(const char *json, char *out, size_t cap) {
     return true;
 }
 
-// The package's setup/ is the one that came with this program: a player who updated by extracting only mkw.exe kept
+// The package's setup/ is the one that came with this program: a player who updated by extracting only mtf.exe kept
 // the old version's setup/, whose prepare.py builds game code for the old runtime, and the start screen then said
 // "not set up" after every setup (#1279). The package's recomplauncher.json names the version it came with.
 static bool tools_match(const char *exe_dir) {
@@ -68,14 +68,14 @@ static bool tools_match(const char *exe_dir) {
     snprintf(path, sizeof path, "%s/recomplauncher.json", exe_dir);
     uint64_t size = 0;
     char *json = (char *)plat_file_read(path, &size);   // NUL-terminated
-    if (!json) return true;   // a source checkout's build/mkw: no manifest
+    if (!json) return true;   // a source checkout's build/mtf: no manifest
     const bool found = manifest_port(json, port, sizeof port);
     free(json);
     if (!found || !strcmp(port, rt_port_version)) return true;
     static bool logged;
     if (!logged)
         rt_log("launcher: setup/ and recomplauncher.json beside the program are from version %s, the program is %s "
-               "(only mkw.exe was replaced?): extract the whole release over the folder", port, rt_port_version);
+               "(only mtf.exe was replaced?): extract the whole release over the folder", port, rt_port_version);
     logged = true;
     return false;
 }

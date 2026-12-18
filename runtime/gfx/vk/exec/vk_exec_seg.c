@@ -1,11 +1,11 @@
-// MKW_SEG=1 (default off; "check": every hit compared with the same draws recorded as usual): inside the passes a chunk
-// records (MKW_REPLAY_PAR, in secondaries as with MKW_SEC_DRAWS), stretches of up to SEG_DRAWS draws are recorded once
+// MTF_SEG=1 (default off; "check": every hit compared with the same draws recorded as usual): inside the passes a chunk
+// records (MTF_REPLAY_PAR, in secondaries as with MTF_SEC_DRAWS), stretches of up to SEG_DRAWS draws are recorded once
 // into a secondary command buffer of their own and executed again by later submissions whose stretch repeats.
 //
 // Why: replaying a draw costs the chunk threads ~2.7 us, about half of it what such a stretch repeats from two frames
 // before (pipeline, dynamic state, vertex and index buffers, the draw), the rest the per-draw data (sim2-stage). In a
 // 2-player race 88.7 % of the draws lie in 16-draw segments found whole two frames back once the data the bindless rows
-// carry is left out (sim2-keyed). Step b of pantalla-partida; with MKW_BINDLESS=1 and programs of SM86_BINDLESS=2.
+// carry is left out (sim2-keyed). Step b of pantalla-partida; with MTF_BINDLESS=1 and programs of SM86_BINDLESS=2.
 //
 // How:
 // - A segment begins at a draw inside a pass recorded in secondaries and holds the state and bind ops up to its
@@ -90,11 +90,11 @@ static _Thread_local VkExec snap;
 
 int vk_exec_seg_mode(void) {
     if (seg_mode < 0) {
-        const char *e = cfg_get("MKW_SEG"), *cr = cfg_get("MKW_GPU_CRUMBS_DRAW");
+        const char *e = cfg_get("MTF_SEG"), *cr = cfg_get("MTF_GPU_CRUMBS_DRAW");
         int m = e && !strcmp(e, "check") ? 2 : e && atoi(e) > 0;
-        if (m && !vk_bindless_on()) rt_log("vk: MKW_SEG needs MKW_BINDLESS=1: off"), m = 0;
-        if (m && cr && atoi(cr)) rt_log("vk: MKW_SEG is off with MKW_GPU_CRUMBS_DRAW (marks per draw)"), m = 0;
-        if (m) rt_log("vk: MKW_SEG: chunk draws in reusable segments of %d%s", SEG_DRAWS, m == 2 ? ", each hit checked" : "");
+        if (m && !vk_bindless_on()) rt_log("vk: MTF_SEG needs MTF_BINDLESS=1: off"), m = 0;
+        if (m && cr && atoi(cr)) rt_log("vk: MTF_SEG is off with MTF_GPU_CRUMBS_DRAW (marks per draw)"), m = 0;
+        if (m) rt_log("vk: MTF_SEG: chunk draws in reusable segments of %d%s", SEG_DRAWS, m == 2 ? ", each hit checked" : "");
         __atomic_store_n(&seg_mode, m, __ATOMIC_RELEASE);
     }
     return seg_mode;
@@ -289,17 +289,17 @@ static uint64_t gpu_done(void) {
 static void ent_init(SegEnt *e) {
     VkCtx *c = vk_ctx();
     VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = c->gfx_family};
-    if (vkCreateCommandPool(c->device, &pi, NULL, &e->pool) != VK_SUCCESS) rt_fatal("vk: MKW_SEG command pool");
+    if (vkCreateCommandPool(c->device, &pi, NULL, &e->pool) != VK_SUCCESS) rt_fatal("vk: MTF_SEG command pool");
     VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = e->pool,
                                       .level = VK_COMMAND_BUFFER_LEVEL_SECONDARY, .commandBufferCount = 1};
-    if (vkAllocateCommandBuffers(c->device, &ai, &e->cb) != VK_SUCCESS) rt_fatal("vk: MKW_SEG command buffer");
+    if (vkAllocateCommandBuffers(c->device, &ai, &e->cb) != VK_SUCCESS) rt_fatal("vk: MTF_SEG command buffer");
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = SEG_ROW_BYTES,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT};
     VmaAllocationCreateInfo ac = {.usage = VMA_MEMORY_USAGE_AUTO, .requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                   .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                                            VMA_ALLOCATION_CREATE_MAPPED_BIT};
     VmaAllocationInfo inf;
-    if (vmaCreateBuffer(c->vma, &bi, &ac, &e->rbuf, &e->ralloc, &inf) != VK_SUCCESS) rt_fatal("vk: MKW_SEG rows");
+    if (vmaCreateBuffer(c->vma, &bi, &ac, &e->rbuf, &e->ralloc, &inf) != VK_SUCCESS) rt_fatal("vk: MTF_SEG rows");
     e->rmap = inf.pMappedData;
     e->raddr = vk_buf_addr(e->rbuf);
 }
@@ -321,7 +321,7 @@ static SegEnt *take_locked(uint64_t fence, uint64_t gpu) {
             return e;
         }
     if (C.nent < SEG_MAX) {
-        if (!C.ent && !(C.ent = calloc(SEG_MAX, sizeof *C.ent))) rt_fatal("vk: out of memory (MKW_SEG)");
+        if (!C.ent && !(C.ent = calloc(SEG_MAX, sizeof *C.ent))) rt_fatal("vk: out of memory (MTF_SEG)");
         SegEnt *e = &C.ent[C.nent++];
         ent_init(e);
         return e;
@@ -481,7 +481,7 @@ static void check_end(VkExec *ex) {
     const uint8_t *p = (const uint8_t *)&a, *q = (const uint8_t *)&b;
     for (size_t o = 0, n = 0; o < sizeof a && n < 8; o++)
         if (p[o] != q[o]) {
-            rt_log("vk: MKW_SEG check: the hit's state differs at byte %zu of VkExec (%02x, recorded %02x)", o, p[o], q[o]);
+            rt_log("vk: MTF_SEG check: the hit's state differs at byte %zu of VkExec (%02x, recorded %02x)", o, p[o], q[o]);
             n++;
             while (o + 1 < sizeof a && p[o + 1] != q[o + 1]) o++;
         }
@@ -556,7 +556,7 @@ int seg_support(const uint8_t *b, uint32_t n, VkBuffer *buf, VkDeviceSize *off) 
                                                VMA_ALLOCATION_CREATE_MAPPED_BIT};
         VmaAllocation al;
         VmaAllocationInfo inf;
-        if (vmaCreateBuffer(vk_ctx()->vma, &bi, &ac, &SUP.buf, &al, &inf) != VK_SUCCESS) rt_fatal("vk: MKW_SEG support buffers");
+        if (vmaCreateBuffer(vk_ctx()->vma, &bi, &ac, &SUP.buf, &al, &inf) != VK_SUCCESS) rt_fatal("vk: MTF_SEG support buffers");
         SUP.map = inf.pMappedData;
     }
     int i = 0;
@@ -570,7 +570,7 @@ int seg_support(const uint8_t *b, uint32_t n, VkBuffer *buf, VkDeviceSize *off) 
 
 void vk_exec_seg_log(void) {
     if (seg_mode <= 0) return;
-    rt_log("vk: MKW_SEG: %llu tries, %llu hits (%llu draws), %llu undone (%llu entries dead), %llu captures (%llu kept; bad: "
+    rt_log("vk: MTF_SEG: %llu tries, %llu hits (%llu draws), %llu undone (%llu entries dead), %llu captures (%llu kept; bad: "
            "skip %llu pass %llu feedback %llu index %llu desc %llu classic %llu rows %llu temporal %llu), %llu without an "
            "entry, %d entries; check %llu, %llu differing; %llu first sightings recorded as usual",
            (unsigned long long)C.n_try, (unsigned long long)C.n_hit, (unsigned long long)C.draws_hit,
@@ -583,7 +583,7 @@ void vk_exec_seg_log(void) {
     char b[256];
     int o = 0;
     for (int k = 0; k < KP_N; k++) o += snprintf(b + o, sizeof b - (size_t)o, " %s %llu", kp_name[k], (unsigned long long)kd_diff[k]);
-    rt_log("vk: MKW_SEG misses: %llu with their key in use by the GPU, %llu with ops never seen, %llu with every part "
+    rt_log("vk: MTF_SEG misses: %llu with their key in use by the GPU, %llu with ops never seen, %llu with every part "
            "equal (evicted); parts that changed against the last segment of the same ops:%s",
            (unsigned long long)kd_busy, (unsigned long long)kd_new, (unsigned long long)kd_same, b);
     char f[2048];
@@ -593,12 +593,12 @@ void vk_exec_seg_log(void) {
     o += snprintf(f + o, sizeof f - (size_t)o, ";");
     for (size_t k = 0; k < NPIPE; k++)
         if (fd_pipe_n[k]) o += snprintf(f + o, sizeof f - (size_t)o, " %s %llu", fd_pipe[k].name, (unsigned long long)fd_pipe_n[k]);
-    rt_log("vk: MKW_SEG starting states, of %llu tries: %llu exact repeats of one of the last %d with the same ops, %llu "
+    rt_log("vk: MTF_SEG starting states, of %llu tries: %llu exact repeats of one of the last %d with the same ops, %llu "
            "alike; fields differing from the most alike (pass %llu, vbuf %llu; fixed; pipe):%s",
            (unsigned long long)fd_tries, (unsigned long long)fd_exact, KDB_WAYS, (unsigned long long)fd_alike,
            (unsigned long long)fd_pass_n, (unsigned long long)fd_vbuf_n, f);
     o = 0;
     for (int v = 0; v < KV_N; v++)
         o += snprintf(f + o, sizeof f - (size_t)o, "%s %s %llu", v ? "," : "", kv_name[v], (unsigned long long)kv_first[v]);
-    rt_log("vk: MKW_SEG keys first seen, of %llu tries:%s", (unsigned long long)kv_tries, f);
+    rt_log("vk: MTF_SEG keys first seen, of %llu tries:%s", (unsigned long long)kv_tries, f);
 }

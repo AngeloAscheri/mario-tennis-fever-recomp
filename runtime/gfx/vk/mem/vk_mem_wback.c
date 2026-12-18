@@ -24,11 +24,11 @@ uint64_t s_wb_bytes;
 int32_t n_mbase;
 int n_want;
 volatile int32_t want_new;
-int merge_mode = -1;                              // MKW_SHADOW_MERGE (default 1; "ab")
-int read_traps;                                   // MKW_READ_TRAPS (default 1): GPU writes reach guest memory on access
-int wb_defer;                                     // MKW_SHADOW_WB_DEFER (default 1; "ab"): vk_gpu_written below
+int merge_mode = -1;                              // MTF_SHADOW_MERGE (default 1; "ab")
+int read_traps;                                   // MTF_READ_TRAPS (default 1): GPU writes reach guest memory on access
+int wb_defer;                                     // MTF_SHADOW_WB_DEFER (default 1; "ab"): vk_gpu_written below
 
-// Fences whose write-back found shadow_lock taken (MKW_SHADOW_WB_DEFER): their ranges leave spend at the next taker
+// Fences whose write-back found shadow_lock taken (MTF_SHADOW_WB_DEFER): their ranges leave spend at the next taker
 // that reads it. The completion thread waited there for a shadow sync's write-watch queries, ~25 waits of ~1 ms per s
 // of race (aq-on2, 06/11/2026), so the fence was done that much later. Until a range leaves, syncs skip it: the same
 // as when the fence waited for the sync to end.
@@ -104,7 +104,7 @@ int vk_mem_gpu_may_write(uint64_t addr, uint64_t size) {
     return hit;
 }
 
-// MKW_WB_ORDER (default 1; "ab"): a write-back copies the GPU's bytes from the live shadow once its fence is reached,
+// MTF_WB_ORDER (default 1; "ab"): a write-back copies the GPU's bytes from the live shadow once its fence is reached,
 // on the completion thread, and the GPU is by then running the next submission. One that writes the same bytes hands
 // guest memory its half-done state: a dispatch clears counters another one adds to (34331 and 34334, the clouds), and
 // guest memory gets the zeros (tdry1: ~9.5 write-backs a frame with the next writer of their pages queued, over a dozen
@@ -114,14 +114,14 @@ int vk_mem_gpu_may_write(uint64_t addr, uint64_t size) {
 // Per guest page, the newest submission writing it into a shadow: a directory of 4 KiB leaves of 512 pages (2 MiB of
 // guest addresses each), each made on the first write into its range. The flat table was RT_ADDRESS_LIMIT / 4 KiB
 // pages x 8 bytes = 1 GiB, which Linux maps lazily but Windows commits whole (plat_mem_alloc) as soon as one pool falls
-// back to a shadow (an import the driver refuses, #438, #677; MKW_SHADOW=1): at the title with MKW_SHADOW=1 it was a
+// back to a shadow (an import the driver refuses, #438, #677; MTF_SHADOW=1): at the title with MTF_SHADOW=1 it was a
 // fifth private 1 GiB reservation committed whole beside the driver's four, gone with the leaves (RTX 3080 Ti,
 // 23/11/2026). Recording threads reach the first note together: the directory is made once under wb_init_lock and
 // published before wb_order, and a leaf is installed once.
 #define WB_LEAF 512u
 static uint64_t **wb_dir;    // RT_ADDRESS_LIMIT / 2 MiB leaves, NULL until written; set before wb_order
 static uint64_t wb_need;     // the newest earlier writer the part being recorded must wait for (atomic max)
-static int wb_order = -1;    // MKW_WB_ORDER once wb_init ran
+static int wb_order = -1;    // MTF_WB_ORDER once wb_init ran
 static PlatMutex wb_init_lock = PLAT_MUTEX_INIT;
 
 static int wb_init(void) {
@@ -134,7 +134,7 @@ static int wb_init(void) {
         if (lost) o = 0;
         __atomic_store_n(&wb_dir, d, __ATOMIC_RELEASE);
         __atomic_store_n(&wb_order, o, __ATOMIC_RELEASE);
-        rt_log("mem: a submission writing bytes of an earlier one waits for its write-back %s (MKW_WB_ORDER)",
+        rt_log("mem: a submission writing bytes of an earlier one waits for its write-back %s (MTF_WB_ORDER)",
                lost ? "off: no memory for its page table" : o == 2 ? "in the B blocks" : o ? "on" : "off");
     }
     plat_mutex_unlock(&wb_init_lock);
@@ -163,10 +163,10 @@ static void wb_order_note(uint64_t addr, uint64_t size, uint64_t fence) {
     uint64_t need = 0;
     for (uint64_t p = addr >> 12; p <= (addr + size - 1) >> 12; p++) {
         uint64_t *leaf = wb_leaf(p);
-        if (!leaf) {   // out of memory: this page waits for no earlier writer, as with MKW_WB_ORDER=0
+        if (!leaf) {   // out of memory: this page waits for no earlier writer, as with MTF_WB_ORDER=0
             static volatile int32_t told;
             if (!plat_xchg32(&told, 1))
-                rt_log("mem: MKW_WB_ORDER: out of memory for a page table; some pages go unordered");
+                rt_log("mem: MTF_WB_ORDER: out of memory for a page table; some pages go unordered");
             continue;
         }
         uint64_t old = __atomic_exchange_n(&leaf[p % WB_LEAF], fence, __ATOMIC_RELAXED);
@@ -178,12 +178,12 @@ static void wb_order_note(uint64_t addr, uint64_t size, uint64_t fence) {
 }
 
 void vk_mem_gpu_pending(uint64_t addr, uint64_t size) {
-    mem_early_gpu_wrote(addr, size, vk_exec_recording_fence());   // MKW_EARLY_READ
+    mem_early_gpu_wrote(addr, size, vk_exec_recording_fence());   // MTF_EARLY_READ
     if (!shadow_live || !size) return;
     uint8_t *base = lost_base(addr, size);
     if (merge_mode < 0) {
         merge_mode = rt_knob("SHADOW_MERGE", "1");
-        rt_log("mem: shadow merged by bytes %s (MKW_SHADOW_MERGE)", merge_mode == 2 ? "in the B blocks" : merge_mode ? "on" : "off");
+        rt_log("mem: shadow merged by bytes %s (MTF_SHADOW_MERGE)", merge_mode == 2 ? "in the B blocks" : merge_mode ? "on" : "off");
     }
     PoolRec *r = NULL;
     if (RT_KNOB_ON(merge_mode)) {   // the record lives while its shadow does; shadow_forget drops it from spend
@@ -220,7 +220,7 @@ void vk_gpu_written(uint64_t addr, uint64_t size) {
         if (r && r->smap && addr >= r->import_lo && addr + size <= r->import_hi) {
             shadow_inval(r, addr, addr + size);   // the GPU's bytes, read below or by a read trap later
             // The bases leave their entry here, before the copy changes guest memory. Without any, no lock: the
-            // completion thread waited for syncs on it (MKW_SHADOW_WB_DEFER).
+            // completion thread waited for syncs on it (MTF_SHADOW_WB_DEFER).
             uint8_t *base = NULL, *mbase = NULL;
             LazyBase *lazy = NULL;
             uint64_t wf = 0;   // the fence written back
@@ -237,7 +237,7 @@ void vk_gpu_written(uint64_t addr, uint64_t size) {
             else if (base) lost_writeback(addr, size, r->smap + (addr - r->import_lo), base);
             int copied = 0;
             if (mbase) {   // merged: the GPU's bytes now, the CPU's stay
-                mem_early_wb_check(addr, size, wf);   // MKW_EARLY_READ_DRY: a later writer running meanwhile
+                mem_early_wb_check(addr, size, wf);   // MTF_EARLY_READ_DRY: a later writer running meanwhile
                 wb = merge_back(addr, size, r->smap + (addr - r->import_lo), mbase, lazy);
                 if (lazy) lazy_free(lazy);
                 else free(mbase);

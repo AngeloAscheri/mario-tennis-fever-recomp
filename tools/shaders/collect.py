@@ -1,7 +1,7 @@
 """Collect and translate the shaders a run needs, in one command: run, translate what was missing, run again.
 
 Why: the game builds some programs in play from templates in main, so no extraction lists them; a run with
-MKW_SPIRV_DUMP saves the ones it had no SPIR-V for. Done by hand that was three steps (docs/first-steps.md, "Shaders")
+MTF_SPIRV_DUMP saves the ones it had no SPIR-V for. Done by hand that was three steps (docs/first-steps.md, "Shaders")
 and newcomers had to know them. Each translated program lets the run get further and meet new ones, so this repeats
 until a run finds nothing missing, the same programs keep failing to translate, or --rounds runs out.
 
@@ -45,7 +45,7 @@ def collect(run_game: Callable[[int], bool], translate: Callable[[], bool], dump
     whether the translator ran to its end (programs it could not make are in failed.tsv, not a failure here)."""
     tried: set[str] = set()
     for n in range(1, rounds + 1):
-        print(f"round {n}: running the game with MKW_SPIRV_DUMP={dump}", flush=True)
+        print(f"round {n}: running the game with MTF_SPIRV_DUMP={dump}", flush=True)
         if not run_game(n):
             print(f"the run did not happen (build or setup): see {LOG} and build/run/build.log")
             return 1
