@@ -289,7 +289,26 @@ has asked (gfx/nvn/host/gfx_hdr.c gfx_hdr_asked, from sdk/ov/ov_gfx.c); until th
 picture onto the HDR screen as for any SDR window. Checked on KDE Wayland with HDR on: "SDR output: the game has not
 asked", swapchain format 44, the window's capture (ctl screen) in normal colours.
 
-### Open questions
+### The intro movie's lost packets (18/12/2026)
+
+The intro movie stood still for up to two seconds at a time and showed blocks of an older picture (the name cards'
+lettering came out as a smear). libvpx said why: "Corrupt frame detected", then "Keyframe / intra-only frame required
+to reset decoder state" for every frame up to the next keyframe. With every call of the decoder's API logged
+(`MKW_TRACE=movie`), each first corrupt frame followed a `SubmitVp9DecoderInputBuffer` the runtime had answered busy
+(more than 3 frames ahead of the player), and the engine's next Submit carried the next packet: the busy one was never
+sent again, so the frames after it referred to a picture libvpx never had. Writing 0 to the consumed size did not make
+the engine resend it.
+
+The engine submits once per signal of the submission-ready event it sees (an input credit, as found when the movie
+first played), and main's wrapper `main+0x8ad50` turns the busy result `0x1c266f` into `0x79` for its caller, which
+drops the packet. The runtime signals the event only with room below 3 frames, but from several places (Start, each
+Submit, each Acquire, the decoder thread), so now and then a credit arrived with 3 frames already pending: 8 drops in
+40 s, and every run log since November has them. Submit now takes every packet and answers busy only past 32 frames
+ahead, against a player that ignores the event. Measured: no corrupt frame and no busy answer in 40 s, at most 3
+frames ahead of the player, and of 80 screen captures 0.4 s apart only 1 is the same as the one before it (38 of 79
+before).
+
+
 
 1. Where does the engine keep its shaders? `nvnProgramSetShaders` is imported; the `sysCustomShader*` names suggest a
    shader library in the RomFS archive.

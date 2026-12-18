@@ -33,21 +33,22 @@
 #include "nvn_api.h"
 #include "platform/platform.h"
 
-#define R_BUSY 0x1c266fu          // the player retries Submit after the submission-ready event
+#define R_BUSY 0x1c266fu          // MKW's player retries Submit after the submission-ready event; Tennis's drops the packet
 #define MAX_SLOTS 16
-#define AHEAD 3                   // decoded frames no slot has taken yet, before Submit answers busy
+#define AHEAD 3                   // frames ahead of the player (pending_frames) before the ready event is cleared
+#define INPUT_MAX 32              // the same before Submit answers busy: a player that ignores the event (ov_vp9_submit)
 #define DEC_MAGIC 0x39504456u     // "VDP9" at +8 of a Vp9DecoderType this file initialized
 
 static PlatMutex lock = PLAT_MUTEX_INIT;
 
-// The first calls of each kind and then every 256th go to the log.
+// The first calls of each kind and then every 256th go to the log; every call with MKW_TRACE=movie.
 enum { T_SUBMIT, T_FRAME, T_ACQUIRE, T_RELEASE, T_PROPS, T_READ, T_REQUEST, T_SIGNAL, T_BUSY, T_N };
 static const char *const tnames[T_N] = {"submit", "frame", "acquire", "release", "props", "read", "request", "signal",
                                         "busy"};
 static volatile int32_t tcount[T_N];
 static int traced(int k) {
     int32_t n = plat_inc32(&tcount[k]);
-    return n <= 6 || !(n & 255);
+    return n <= 6 || !(n & 255) || (rt_trace & RT_TRACE_MOVIE);
 }
 #define TRACE(k, fmt, ...) do { if (traced(k)) rt_log("codec: %s %d: " fmt, tnames[k], tcount[k], __VA_ARGS__); } while (0)
 
@@ -127,6 +128,7 @@ typedef struct Dec {
     Packet *queue;                // submitted and not decoded yet, oldest first
     int nqueue, cqueue, busy, stop;   // busy: dec_main decodes a packet outside the lock
     int started;                  // StartVp9Decoder (or a first Submit) came: the ready event may be signaled
+    uint64_t peak;                // most frames ahead of the player at a Submit (logged at Finalize)
     struct Dec *next;
 } Dec;
 
@@ -258,8 +260,9 @@ static void dec_main(void *arg) {
             note_decode(took);
             if (err != VPX_CODEC_OK) {
                 static int warned;
-                if (warned++ < 8) rt_log("codec: VP9 decoder %u: %s (%s)", d->id, vpx_codec_error(&d->vpx),
-                                         vpx_codec_error_detail(&d->vpx) ? vpx_codec_error_detail(&d->vpx) : "");
+                if (warned++ < 8 || (rt_trace & RT_TRACE_MOVIE))
+                    rt_log("codec: VP9 decoder %u: %s (%s), packet pts %lld", d->id, vpx_codec_error(&d->vpx),
+                           vpx_codec_error_detail(&d->vpx) ? vpx_codec_error_detail(&d->vpx) : "", (long long)p.pts);
             }
             for (int k = 0; k < npics; k++) push_frame(d, pics[k], pw[k], ph[k], p.pts, 0);
         }
@@ -411,7 +414,8 @@ static void ov_vp9_fini(Cpu *c) {
     free(d->frames);
     event_free(c, d->ready_ev, 0);
     memset(o + 8, 0, 8);
-    rt_log("codec: VP9 decoder %u finalized", d->id);
+    rt_log("codec: VP9 decoder %u finalized (at most %llu frames ahead of the player)", d->id,
+           (unsigned long long)d->peak);
     free(d);
     skip_movie_closed();   // core/hacks/skip.c: MKW_SKIP_MOVIES stops pressing
     ret_x(c, 0);
@@ -481,8 +485,17 @@ static void ov_vp9_submit(Cpu *c) {
         rt_log("codec: decoder %u: Submit before Start, taken as started", d->id);
         d->started = 1;
     }
-    if (pending_frames(d) >= AHEAD) {
+    // mtf-recomp: busy only past INPUT_MAX, not at AHEAD. Tennis's engine submits one packet per signal of the ready
+    // event it saw (an input credit, ov_vp9_start) and takes busy as a failure: main+0x8ad50 hands it up as 0x79 and the
+    // packet is dropped, never sent again. The next frames then refer to a picture libvpx never had ("Corrupt frame",
+    // until the next keyframe): the intro movie froze for seconds and showed blocks of an older picture (18/12/2026,
+    // 8 drops in 40 s; MKW_TRACE=movie). The event is only signaled with room below AHEAD, so a player that waits for
+    // it stays a few frames past it at most; INPUT_MAX bounds one that does not.
+    uint64_t ahead = pending_frames(d);
+    if (ahead > d->peak) d->peak = ahead;
+    if (ahead >= INPUT_MAX) {
         TRACE(T_BUSY, "decoder %u", d->id);
+        *consumed = 0;
         rt_call(c, fn_clear, 1, d->ready_ev);
         plat_mutex_unlock(&lock);
         ret_x(c, R_BUSY);

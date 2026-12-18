@@ -30,8 +30,9 @@ const char *rt_log_path(void);                  // the log file, NULL when this 
 void rt_log_sync(void);
 enum { RT_TRACE_SVC = 1, RT_TRACE_HOSTCALL = 2, RT_TRACE_FS = 8, RT_TRACE_GFX = 16, RT_TRACE_PERF = 32,
        RT_TRACE_SCHED = 64, RT_TRACE_AUDIO = 128, RT_TRACE_PRESENT = 256,
-       RT_TRACE_DRAW = 512 };   // draw: the replay's per-op and per-draw clocks (a TSC read per stage of every draw)
-extern unsigned rt_trace;                       // from MKW_TRACE=svc,host,fs,gfx,perf,sched,audio,present (or all)
+       RT_TRACE_DRAW = 512,     // draw: the replay's per-op and per-draw clocks (a TSC read per stage of every draw)
+       RT_TRACE_MOVIE = 1024 }; // movie: every call of the VP9 decoder's API (sdk/ov/ov_codec.c), not a sample of them
+extern unsigned rt_trace;                       // from MKW_TRACE=svc,host,fs,gfx,perf,sched,audio,present,movie (or all)
 // prof_win.c: MKW_PROFILE=<path> sampling profiler; MKW_TRACE=perf frame timing (waits of the render thread)
 // PERF_TEX: texture uploads on the render thread (deswizzle, decode, staging), PERF_ASTC included
 enum { PERF_PACE, PERF_FENCE, PERF_DRAIN, PERF_PIPE, PERF_TEX, PERF_ASTC, PERF_N };

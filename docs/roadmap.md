@@ -56,7 +56,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] The title screen's text samples its font (it read the movie's texture: two texture pools shared one slot table).
 - [x] Only some characters of the title screen's text are drawn: the glyph staging texture was taken as written by
       the GPU ([research.md](research.md#the-texts-glyph-cache-27112026)).
-- [ ] Some movie frames show blocks of an older picture (the VP9 decode or its frame order).
+- [x] Some movie frames showed blocks of an older picture, and the movie stood still for seconds: packets the decoder
+      answered busy were dropped by the engine ([research.md](research.md#the-intro-movies-lost-packets-18122026)).
 - [x] After the title screen (A): `CallCommands with a null handle` from `basic+0x11a6b38`. The control memory's usage
       saturated, so the engine took recordings as empty ([research.md](research.md#the-engines-cache-of-recorded-commands-26112026)).
       The run now reaches the court of the first-run tutorial in 3D (60 s, no stop).
@@ -85,7 +86,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       court's alpha threshold that were not killed exited with 0 as albedo and normal
       ([research.md](research.md#exits-predicate-operand-27112026)).
 - [x] The tutorial's message boxes show no text: the same glyph cache ([research.md](research.md#the-texts-glyph-cache-27112026)).
-- [ ] Some runs skip the movie and show a black screen with a few glyphs instead: find what decides it.
+- [ ] Some runs skip the movie and show a black screen with a few glyphs instead: find what decides it. Not seen in 5
+      runs of 18/12/2026 (each played the movie); the last one seen was on 15/12, which created no decoder at all.
 
 ## F5 — Playable
 
