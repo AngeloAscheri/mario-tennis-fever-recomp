@@ -64,7 +64,11 @@ def _early_log() -> bool:
     return True
 
 
-_LOGGED = _early_log()
+# Only as the program: Python 3.14's multiprocessing forkserver imports the main module again, with the setup's own
+# argv, before it forks the tools' workers (forkserver.main, preload "__main__"). As that import (__mp_main__) it
+# truncated logs/setup.log under the setup's own lines and armed a stack dump that fired in the idle server after two
+# minutes ("Timeout (0:02:00)!" in an mtf-recomp 0.3.0 test setup that ran fine).
+_LOGGED = _early_log() if __name__ == "__main__" else False
 
 import argparse  # noqa: E402
 import hashlib  # noqa: E402

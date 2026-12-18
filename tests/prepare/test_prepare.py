@@ -194,6 +194,20 @@ def test_early_setup_log_preserves_alias(tmp_path: Path) -> None:
     assert "setup: " in log and str(alias) in log
 
 
+def test_an_import_as_another_module_leaves_the_setup_log_alone(tmp_path: Path) -> None:
+    """Python 3.14's forkserver imports prepare.py again (as __mp_main__) with the setup's argv: that import must not
+    open logs/setup.log over the setup's (it truncated it) nor arm the stall dump (a false "Timeout" in the log)."""
+    game = tmp_path / "game"
+    code = (
+        "import runpy, sys; script = sys.argv[1]; sys.argv = ['prepare.py', '--game', sys.argv[2]]; "
+        "runpy.run_path(script, run_name='__mp_main__')"
+    )
+    p = subprocess.run([sys.executable, "-I", "-c", code, str(ROOT / "tools/prepare/prepare.py"), str(game)],
+                       capture_output=True, text=True, timeout=60)  # fmt: skip
+    assert p.returncode == 0, p.stderr
+    assert not (game / "logs").exists()
+
+
 def test_versions() -> None:
     assert update.version_key("0.1.2-12-g1c15097") == (0, 1, 2)
     assert update.version_key("v0.1.10") > update.version_key("0.1.9")
