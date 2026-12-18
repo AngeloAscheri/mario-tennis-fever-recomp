@@ -11,6 +11,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "vk_antilag.h"
 #include "vk_reflex_frame.h"
 #include "vk_temporal.h"
 #include "vk.h"
@@ -18,6 +19,18 @@
 #include "vk_gpu_check.h"
 #include "platform/platform.h"
 #include "core/base/brand.h"
+
+#ifndef VK_KHR_unified_image_layouts   // older Vulkan headers (the CI's Linux sysroot): what MKW_DEPTH_LAYOUT asks
+#define VK_KHR_unified_image_layouts 1
+#define VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME "VK_KHR_unified_image_layouts"
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR ((VkStructureType)1000527000)
+typedef struct VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR {
+    VkStructureType sType;
+    void *pNext;
+    VkBool32 unifiedImageLayouts;
+    VkBool32 unifiedImageLayoutsVideo;
+} VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR;
+#endif
 
 static VkCtx g_vk;
 static int g_ready;
@@ -29,6 +42,15 @@ static PlatMutex g_lock = PLAT_MUTEX_INIT;
 static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllocateInfo *info,
                                                   const VkAllocationCallbacks *cb, VkDeviceMemory *mem) {
     static int64_t n_slow, ns_all, bytes_all;
+    // With VK_EXT_memory_priority on, VMA chains the priority its create info holds to every dedicated allocation and
+    // every block of a pool, and one that asks for none holds 0.0: the first memory the driver would move out of VRAM.
+    // Back to Vulkan's default 0.5, which every block had before (vk_mem_prio.c: never 0.0). The chain is VMA's own,
+    // built on its stack for this call, so writing through the const is safe.
+    if (g_vk.has_memory_priority)
+        for (const VkBaseInStructure *p = info->pNext; p; p = p->pNext)
+            if (p->sType == VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT &&
+                ((const VkMemoryPriorityAllocateInfoEXT *)p)->priority <= 0.0f)
+                ((VkMemoryPriorityAllocateInfoEXT *)(uintptr_t)p)->priority = 0.5f;
     uint64_t t0 = plat_now_ns();
     VkResult r = vkAllocateMemory(d, info, cb, mem);
     int64_t dt = (int64_t)(plat_now_ns() - t0);
@@ -134,20 +156,28 @@ static int create_instance(void) {
 
 // VK_EXT_external_memory_host is optional (has_emh): pools are shadowed by default and imported only when a shadow
 // does not fit (vk_mem_back.c import_pool). Turnip (Adreno, Mesa 25-27) does not offer it.
-static const char *const k_required_ext[] = {
-    VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME, VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME};
+// VK_EXT_depth_clip_control is optional too (has_depth_clip_control): without it the vertex and mesh shaders convert
+// NVN's -1..1 depth themselves (vk_spirv_depth.c). Honeykrisp (Mesa 26.3.1, Apple M2) does not offer it, and with it
+// required the M2 was skipped for llvmpipe (26/11/2026).
+static const char *const k_required_ext[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
 
-// Name of the first missing required extension, or NULL.
-static const char *missing_required(VkPhysicalDevice pd) {
+// Appends name to the comma-separated list in buf
+static void list_add(char *buf, size_t size, const char *name) {
+    size_t l = strlen(buf);
+    snprintf(buf + l, size - l, "%s%s", l ? ", " : "", name);
+}
+
+// Every missing required extension in miss ("a, b"; empty: none), so that one run names all a driver lacks
+static int missing_required(VkPhysicalDevice pd, char *miss, size_t size) {
     uint32_t n = 0;
     vkEnumerateDeviceExtensionProperties(pd, NULL, &n, NULL);
     VkExtensionProperties *e = calloc(n ? n : 1, sizeof *e);
     vkEnumerateDeviceExtensionProperties(pd, NULL, &n, e);
-    const char *miss = NULL;
-    for (size_t i = 0; i < sizeof k_required_ext / sizeof *k_required_ext && !miss; i++)
-        if (!has_ext(e, n, k_required_ext[i])) miss = k_required_ext[i];
+    miss[0] = 0;
+    for (size_t i = 0; i < sizeof k_required_ext / sizeof *k_required_ext; i++)
+        if (!has_ext(e, n, k_required_ext[i])) list_add(miss, size, k_required_ext[i]);
     free(e);
-    return miss;
+    return miss[0] != 0;
 }
 
 // Graphics+compute family that can present to the window.
@@ -168,12 +198,12 @@ static int name_has(const char *s, const char *sub) {
 // pick_device's rules for device i, but the queue family (which needs the window to ask about presenting); shared with
 // the start screen's check (vk_gpu_report) so both say the same. want, name: MKW_GPU_INDEX and MKW_GPU_NAME.
 static VkGpuWhy gpu_why(VkPhysicalDevice pd, const VkPhysicalDeviceProperties *p, uint32_t i, int want, const char *name,
-                        const char **ext) {
-    *ext = NULL;
+                        char *ext, size_t ext_size) {
+    ext[0] = 0;
     if (want >= 0 && (int)i != want) return VK_GPU_SKIPPED;
     if (name && *name && !name_has(p->deviceName, name)) return VK_GPU_SKIPPED;
     if (p->apiVersion < VK_API_VERSION_1_3) return VK_GPU_OLD;
-    if ((*ext = missing_required(pd))) return VK_GPU_EXT;
+    if (missing_required(pd, ext, ext_size)) return VK_GPU_EXT;
     return VK_GPU_OK;
 }
 
@@ -203,13 +233,15 @@ void vk_gpu_report(VkInstance inst, VkGpuReport *r) {
         vkGetPhysicalDeviceProperties(pd[i], &p);
         snprintf(g->name, sizeof g->name, "%s", p.deviceName);
         g->api = p.apiVersion, g->type = p.deviceType;
+        g->vendor = p.vendorID, g->device = p.deviceID;
+        memcpy(g->cache_uuid, p.pipelineCacheUUID, VK_UUID_SIZE);
         if (p.apiVersion >= VK_API_VERSION_1_2) {   // the driver's name and version (Mesa's release, NVIDIA's)
             VkPhysicalDeviceDriverProperties dp = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
             VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &dp};
             vkGetPhysicalDeviceProperties2(pd[i], &p2);
             snprintf(g->driver, sizeof g->driver, "%s %s", dp.driverName, dp.driverInfo);
         }
-        g->why = gpu_why(pd[i], &p, i, want, name, &g->ext);
+        g->why = gpu_why(pd[i], &p, i, want, name, g->ext, sizeof g->ext);
         if (g->why == VK_GPU_OK) {
             uint32_t nq = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(pd[i], &nq, NULL);
@@ -258,11 +290,11 @@ static int pick_device(void) {
         vkGetPhysicalDeviceProperties(pd[i], &p);
         rt_log("vk: gpu %u: %s (type %d, api %u.%u.%u)", i, p.deviceName, (int)p.deviceType, VK_API_VERSION_MAJOR(p.apiVersion),
                VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion));
-        const char *miss;
-        VkGpuWhy why = gpu_why(pd[i], &p, i, want, name, &miss);
+        char miss[VK_GPU_EXT_MAX];
+        VkGpuWhy why = gpu_why(pd[i], &p, i, want, name, miss, sizeof miss);
         if (why == VK_GPU_SKIPPED) continue;
         if (why == VK_GPU_OLD) { rt_log("vk: gpu %u skipped: Vulkan below 1.3", i); continue; }
-        if (why == VK_GPU_EXT) { rt_log("vk: gpu %u skipped: missing extension %s", i, miss); continue; }
+        if (why == VK_GPU_EXT) { rt_log("vk: gpu %u skipped: missing extensions %s", i, miss); continue; }
         uint32_t nq = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(pd[i], &nq, NULL);
         VkQueueFamilyProperties *qp = calloc(nq ? nq : 1, sizeof *qp);
@@ -298,6 +330,11 @@ static int pick_device(void) {
         }
     free(qp);
     rt_log("vk: using gpu %d: %s", best, g_vk.props.deviceName);
+    // the driver before the memory mode (vk_mem_log.c: shadow storage by driver); vk_caps_init reads it again
+    VkPhysicalDeviceDriverProperties drv = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &drv};
+    vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
+    vk_caps.driver_id = drv.driverID;
     vk_mem_class_log(&g_vk.props, &g_vk.mem_props);
     return 1;
 }
@@ -322,16 +359,35 @@ typedef struct {
     VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused;
     VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT fsi;
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl;
+    VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR unified;
     VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT fbl;
     VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
     VkPhysicalDeviceMapMemoryPlacedFeaturesEXT placed;
     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR pexe;
     VkPhysicalDevicePresentIdFeaturesKHR presentid;
+    VkPhysicalDeviceAntiLagFeaturesAMD antilag;
     VkPhysicalDeviceOpticalFlowFeaturesNV oflow;
     VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR compute_derivatives;
+    VkPhysicalDeviceDescriptorBufferFeaturesEXT descriptor_buffer;   // FSR 4's Linux library (fsr4_device_exts)
     VkPhysicalDeviceComputeOccupancyPriorityFeaturesNV occ;
     VkPhysicalDevicePresentWaitFeaturesKHR pwait;
+    VkPhysicalDeviceMemoryPriorityFeaturesEXT prio;
+    VkPhysicalDevicePageableDeviceLocalMemoryFeaturesEXT pageable;
+    VkPhysicalDeviceMaintenance6FeaturesKHR m6;
 } FeatureChain;
+
+// FSR 4's Linux library (vk_tmp_ffx.cpp; fsr4-vk is one) records with descriptor buffers, and its "Auto" and "INT8"
+// entries use linear compute derivatives. Both only when fsr4 is asked for at the start and the library is found
+// (wants: vk_tmp_fsr4_wants_device_exts, one rule for both) and the GPU has them: every other device keeps main's
+// extensions, and fsr4 chosen later applies at the next start. This widens the older rule of the derivatives,
+// "source-provider experiments only" (ffx_library: MKW_FFX_LIBRARY or MKW_FFX_FG_LIBRARY), for that one case;
+// MKW_FFX_COMPUTE_DERIV=0 (deriv_off) keeps them off for both. Returns whether FSR 4's rule held.
+static int fsr4_device_exts(int wants, int ffx_library, int has_descriptor_buffer_ext, int has_derivatives_ext,
+                            int deriv_off, int *descriptor_buffer, int *derivatives) {
+    *descriptor_buffer = wants && has_descriptor_buffer_ext;
+    *derivatives = (wants || ffx_library) && has_derivatives_ext && !deriv_off;
+    return wants != 0;
+}
 
 static int create_device(void) {
     uint32_t ne = 0;
@@ -350,19 +406,39 @@ static int create_device(void) {
     CHAIN(f11, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
     CHAIN(f12, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
     CHAIN(f13, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
-    CHAIN(clip, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT);
 #define OPTIONAL_EXT(flag, name, member, stype) do { \
         if (has_ext(ep, ne, name)) { g_vk.flag = 1; ext[n_ext++] = name; CHAIN(member, stype); } } while (0)
+    // NVN's -1..1 depth: negativeOneToOne where the driver has it, else converted in the shaders (vk_spirv_depth.c).
+    // MKW_DEPTH_CLIP_CONTROL=0 takes the conversion where the extension is there too (to compare the two).
+    {
+        const char *e = cfg_get("MKW_DEPTH_CLIP_CONTROL");
+        int use = 1;
+        if (e && *e && strcmp(e, "0") && strcmp(e, "1"))
+            rt_log("vk: MKW_DEPTH_CLIP_CONTROL=%s is not 0 or 1: ignored, the extension is used where offered", e);
+        else if (e && !strcmp(e, "0")) use = 0;
+        if (use)
+            OPTIONAL_EXT(has_depth_clip_control, VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME, clip,
+                         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT);
+    }
     // Recent DXC gives the SDK's SPD QuadReadAcross operations explicit linear compute-quad semantics. Keep the
     // optional capability confined to source-provider experiments; ordinary shipped provider/device defaults stay.
+    // FSR 4 on Linux asked for at the start is the one other case (fsr4_device_exts).
     const char *ffx_library = cfg_get("MKW_FFX_FG_LIBRARY");
     if (!ffx_library || !*ffx_library) ffx_library = cfg_get("MKW_FFX_LIBRARY");
     const char *compute_derivatives = cfg_get("MKW_FFX_COMPUTE_DERIV");
-    if (ffx_library && *ffx_library && !(compute_derivatives && !strcmp(compute_derivatives,"0")) &&
-        has_ext(ep, ne, VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME)) {
-        has_compute_derivatives = 1;
+    int fsr4_db = 0;
+    const int fsr4_start = fsr4_device_exts(
+        vk_tmp_fsr4_wants_device_exts(), ffx_library && *ffx_library,
+        has_ext(ep, ne, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME),
+        has_ext(ep, ne, VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME),
+        compute_derivatives && !strcmp(compute_derivatives, "0"), &fsr4_db, &has_compute_derivatives);
+    if (has_compute_derivatives) {
         ext[n_ext++] = VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME;
         CHAIN(compute_derivatives, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_SHADER_DERIVATIVES_FEATURES_KHR);
+    }
+    if (fsr4_db) {
+        ext[n_ext++] = VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME;
+        CHAIN(descriptor_buffer, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_FEATURES_EXT);
     }
     OPTIONAL_EXT(has_custom_border_color, VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME, cbc, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT);
     OPTIONAL_EXT(has_eds, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME, eds, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT);
@@ -391,6 +467,9 @@ static int create_device(void) {
     // Ryujinx's SPIR-V declares fragment shader interlock whenever the host reports it (vk_pipeline.c spirv_fixup).
     OPTIONAL_EXT(has_fragment_shader_interlock, VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, fsi,
                  VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_INTERLOCK_FEATURES_EXT);
+    // GENERAL as efficient as the other layouts: then depth targets stay in it (VkCtx.depth_layout)
+    OPTIONAL_EXT(has_unified_layouts, VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME, unified,
+                 VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR);
     // Feedback loops (vk.h VkCtx.feedback): the layout, and barriers inside dynamic rendering
     int has_fbl = 0, has_lr = 0;
     if (has_ext(ep, ne, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME) &&
@@ -403,10 +482,16 @@ static int create_device(void) {
     }
     // Placed maps (vk_memory.c placed_pool): MKW_VK_PLACED=1 only, an experiment. The write watch (userfaultfd,
     // PAGEMAP_SCAN) does not see writes into the driver's mapping, so every page there counts as written and its
-    // textures would be uploaded again at every check.
-    int has_placed = 0;
+    // textures would be uploaded again at every check. Not with host pages larger than 4 KiB: a pool's map replaces its
+    // 4 KiB pages, and a host page shared with a neighbour would take the neighbour's bytes along (plat_page_size).
+    int has_placed = 0, want_placed = cfg_get("MKW_VK_PLACED") && atoi(cfg_get("MKW_VK_PLACED"));
+    if (want_placed && plat_page_size() != 0x1000) {
+        rt_log("vk: MKW_VK_PLACED off: host pages of %llu KiB (placed maps need 4)",
+               (unsigned long long)(plat_page_size() >> 10));
+        want_placed = 0;
+    }
     if (has_ext(ep, ne, VK_EXT_MAP_MEMORY_PLACED_EXTENSION_NAME) && has_ext(ep, ne, VK_KHR_MAP_MEMORY_2_EXTENSION_NAME) &&
-        cfg_get("MKW_VK_PLACED") && atoi(cfg_get("MKW_VK_PLACED"))) {
+        want_placed) {
         has_placed = 1;
         ext[n_ext++] = VK_EXT_MAP_MEMORY_PLACED_EXTENSION_NAME;
         ext[n_ext++] = VK_KHR_MAP_MEMORY_2_EXTENSION_NAME;
@@ -426,7 +511,22 @@ static int create_device(void) {
     } else {
         rt_log("vk: no VK_EXT_external_memory_host: a pool whose shadow does not fit cannot be imported");
     }
+    // maintenance6 for uncompressed views over every layer of a BC image (vk_astc.c direct store).
+    OPTIONAL_EXT(has_maint6, VK_KHR_MAINTENANCE_6_EXTENSION_NAME, m6, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_6_FEATURES_KHR);
     if (has_ext(ep, ne, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) { g_vk.has_memory_budget = 1; ext[n_ext++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME; }
+    // Memory priorities (vk_mem_prio.c), unless MKW_VK_MEM_PRIORITY=0: which blocks stay in VRAM when it is full, and
+    // with pageable memory (which needs the first) a block's priority can change later.
+    const char *mp = cfg_get("MKW_VK_MEM_PRIORITY");
+    if (!(mp && !strcmp(mp, "0")) && has_ext(ep, ne, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME)) {
+        g_vk.has_memory_priority = 1;
+        ext[n_ext++] = VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME;
+        CHAIN(prio, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PRIORITY_FEATURES_EXT);
+        if (has_ext(ep, ne, VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY_EXTENSION_NAME)) {
+            g_vk.has_pageable = 1;
+            ext[n_ext++] = VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY_EXTENSION_NAME;
+            CHAIN(pageable, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PAGEABLE_DEVICE_LOCAL_MEMORY_FEATURES_EXT);
+        }
+    }
     if (g_vk.has_colorspace && has_ext(ep, ne, VK_EXT_HDR_METADATA_EXTENSION_NAME)) {
         g_vk.has_hdr_metadata = 1;
         ext[n_ext++] = VK_EXT_HDR_METADATA_EXTENSION_NAME;
@@ -469,6 +569,13 @@ static int create_device(void) {
             if (rfx_start && n_ext < 46)
                 g_vk.low_latency2_spec = ep[i].specVersion, ext[n_ext++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
         }
+    // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag only with MKW_ANTILAG on at start, as Reflex's extension: RADV
+    // implements it itself since Mesa 26.3, and what enabling it costs every AMD player's submits with the row off
+    // was not measured (PR 1209 review). Turned on later in the menu: after a restart.
+    g_vk.anti_lag_have = has_ext(ep, ne, VK_AMD_ANTI_LAG_EXTENSION_NAME);
+    if (!strcmp(cfg_value("MKW_ANTILAG"), "on") && n_ext < 46)
+        OPTIONAL_EXT(has_anti_lag, VK_AMD_ANTI_LAG_EXTENSION_NAME, antilag,
+                     VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD);
     // VK_KHR_present_id and present_wait as in main: only for what reads them (Reflex's markers, the vblank clock of
     // frame generation in gfx_present.c, MKW_LATENCY), never for every player; RADV hung on present waits (#43, #50).
     const char *pl = cfg_get("MKW_PHASE_LOCK");
@@ -493,6 +600,17 @@ static int create_device(void) {
                has_compute_derivatives, c->compute_derivatives.computeDerivativeGroupLinear,
                c->compute_derivatives.computeDerivativeGroupQuads);
     vk_caps_features(&c->f2.features);
+    // FSR 4's descriptor buffers: descriptorBuffer only, which needs bufferDeviceAddress (buffers are found by their
+    // address). Capture-replay is for capture tools; the image-layout-ignored and push-descriptor members are left
+    // off: fsr4-vk 4.1.1 and 4.1.2 upscale without them (--probe-fsr4 on RADV, RX 7900 XTX, 08/12/2026).
+    if (fsr4_db) {
+        c->descriptor_buffer.descriptorBufferCaptureReplay = VK_FALSE;
+        c->descriptor_buffer.descriptorBufferImageLayoutIgnored = VK_FALSE;
+        c->descriptor_buffer.descriptorBufferPushDescriptors = VK_FALSE;
+        if (!c->f12.bufferDeviceAddress) c->descriptor_buffer.descriptorBuffer = VK_FALSE;
+    }
+    const int fsr4_db_on = fsr4_db && c->descriptor_buffer.descriptorBuffer;
+    const int fsr4_linear = has_compute_derivatives && c->compute_derivatives.computeDerivativeGroupLinear;
     if (gpl_link) {
         VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT gp = {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT};
@@ -507,21 +625,38 @@ static int create_device(void) {
         rt_log("vk: mesh shaders: %s", g_vk.has_mesh ? "task and mesh" : "not supported, task/mesh draws are skipped");
     }
     const VkPhysicalDeviceFeatures *h = &c->f2.features;
-    const char *miss = NULL;
-    if (!c->f12.timelineSemaphore) miss = "timelineSemaphore";
-    else if (!c->f12.drawIndirectCount) miss = "drawIndirectCount";   // MultiDrawElementsIndirectCount
-    else if (!c->f13.dynamicRendering) miss = "dynamicRendering";
-    else if (!c->f13.synchronization2) miss = "synchronization2";
-    else if (!c->f13.shaderDemoteToHelperInvocation) miss = "shaderDemoteToHelperInvocation";   // KILL (sm86 core.py)
-    else if (!h->shaderStorageImageWriteWithoutFormat) miss = "shaderStorageImageWriteWithoutFormat";
-    else if (!c->clip.depthClipControl) miss = "depthClipControl";
-    else if (!h->shaderInt64) miss = "shaderInt64";
-    else if (!h->samplerAnisotropy) miss = "samplerAnisotropy";
-    else if (!h->independentBlend) miss = "independentBlend";
-    else if (!h->geometryShader) miss = "geometryShader";
-    else if (!h->textureCompressionBC) miss = "textureCompressionBC";
-    if (miss) { rt_log("vk: required feature missing on %s: %s", g_vk.props.deviceName, miss); free(c); return 0; }
+    // Every missing one at once, so that one run names all a driver lacks
+    char miss[512] = "";
+    if (!c->f12.timelineSemaphore) list_add(miss, sizeof miss, "timelineSemaphore");
+    if (!c->f12.drawIndirectCount) list_add(miss, sizeof miss, "drawIndirectCount");   // MultiDrawElementsIndirectCount
+    if (!c->f13.dynamicRendering) list_add(miss, sizeof miss, "dynamicRendering");
+    if (!c->f13.synchronization2) list_add(miss, sizeof miss, "synchronization2");
+    if (!c->f13.shaderDemoteToHelperInvocation) list_add(miss, sizeof miss, "shaderDemoteToHelperInvocation");   // KILL (sm86 core.py)
+    if (!h->shaderStorageImageWriteWithoutFormat) list_add(miss, sizeof miss, "shaderStorageImageWriteWithoutFormat");
+    if (!h->shaderInt64) list_add(miss, sizeof miss, "shaderInt64");
+    if (!h->samplerAnisotropy) list_add(miss, sizeof miss, "samplerAnisotropy");
+    if (!h->independentBlend) list_add(miss, sizeof miss, "independentBlend");
+    if (!h->geometryShader) list_add(miss, sizeof miss, "geometryShader");
+    if (!h->textureCompressionBC) list_add(miss, sizeof miss, "textureCompressionBC");
+    if (miss[0]) { rt_log("vk: required features missing on %s: %s", g_vk.props.deviceName, miss); free(c); return 0; }
+    if (g_vk.has_depth_clip_control && !c->clip.depthClipControl) g_vk.has_depth_clip_control = 0;
+    rt_log("vk: depth -1..1 (NVN NEAR_IS_MINUS_W): %s", g_vk.has_depth_clip_control
+               ? "by VK_EXT_depth_clip_control (negativeOneToOne)"
+               : "converted in the vertex and mesh shaders, z = (z + w) / 2 (no VK_EXT_depth_clip_control, or "
+                 "MKW_DEPTH_CLIP_CONTROL=0)");
     if (g_vk.has_present_id && !c->presentid.presentId) g_vk.has_present_id = 0;
+    if (g_vk.has_anti_lag && !c->antilag.antiLag) g_vk.has_anti_lag = 0;
+    if (g_vk.has_memory_priority && !c->prio.memoryPriority) g_vk.has_memory_priority = 0;
+    if (g_vk.has_maint6 && !c->m6.maintenance6) g_vk.has_maint6 = 0;
+    if (g_vk.has_maint6) {
+        VkPhysicalDeviceMaintenance6PropertiesKHR m6p = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_6_PROPERTIES_KHR};
+        VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &m6p};
+        vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
+        g_vk.has_block_view_layers = m6p.blockTexelViewCompatibleMultipleLayers;
+    }
+    rt_log("vk: maintenance6 %s, block-texel views over layers %s", g_vk.has_maint6 ? "on" : "off",
+           g_vk.has_block_view_layers ? "yes" : "no");
+    if (g_vk.has_pageable && (!g_vk.has_memory_priority || !c->pageable.pageableDeviceLocalMemory)) g_vk.has_pageable = 0;
     if (g_vk.has_occupancy && !c->occ.computeOccupancyPriority) g_vk.has_occupancy = 0;
     if (g_vk.has_present_wait && (!c->pwait.presentWait || !g_vk.has_present_id)) g_vk.has_present_wait = 0;
     g_vk.has_buffer_device_address = c->f12.bufferDeviceAddress;
@@ -542,8 +677,20 @@ static int create_device(void) {
                : g_vk.feedback == VK_FEEDBACK_RESTART ? "pass restart + full barrier" : "off (MKW_FEEDBACK=0)",
                has_fbl && c->fbl.attachmentFeedbackLoopLayout, has_lr && c->lr.dynamicRenderingLocalRead);
     }
+    if (g_vk.has_unified_layouts && !c->unified.unifiedImageLayouts) g_vk.has_unified_layouts = 0;
+    {
+        const char *e = cfg_get("MKW_DEPTH_LAYOUT");
+        int automatic = !e || !*e || !strcmp(e, "auto");
+        g_vk.depth_layout = g_vk.feedback == VK_FEEDBACK_OFF ? 0
+                          : automatic ? !g_vk.has_unified_layouts : rt_knob("DEPTH_LAYOUT", "auto");
+        static const char *const how[] = {"GENERAL", "DEPTH_STENCIL_ATTACHMENT_OPTIMAL while their passes last",
+                                          "optimal in the B blocks", "optimal in the A blocks"};
+        rt_log("vk: depth targets in %s (MKW_DEPTH_LAYOUT=%s; unified image layouts %d, feedback loops %s)",
+               how[g_vk.depth_layout], automatic ? "auto" : e, g_vk.has_unified_layouts,
+               g_vk.feedback == VK_FEEDBACK_OFF ? "off" : "on");
+    }
 
-    float prio = 1.0f, prios[2] = {1.0f, 1.0f};
+    float prio = 1.0f, prios[2] = {1.0f, 1.0f}, clk_prio = 0.0f;
     // Frame generation's work (its copies aside), its blits and its presents go to a second queue of the graphics
     // family (vk_framegen.c): on the game's queue each game submission waited behind the last frame's generation
     // (1.8-2.4 ms of GPU at 4K), and the game's fence waits pushed 4 % of its frames past 20 ms (ab-flip0, 15/11/2026).
@@ -551,6 +698,7 @@ static int create_device(void) {
     // start (MKW_FG_QUEUE=1 forces it, =0 never): without it the device keeps main's one queue.
     uint32_t gq = 1;
     g_vk.of_family = VK_QUEUE_FAMILY_IGNORED;
+    g_vk.clk_family = VK_QUEUE_FAMILY_IGNORED;
     {
         uint32_t nf = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(g_vk.phys, &nf, NULL);
@@ -565,6 +713,15 @@ static int create_device(void) {
                 if (qp[i].queueCount && (qp[i].queueFlags & VK_QUEUE_OPTICAL_FLOW_BIT_NV)) { g_vk.of_family = i; break; }
         }
         if (g_vk.of_family == VK_QUEUE_FAMILY_IGNORED) g_vk.has_oflow = 0;
+#ifdef _WIN32
+        for (uint32_t i = 0; i < nf; i++)
+            if (qp[i].queueCount && (qp[i].queueFlags & VK_QUEUE_COMPUTE_BIT) &&
+                !(qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && i != g_vk.gfx_family && i != g_vk.xfer_family &&
+                i != g_vk.of_family) {
+                g_vk.clk_family = i;
+                break;
+            }
+#endif
         // MKW_FG_QUEUE_PRIO (0..1, default 0): the game's queue goes first where both have work. The game waits for
         // its GPU work inside its frame, so generation running beside it lengthened its frames; a made frame has
         // half a game frame to be ready
@@ -573,7 +730,7 @@ static int create_device(void) {
         if (prios[1] < 0.0f) prios[1] = 0.0f;
         if (prios[1] > 1.0f) prios[1] = 1.0f;
     }
-    VkDeviceQueueCreateInfo qi[3] = {
+    VkDeviceQueueCreateInfo qi[4] = {
         {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = g_vk.gfx_family, .queueCount = gq,
          .pQueuePriorities = prios}};
     uint32_t nqi = 1;
@@ -585,14 +742,31 @@ static int create_device(void) {
     if (g_vk.has_oflow && g_vk.of_family != g_vk.gfx_family && g_vk.of_family != g_vk.xfer_family)
         qi[nqi++] = (VkDeviceQueueCreateInfo){.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
             .queueFamilyIndex = g_vk.of_family, .queueCount = 1, .pQueuePriorities = &prio};
-    VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &c->f2, .queueCreateInfoCount = nqi,
+    if (g_vk.clk_family != VK_QUEUE_FAMILY_IGNORED)
+        qi[nqi++] = (VkDeviceQueueCreateInfo){.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+            .queueFamilyIndex = g_vk.clk_family, .queueCount = 1, .pQueuePriorities = &clk_prio};
+    VkDeviceDeviceMemoryReportCreateInfoEXT *mr =
+        vk_memreport_setup(has_ext(ep, ne, VK_EXT_DEVICE_MEMORY_REPORT_EXTENSION_NAME), ext, &n_ext, &tail);
+    if (mr) mr->pNext = &c->f2;
+    VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = mr ? (void *)mr : (void *)&c->f2,
+                             .queueCreateInfoCount = nqi,
                              .pQueueCreateInfos = qi, .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext};
     vk_guard_gpu_ok();
     VkResult r = vkCreateDevice(g_vk.phys, &di, NULL, &g_vk.device);
     free(c);
     if (r != VK_SUCCESS) { rt_log("vk: vkCreateDevice failed (%d)", (int)r); return 0; }
+    if (fsr4_start) {
+        vk_tmp_fsr4_device_caps(fsr4_db_on, fsr4_linear);
+        rt_log("vk: FSR 4 asked for at the start, its library found: descriptor buffers %s, linear compute derivatives "
+               "%s", fsr4_db_on ? "on" : "off (the GPU lacks them)", fsr4_linear ? "on" : "off");
+    }
+    if (g_vk.has_pageable)
+        g_vk.set_memory_priority =
+            (PFN_vkSetDeviceMemoryPriorityEXT)vkGetDeviceProcAddr(g_vk.device, "vkSetDeviceMemoryPriorityEXT");
+    if (!g_vk.set_memory_priority) g_vk.has_pageable = 0;
+    rt_log("vk: memory priority %s, pageable %s (MKW_VK_MEM_PRIORITY%s%s)", g_vk.has_memory_priority ? "on" : "off",
+           g_vk.has_pageable ? "on" : "off", mp && *mp ? "=" : "", mp && *mp ? mp : "");
     vk_lat_device(g_vk.device, g_vk.has_present_wait);   // MKW_LATENCY's waiter (vk_latency.c)
-    vk_pstate_init(g_vk.phys);
     vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 0, &g_vk.gfx_queue);
     g_vk.fg_queue = g_vk.gfx_queue;
     if (gq == 2) vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 1, &g_vk.fg_queue);
@@ -603,6 +777,8 @@ static int create_device(void) {
         vkGetDeviceQueue(g_vk.device, g_vk.of_family, 0, &g_vk.of_queue);
         rt_log("vk: hardware optical-flow queue family %u (MKW_FG_NVOF)", g_vk.of_family);
     }
+    if (g_vk.clk_family != VK_QUEUE_FAMILY_IGNORED)
+        vkGetDeviceQueue(g_vk.device, g_vk.clk_family, 0, &g_vk.clk_queue);
 
     VkPhysicalDeviceExternalMemoryHostPropertiesEXT emh = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT};
     VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &emh};
@@ -615,7 +791,8 @@ static int create_device(void) {
     VmaAllocatorCreateInfo ai = {.physicalDevice = g_vk.phys, .device = g_vk.device, .instance = g_vk.instance,
                                  .vulkanApiVersion = VK_API_VERSION_1_3,
                                  .flags = (g_vk.has_buffer_device_address ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT : 0) |
-                                          (g_vk.has_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0),
+                                          (g_vk.has_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0) |
+                                          (g_vk.has_memory_priority ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT : 0),
                                  .pDeviceMemoryCallbacks = vk_headroom_callbacks()};
     static const VmaVulkanFunctions vf = {.vkAllocateMemory = timed_alloc};   // the rest from VMA's static imports
     ai.pVulkanFunctions = &vf;
@@ -646,6 +823,7 @@ static int create_device(void) {
         lim = lim_ram;
     }
     if (lim && atoll(lim) > 0) {
+        g_vk.mem_cap_mib = (uint64_t)atoll(lim);   // the integrated GPU's tile slots follow it (vk_default_sparse_mib)
         VkDeviceSize total = 0, cap = (VkDeviceSize)atoll(lim) << 20;
         int discrete = dp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
         uint32_t counted = 0;   // the heaps the cap is split over
@@ -708,12 +886,14 @@ static long g_errors_total;     // outlives the device so the probe can print it
 static void destroy_all(void) {
     gfx_window_release_vk();
     vk_rfx_shutdown();
+    vk_al_shutdown();
+    vk_pstate_shutdown();
     if (g_vk.device) vkDeviceWaitIdle(g_vk.device);
     if (g_vk.device) vk_astc_release(), vk_crumbs_release(), vk_tmp_shutdown();
     if (g_vk.timeline) vkDestroySemaphore(g_vk.device, g_vk.timeline, NULL);
     vk_headroom_stop();
+    vk_sparse_shutdown();   // before the texture pool: tile blocks may be in its free space (vk_sparse.c)
     vk_tex_pool_stop();
-    vk_sparse_shutdown();
     if (g_vk.vma) vmaDestroyAllocator(g_vk.vma);
     if (g_vk.device) vkDestroyDevice(g_vk.device, NULL);
     if (g_vk.messenger) {
@@ -733,8 +913,8 @@ int vk_init(void) {
     if (!g_ready) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
-            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_tmp_device_init(),
-            vk_rfx_init(g_vk.low_latency2_spec);
+            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
+            vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_pstate_init(g_vk.phys);
         else destroy_all();
     }
     int ok = g_ready;

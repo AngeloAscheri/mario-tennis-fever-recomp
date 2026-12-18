@@ -16,13 +16,17 @@
 //                        (vk_mem_relieve), with the vram line before and after
 //   heap                 the C heap (in use, free, mapped) and the process's resident memory, then the same after
 //                        plat_heap_trim: how much of the runtime's and the driver's malloc is free space kept
-//   vram                 the "mem: vram" line now: what holds device-local memory (vk_mem_log.c, MKW_VRAM_LOG)
+//   vram                 the "mem: vram" line now: what holds device-local memory (vk_mem_log.c, MKW_VRAM_LOG), and
+//                        whether the driver counts it at or past its budget (vk_headroom.c vk_vram_full)
+//   menu [DIR]           the menu opens at the next frame and each tab's last frame goes to DIR as MKW_MENU_TEST's
 //   focus 0|1            the window lost (0) or took (1) the focus, as the window system reports it
 //   seq                  the game's active sequence nodes (MKW_SEQ_WATCH, seqwatch.c)
 //   capture DIR [N]      the next N presented frames (2) as a capture for mkw --replay (runtime/gfx/cap; MKW_CAPTURE=1)
 //   pause | step [N] | resume   the game stops on its next frame, goes N frames on (1) and stops, runs again (freeze.c)
 //   set KEY VALUE        a live setting as the menu sets it (cfg_set, MKW_ prefixed), not saved to mkw.ini
 //   drawstacks [N]       the draws of the next N frames (1) counted by guest call stack and depth target (nvn_dstk.c)
+//   exit                 the run ends at its next present as MKW_SEQ_EXIT ends it, logs and per-frame rows written
+//   restart              the menus' Restart game: the game ends as the window's close ends it and starts again
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +43,9 @@
 #include "vk.h"
 #include "vk_exec.h"
 #include "platform/platform.h"
+
+int vk_vram_full(void);      // vk_headroom.c
+void menu_test_now(void);    // ui/menu/menu.cpp
 
 void ctl_run(char *line) {
     char *nl = strpbrk(line, "\r\n");
@@ -83,7 +90,7 @@ void ctl_run(char *line) {
         if (sscanf(arg, "%llx %llx %399s", &a, &n, path) != 3 || !(o = fopen(path, "wb"))) {
             rt_log("ctl: mem %s: needs ADDR SIZE PATH (hex) and a writable path", arg);
         } else {
-            mem_commit_range(a, n);   // a large fwrite hands the buffer to the kernel (Windows' lazy commit)
+            mem_io_read(a, n);   // a large fwrite hands the buffer to the kernel: committed, no trapped page
             size_t w = fwrite((const void *)(uintptr_t)a, 1, (size_t)n, o);   // guest addresses are host addresses
             fclose(o);
             rt_log("ctl: mem %#llx: %zu bytes to %s", a, w, path);
@@ -104,7 +111,12 @@ void ctl_run(char *line) {
         freeze_set(1, *arg ? atoll(arg) : 1);
     } else if (!strcmp(cmd, "vram")) {
         vram_log_now();   // vk_mem_log.c: what holds device-local memory, as MKW_VRAM_LOG's periodic line
-        rt_log("ctl: vram at frame %llu", (unsigned long long)frame);
+        rt_log("ctl: vram at frame %llu%s", (unsigned long long)frame,
+               vk_vram_full() ? ": full, at or past the driver's budget (the menu's note under the resolution)" : "");
+    } else if (!strcmp(cmd, "menu")) {
+        if (*arg) cfg_set("MKW_MENU_TEST_DIR", arg);
+        menu_test_now();
+        rt_log("ctl: menu walk from frame %llu", (unsigned long long)frame);
     } else if (!strcmp(cmd, "trim")) {
         // vk_mem_relieve, as when an allocation fails: released textures, then idle mirrored ones, then the GPU waited
         // for and what it held freed; the vram line before and after shows what went back
@@ -127,6 +139,12 @@ void ctl_run(char *line) {
         }
     } else if (!strcmp(cmd, "frame")) {
         rt_log("ctl: frame %llu", (unsigned long long)frame);
+    } else if (!strcmp(cmd, "exit")) {
+        rt_log("ctl: exit at the next present (frame %llu)", (unsigned long long)frame);
+        seqwatch_exit();
+    } else if (!strcmp(cmd, "restart")) {
+        rt_log("ctl: restart (Restart game) at frame %llu", (unsigned long long)frame);
+        gfx_window_request_restart();
     } else if (!strcmp(cmd, "focus") && (*arg == '0' || *arg == '1')) {
         gfx_window_focus_changed(*arg == '1');
         rt_log("ctl: focus %c at frame %llu", *arg, (unsigned long long)frame);
@@ -144,7 +162,15 @@ static void ctl_main(void *arg) {
     FILE *f = fopen(path, "r+");
     if (!f) { rt_log("ctl: cannot open %s (%s)", path, strerror(errno)); return; }
     char line[512];
-    while (fgets(line, sizeof line, f)) ctl_run(line);
+    while (fgets(line, sizeof line, f)) {
+        if (!strchr(line, '\n') && strlen(line) == sizeof line - 1) {   // longer than the buffer: its rest is no command
+            int c;
+            while ((c = fgetc(f)) != EOF && c != '\n') {}
+            rt_log("ctl: a line longer than %zu bytes, dropped", sizeof line - 2);
+            continue;
+        }
+        ctl_run(line);
+    }
     rt_log("ctl: %s closed", path);
 }
 
@@ -171,16 +197,24 @@ static void ctl_main(void *arg) {
         if (ConnectNamedPipe(p, NULL) || GetLastError() == ERROR_PIPE_CONNECTED) {
             char buf[512];
             size_t n = 0;
+            int skipping = 0;   // in a line longer than the buffer: dropped up to its end, none of it a command
             DWORD got;
             while (ReadFile(p, buf + n, (DWORD)(sizeof buf - 1 - n), &got, NULL) && got) {
                 buf[n += got] = 0;
                 char *s = buf, *nl;
-                while ((nl = strchr(s, '\n'))) *nl = 0, ctl_run(s), s = nl + 1;
+                while ((nl = strchr(s, '\n'))) {
+                    *nl = 0;
+                    if (!skipping) ctl_run(s);
+                    skipping = 0, s = nl + 1;
+                }
                 n = strlen(s);
                 memmove(buf, s, n + 1);
-                if (n == sizeof buf - 1) n = 0;   // a line longer than the buffer: dropped
+                if (n == sizeof buf - 1) {
+                    if (!skipping) rt_log("ctl: a line longer than %zu bytes, dropped", sizeof buf - 2);
+                    n = 0, skipping = 1;
+                }
             }
-            if (n) ctl_run(buf);
+            if (n && !skipping) ctl_run(buf);
         }
         DisconnectNamedPipe(p);
         CloseHandle(p);

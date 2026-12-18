@@ -33,6 +33,35 @@ static uint32_t nslots;     // frz_lock: slots handed out (slot k is at (k - 1) 
 static int64_t nspilled;    // frz_lock: pages spilled now
 static volatile int64_t counts[4];   // pages spilled, of them all zero, filled by an access, filled by a thaw
 static uint8_t buf[FILL_PAGES * PAGE];   // frz_lock
+static int64_t hold_max_ns;   // the longest frz_lock hold of a spill chunk since mem_spill_hold_max took it
+
+// The file grows on the executable's volume, which can be the system disk with the game on another (#806: 1.8 GB free
+// on / with the game on an external drive, the desktop warning of 0 MiB): it stops growing while less than RESERVE
+// is free there (2 GiB), and the pages that would need a new slot stay in RAM. Checked once per STEP of growth.
+#define STEP (16ull << 20)
+static uint64_t reserve = 2048ull << 20;   // frz_lock
+static int64_t room;   // frz_lock: bytes the file may grow before the next check
+static int full;       // frz_lock: the last check found the volume below the reserve
+
+void mem_spill_reserve(uint64_t bytes) {
+    plat_mutex_lock(&frz_lock);
+    reserve = bytes, room = 0;
+    plat_mutex_unlock(&frz_lock);
+}
+
+static int grow_ok_locked(void) {
+    if (room > 0) return 1;
+    int64_t free = plat_file_fs_free(file);
+    int was = full;
+    full = free >= 0 && (uint64_t)free < reserve + STEP;
+    if (full != was)
+        rt_log(full ? "mem: spill file stops growing: %lld MiB free on its volume (keeps %llu MiB free)"
+                    : "mem: spill file grows again: %lld MiB free on its volume (keeps %llu MiB free)",
+               (long long)(free >> 20), (unsigned long long)(reserve >> 20));
+    if (full) return 0;
+    room = (int64_t)STEP;
+    return 1;
+}
 
 int mem_spill_on(void) {
     if (on >= 0) return on;
@@ -102,20 +131,30 @@ static int spill_run_locked(uint64_t a, uint64_t b) {
         return 0;
     }
     int64_t zeros = 0;
+    // Slots first, then one write per run of pages with consecutive slots (a page spilled for the first time takes
+    // the next slot, so a fresh run is one write, not one per page: frz_lock is held through it, and the game's
+    // faults wait on it).
     for (uint64_t q = a; q < b; q += PAGE) {
-        const uint8_t *src = (const uint8_t *)(uintptr_t)q;
         uint32_t *s = &slot[q / PAGE];
-        if (zero_page(src)) {
+        if (zero_page((const uint8_t *)(uintptr_t)q)) {
             *s = 0, zeros++;   // a slot it had stays unused: the file may hold a stale copy there, never read
             continue;
         }
-        if (!*s) *s = ++nslots;
-        if (plat_file_pwrite(file, src, PAGE, (uint64_t)(*s - 1) * PAGE) != (int64_t)PAGE) {
-            if (!plat_mem_protect(a, b - a, PLAT_PROT_RW)) rt_fatal("memory: undoing a spill at %#llx failed",
-                                                                   (unsigned long long)a);
-            memset(trapped + a / PAGE, 0, (b - a) / PAGE);
-            return 0;
+        if (!*s && grow_ok_locked()) *s = ++nslots, room -= (int64_t)PAGE;
+        if (!*s) goto undo;
+    }
+    for (uint64_t q = a; q < b;) {
+        uint32_t s = slot[q / PAGE];
+        if (!s) {
+            q += PAGE;
+            continue;
         }
+        uint64_t k = 1;
+        while (q + k * PAGE < b && k < 4096 && slot[q / PAGE + k] == s + k) k++;
+        if (plat_file_pwrite(file, (const void *)(uintptr_t)q, (uint32_t)(k * PAGE), (uint64_t)(s - 1) * PAGE) !=
+            (int64_t)(k * PAGE))
+            goto undo;
+        q += k * PAGE;
     }
     if (!plat_mem_protect(a, b - a, PLAT_PROT_NONE) || !plat_mem_drop(a, b - a))
         rt_fatal("memory: spilling %#llx+%#llx failed", (unsigned long long)a, (unsigned long long)(b - a));
@@ -123,6 +162,11 @@ static int spill_run_locked(uint64_t a, uint64_t b) {
     plat_add64(&counts[0], (int64_t)((b - a) / PAGE));
     plat_add64(&counts[1], zeros);
     return 1;
+undo:
+    if (!plat_mem_protect(a, b - a, PLAT_PROT_RW)) rt_fatal("memory: undoing a spill at %#llx failed",
+                                                           (unsigned long long)a);
+    memset(trapped + a / PAGE, 0, (b - a) / PAGE);
+    return 0;
 }
 
 uint64_t mem_spill(uint64_t lo, uint64_t hi) {
@@ -132,6 +176,7 @@ uint64_t mem_spill(uint64_t lo, uint64_t hi) {
     for (uint64_t c = lo; c < hi; c += CHUNK_PAGES * PAGE) {
         uint64_t ce = hi - c > CHUNK_PAGES * PAGE ? c + CHUNK_PAGES * PAGE : hi;
         plat_mutex_lock(&frz_lock);
+        uint64_t t0 = plat_now_ns();
         mem_thaw_regions_locked(c, ce - c);   // a frozen region is read-only as a whole: its thaw would undo the spill
         for (uint64_t x = c, y; x < ce; x = y) {
             if (plat_mem_state(x, ce, &y) != PLAT_PROT_RW) continue;
@@ -142,10 +187,15 @@ uint64_t mem_spill(uint64_t lo, uint64_t hi) {
                 if (a < b && spill_run_locked(a, b)) done += b - a;
             }
         }
+        uint64_t held = plat_now_ns() - t0;
         plat_mutex_unlock(&frz_lock);
+        if (held > (uint64_t)__atomic_load_n(&hold_max_ns, __ATOMIC_RELAXED))
+            __atomic_store_n(&hold_max_ns, (int64_t)held, __ATOMIC_RELAXED);
     }
     return done;
 }
+
+int64_t mem_spill_hold_max_us(void) { return __atomic_exchange_n(&hold_max_ns, 0, __ATOMIC_RELAXED) / 1000; }
 
 int64_t mem_spill_pages(void) { return __atomic_load_n(&nspilled, __ATOMIC_RELAXED); }
 

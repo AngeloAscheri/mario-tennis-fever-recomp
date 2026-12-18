@@ -12,12 +12,15 @@
 #include "cfg.h"
 #include "dispatch.h"
 #include "gfx.h"
+#include "hacks.h"
 #include "host.h"
+#include "input_wsys.h"
 #include "mkw_plugin.h"
 #include "mod_page_ui.h"
 #include "mod_settings.h"
 #include "plugin.h"
 #include "players.h"
+#include "ui_ext.h"
 #include "ui_text.h"
 #include "version.h"
 #include "platform/platform.h"
@@ -236,7 +239,7 @@ void plugins_input_filter(int player, uint64_t *buttons, int32_t sticks[4], int 
 }
 
 static void api_menu_open(int open) {
-    if ((menu_is_open() != 0) != (open != 0)) menu_toggle();
+    if ((menu_is_open() != 0) != (open != 0)) menu_toggle();   // opening: the holder's page (menu_redirect)
 }
 
 static struct { MkwFrameFn cb; void *user; int max_w, max_h; } frame_req;
@@ -295,9 +298,82 @@ static void api_quit(void) {
     gfx_window_request_close();
 }
 
+// ---- version 5: the overlay's textures and triangles are plugin_overlay.cpp's; its input, a key, its faults
+static int api_overlay_on_fault(MkwOverlayFn draw, void (*cb)(void *user), void *user) {
+    if (!in_init || !plugin_overlay_on_fault(draw, cb, user)) {
+        rt_log("plugin: overlay_on_fault refused: only from mkw_plugin_init, for a drawing overlay_set took");
+        return 0;
+    }
+    return 1;
+}
+
+static int api_key_state(int code) {
+    int n = 0;
+    const bool *held = SDL_GetKeyboardState(&n);   // SDL's scancodes are the USB HID usages
+    return code > 0 && code < n && held && held[code] && ikb_foreground();
+}
+
+// ---- version 6: the menu's settings are plugin_overlay.cpp's; the menu's keys first to a plugin's page (one entry
+// per plugin slot, as setting_get: the table has no context argument)
+static struct { int (*open)(void *user); void *user; } redirect[MAX_PLUGINS];   // __atomic_* access
+
+static void redirect_of(int i, int (*open)(void *user), void *user) {
+    __atomic_store_n(&redirect[i].user, user, __ATOMIC_RELAXED);
+    __atomic_store_n(&redirect[i].open, open, __ATOMIC_RELEASE);
+    rt_log("plugin: %s %s the in-game menu", plugins[i].mod_name, open ? "holds" : "gave back");
+    if (open && menu_is_open()) menu_toggle();   // the runtime's menu closes; it opens no more while held
+}
+#define SLOT(i) static void redir##i(int (*o)(void *), void *u) { redirect_of(i, o, u); }
+SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7) SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13)
+SLOT(14) SLOT(15) SLOT(16) SLOT(17) SLOT(18) SLOT(19) SLOT(20) SLOT(21) SLOT(22) SLOT(23) SLOT(24) SLOT(25) SLOT(26)
+SLOT(27) SLOT(28) SLOT(29) SLOT(30) SLOT(31)
+#undef SLOT
+#define S(i) redir##i
+static void (*const redirect_slot[MAX_PLUGINS])(int (*)(void *), void *) = {
+    S(0), S(1), S(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), S(12), S(13), S(14), S(15),
+    S(16), S(17), S(18), S(19), S(20), S(21), S(22), S(23), S(24), S(25), S(26), S(27), S(28), S(29), S(30), S(31)};
+#undef S
+
+// ui/menu/menu.cpp menu_toggle, instead of opening the runtime's menu: the first plugin in load order that holds it
+// (also one whose drawing faulted: it shows its page elsewhere then). What open returns is only logged.
+int plugins_menu_redirect(void) {
+    for (int i = 0; i < nplugins; i++) {
+        int (*open)(void *) = __atomic_load_n(&redirect[i].open, __ATOMIC_ACQUIRE);
+        if (!open) continue;
+        int took = open(__atomic_load_n(&redirect[i].user, __ATOMIC_RELAXED));
+        rt_log("plugin: %s: the menu's key went to its page (%s)", plugins[i].mod_name, took ? "shown" : "not shown");
+        return 1;
+    }
+    return 0;
+}
+
+// ---- named extensions: "ui" is ui_ext.c's (mkw_ui.h). One entry per plugin slot, as setting_get: the table has no
+// context argument (the extension's own table has one).
+static const void *extension_of(int i, const char *name, uint32_t version) {
+    return ui_ext_api(plugins[i].mod_name, plugins[i].mod_dir, plugins[i].file, name, version);
+}
+#define SLOT(i) static const void *ext##i(const char *n, uint32_t v) { return extension_of(i, n, v); }
+SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7) SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13)
+SLOT(14) SLOT(15) SLOT(16) SLOT(17) SLOT(18) SLOT(19) SLOT(20) SLOT(21) SLOT(22) SLOT(23) SLOT(24) SLOT(25) SLOT(26)
+SLOT(27) SLOT(28) SLOT(29) SLOT(30) SLOT(31)
+#undef SLOT
+#define S(i) ext##i
+static const void *(*const extension_slot[MAX_PLUGINS])(const char *, uint32_t) = {
+    S(0), S(1), S(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), S(12), S(13), S(14), S(15),
+    S(16), S(17), S(18), S(19), S(20), S(21), S(22), S(23), S(24), S(25), S(26), S(27), S(28), S(29), S(30), S(31)};
+#undef S
+
 // gfx/nvn/procs/nvn2.c: images a plugin fills (version 3)
 uint32_t nvn2_native_image_create(int w, int h, void **pixels, int *row_bytes);
 int nvn2_native_image_touch(uint32_t handle);
+
+// Version 7: the game's clock (game.c, 60 Hz ticks counted at presents) and the host's monotonic one (not the guest's,
+// which the turbo speeds up), for a plugin that measures game time against real time. Each read is atomic on its own;
+// a present between the two moves the ticks by one frame, which the header tells the plugin to average away.
+static void api_game_clock(uint64_t *game_ticks, uint64_t *mono_ns) {
+    if (game_ticks) *game_ticks = frame_step_ticks();
+    if (mono_ns) *mono_ns = kern_now_ns();
+}
 
 static const MkwPluginApi api_template = {
     .size = sizeof(MkwPluginApi),
@@ -328,6 +404,20 @@ static const MkwPluginApi api_template = {
     .frame_capture = api_frame_capture,
     .focus_set = api_focus_set,
     .quit = api_quit,
+    .texture_create = plugin_texture_create,
+    .texture_update = plugin_texture_update,
+    .texture_destroy = plugin_texture_destroy,
+    .overlay_capture = plugin_overlay_capture,
+    .key_state = api_key_state,
+    .overlay_on_fault = api_overlay_on_fault,
+    .overlay_picture = plugin_overlay_picture,
+    .settings_tabs = plugin_settings_tabs,
+    .settings_rows = plugin_settings_rows,
+    .settings_set = plugin_settings_set,
+    .settings_confirm_reset = plugin_settings_confirm_reset,
+    .settings_status = plugin_settings_status,
+    .hacks_lock = hacks_lock,
+    .game_clock = api_game_clock,
 };
 
 // A plugin that declines or fails to load is told to the player too: the mod they enabled does nothing this run.
@@ -367,6 +457,9 @@ static int load_one(const char *name, void *ctx) {
     q->api.profile_name = profile_name;
     q->api.setting_get = setting_get_slot[nplugins];
     q->api.setting_set = setting_set_slot[nplugins];
+    q->api.menu_redirect = redirect_slot[nplugins];
+    q->api.extension = extension_slot[nplugins];
+    redirect[nplugins].open = NULL;   // a slot a declined plugin left
     const char *message = NULL;
     in_init = 1;
     cur_plugin = nplugins;
@@ -377,16 +470,19 @@ static int load_one(const char *name, void *ctx) {
         char why[300];
         snprintf(why, sizeof why, "%s (code %d)", message && *message ? message : "it declined to start", r);
         plugin_problem(q, why);
+        ui_ext_drop(q->mod_name, q->file);   // what it registered through extension("ui") goes
         return 1;   // its overrides stay: a plugin declines before it installs any
     }
     rt_log("plugin: %s/plugin/%s loaded (API %d)", q->mod_name, name, MKW_PLUGIN_API_VERSION);
     nplugins++;
+    ui_ext_game_init(lib, q->mod_name, q->mod_dir, q->file);   // its mkw_ui_init, when it exports one (mkw_ui.h)
     return 1;
 }
 
 void plugins_load(void) {
     const char *list = cfg_get("MKW_MODS");
     if (!list || !*list) return;
+    ui_ext_game_start(rt_config()->profile);
     // by hand, not strtok: its state is the C library's, which a plugin's init may use too
     for (const char *s = list; *s;) {
         const char *end = strchr(s, ','), *next = end ? end + 1 : s + strlen(s);
@@ -426,4 +522,5 @@ void plugins_exit(void) {
     if (plat_xchg32(&done, 1)) return;   // the window closing and the game's exit may both get here
     if (nexit_cb) rt_log("plugin: game ending: %d exit callback(s)", nexit_cb);
     for (int i = 0; i < nexit_cb; i++) exit_cb[i].cb(exit_cb[i].user);
+    ui_ext_host_end();   // the "ui" extension's on_close callbacks
 }

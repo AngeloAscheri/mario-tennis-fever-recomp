@@ -27,19 +27,60 @@
 #define PAIR_CS 2u              // PairRec.flags: vs holds a compute program, fs is none (pipeline_pairs.py)
 #define JOB_CS (-1)             // PairJob.kind of a compute pipeline (vk_pipeline_compute_warm)
 #define PAIRS_STALL_MS 20000u   // as PREWARM_STALL_MS: this long without a library finished and the boot goes on
+// The setup's warm step (mkw --prewarm) waits longer, but not for ever: on AMD's Windows driver 127-136 libraries of a
+// copy never finished (#1031 #1041 #977: 13558 of 13685 for 940 s, 628 of 764), and the setup sat at "warm" until the
+// player closed it.
+#define PAIRS_STALL_SETUP_MS 300000u
 
 typedef struct { char magic[8]; uint32_t version, count; } PairsHeader;
 typedef struct { uint8_t vs[32], fs[32]; uint32_t flags; } PairRec;
-typedef struct { int kind; Lib *b; Layout *l; VkPipeState s; GKey k; const GfxShader *cs; uint32_t first; } PairJob;
+// A compute program with this many control barriers or more is queued last: AMD's Windows compiler never finished the
+// copy's 30 with 12 (agl_ndsr, a block in the middle of the queue that held every thread; #1067: the 27 its stuck list
+// learned in three starts were 27 of them), and every other of its 728 compute programs has 4 or fewer
+// (OpControlBarrier in the prepared SPIR-V, 04/12/2026).
+#define CS_HEAVY_BARRIERS 8u
+
+// heavy: a compute job of CS_HEAVY_BARRIERS or more, queued last; returned: back from vk_pipeline_compute_warm. At a
+// stall every compute job not returned (in the driver or still queued) goes to pipeline-pairs.stuck.
+typedef struct {
+    int kind;
+    Lib *b;
+    Layout *l;
+    VkPipeState s;
+    GKey k;
+    const GfxShader *cs;
+    uint32_t first;
+    int heavy;
+    volatile int returned;
+} PairJob;
 
 // finished: every library built, no thread left reading SPIR-V (vk_pipeline_prewarm releases it then)
-static struct { PairJob *j; size_t n; volatile int64_t next, done, cs_failed; int no_stall, finished, low; } PJ;
+// stalled: the wait gave up; the threads still inside the driver leave the rest of the queue (built as the game draws)
+static struct {
+    PairJob *j;
+    size_t n;
+    volatile int64_t next, done, cs_failed;
+    int no_stall, finished, low;
+    volatile int stalled;
+} PJ;
 
 // The alpha test functions the game draws with (pipeline_pairs.py: GREATER and GEQUAL in every recorded pipeline with
 // the test on), as GKey.alpha_func: VkCompareOp + 1. The reference is no part of a pipeline (spirv_alpha_test).
 static const uint8_t alpha_funcs[] = {VK_COMPARE_OP_GREATER + 1, VK_COMPARE_OP_GREATER_OR_EQUAL + 1};
 
 static int id_cmp(const void *x, const void *y) { return memcmp(x, y, 32); }
+
+// The OpControlBarrier instructions of a program's SPIR-V (0 when it is not loaded).
+static uint32_t cs_barriers(const GfxShader *cs) {
+    uint64_t n = 0;
+    const uint32_t *w = gfx_shader_spirv(cs, &n);
+    uint32_t bars = 0;
+    for (uint64_t i = 5, len; w && i < n; i += len) {   // after the 5-word header
+        if (!(len = w[i] >> 16)) break;
+        bars += (w[i] & 0xffffu) == 224u;   // OpControlBarrier
+    }
+    return bars;
+}
 
 // A library stays alive as a VkPipeline until the game ends: about 1 MB each on Intel ANV, 13 684 of them (#733: 26 GB
 // and the OOM killer on a 32 GB machine). Below this much free RAM (the larger of 2 GiB and 1/8 of the total) the
@@ -55,25 +96,51 @@ static int pairs_low_ram(void) {
     return 1;
 }
 
+static _Thread_local int pairs_thread;   // this thread is a pairs prewarm worker
+
+void pairs_build_returned(void) {
+    if (pairs_thread && __atomic_load_n(&PJ.stalled, __ATOMIC_ACQUIRE)) plat_thread_priority(PLAT_PRIO_NORMAL);
+}
+
 static void pairs_worker(void *arg) {
     plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
     (void)arg;
+    pairs_thread = 1;
+    // MKW_PAIRS_HANG_TEST=1 (diagnosis): each thread stays for ever in its first job, as AMD's Windows compiler did on
+    // #1031 #1041, to check the stall path off that driver (with MKW_PAIRS_STALL_MS); 2: in each heavy compute job
+    // (CS_HEAVY_BARRIERS) the stuck list does not hold, P.lock released as the driver's build has it (vk_pipe_stuck.c)
+    const char *hang_s = cfg_get("MKW_PAIRS_HANG_TEST");
+    int hang = hang_s ? atoi(hang_s) : 0;
+    if (hang == 1)
+        for (;;) plat_sleep_ms(1000);
     gfx_shader_spirv_quiet(1);   // not a draw's use: the SPIR-V may be released after the prewarm
     plat_mutex_lock(&P.lock);
     for (int64_t i; (i = plat_inc64(&PJ.next) - 1) < (int64_t)PJ.n;) {
         PairJob *j = &PJ.j[i];
+        if (__atomic_load_n(&PJ.stalled, __ATOMIC_ACQUIRE)) {   // the boot went on without these: left to the draws
+            if (j->kind != JOB_CS && j->b->building && !j->b->job) lib_drop(j->b);
+            plat_inc64(&PJ.done);
+            continue;
+        }
         if (j->kind == JOB_CS) {
+            if (hang == 2 && j->heavy && !stuck_has(gfx_shader_key(j->cs), j->first)) {
+                plat_mutex_unlock(&P.lock);
+                for (;;) plat_sleep_ms(1000);
+            }
             if (!vk_pipeline_compute_warm(j->cs, j->first)) plat_inc64(&PJ.cs_failed);   // releases P.lock
+            __atomic_store_n(&j->returned, 1, __ATOMIC_RELEASE);
         } else if (j->b->building && !j->b->job) {
             if (!PJ.low && (i & 31) == 0 && pairs_low_ram()) PJ.low = 1;   // the rest is built as the game draws
             if (PJ.low) {
                 lib_drop(j->b);
                 plat_inc64(&PJ.done);
+                prewarm_progress_inc(VK_PREWARM_PAIRS);
                 continue;
             }
             lib_build(j->b, j->kind, &j->s, &j->k, j->l);   // releases P.lock
         }
         plat_inc64(&PJ.done);
+        prewarm_progress_inc(VK_PREWARM_PAIRS);
     }
     plat_mutex_unlock(&P.lock);
 }
@@ -240,8 +307,9 @@ void pairs_prewarm(void) {
         used++;
     }
     size_t nj = 0;
+    stuck_load(path);
     plat_mutex_lock(&P.lock);
-    uint32_t cs_queued = 0;
+    uint32_t cs_queued = 0, cs_stuck = 0;
     for (size_t i = 0; i < n; i++) {
         const GfxShader *vs, *fs, *vv, *fv;
         if (r[i].flags & PAIR_CS) {   // as a dispatch builds it (vk_exec_ops.c), with first_store_pre's two splits
@@ -255,8 +323,11 @@ void pairs_prewarm(void) {
                 dropped++;
                 continue;
             }
-            for (uint32_t first = 0; first < (gfx_shader_first_store(cs) ? 3u : 1u) && nj < cap; first++)
-                jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = cs, .first = first}, cs_queued++;
+            int heavy = cs_barriers(cs) >= CS_HEAVY_BARRIERS;
+            for (uint32_t first = 0; first < (gfx_shader_first_store(cs, 0) ? 3u : 1u) && nj < cap; first++) {
+                if (stuck_has(gfx_shader_key(cs), first)) cs_stuck++;
+                else jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = cs, .first = first, .heavy = heavy}, cs_queued++;
+            }
             used++;
             continue;
         }
@@ -300,11 +371,30 @@ void pairs_prewarm(void) {
         }
     }
     for (size_t i = 0; i < u; i++)   // a task/mesh draw dispatches its compute form whole (vk_exec_ops.c)
-        if (mesh_cs[i] && nj < cap) jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = mesh_cs[i]}, cs_queued++;
+        if (mesh_cs[i] && nj < cap) {
+            if (stuck_has(gfx_shader_key(mesh_cs[i]), 0)) cs_stuck++;
+            else jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = mesh_cs[i],
+                                        .heavy = cs_barriers(mesh_cs[i]) >= CS_HEAVY_BARRIERS}, cs_queued++;
+        }
     plat_mutex_unlock(&P.lock);
+    // The heavy compute jobs last, in their order: what the driver does not finish is then the queue's end, and a stall
+    // learns all of it at once (below) instead of a thread's worth a start (#1067: 12, 24, 27 of 30)
+    size_t nheavy = 0;
+    for (size_t k = 0; k < nj; k++) nheavy += jobs[k].heavy != 0;
+    PairJob *tail = nheavy ? malloc(nheavy * sizeof *tail) : NULL;
+    if (tail) {
+        size_t w = 0, h = 0;
+        for (size_t k = 0; k < nj; k++)
+            if (jobs[k].heavy) tail[h++] = jobs[k];
+            else jobs[w++] = jobs[k];
+        memcpy(jobs + w, tail, nheavy * sizeof *tail);
+        free(tail);
+    }
+    if (cs_stuck) rt_log("vk_pipeline: pairs prewarm: %u compute pipelines left to their dispatch (stuck before)", cs_stuck);
     free(ids), free(sh), free(r), free(var), free(mesh_cs);
 
     PJ.j = jobs, PJ.n = nj, PJ.next = PJ.done = PJ.cs_failed = 0;
+    if (nj) prewarm_progress_set(VK_PREWARM_PAIRS, 0, (uint32_t)nj);
     PlatThread *t[64];
     int nt = 0, cpus = (int)plat_cpu_count();
     const char *pt = cfg_get("MKW_PAIRS_THREADS");   // diagnosis: 1 makes the last MKW_PIPE_TRACE line a crash's library
@@ -313,7 +403,14 @@ void pairs_prewarm(void) {
         if ((t[nt] = plat_thread_new(pairs_worker, NULL, "pairs prewarm"))) nt++;
     if (!nt) pairs_worker(NULL);
     // A driver that takes minutes for one library (issue #36, AMD on Windows) must not hold the start: after
-    // PAIRS_STALL_MS without one finished the rest is left to these threads and the game goes on.
+    // PAIRS_STALL_MS without one finished the game goes on. The threads still in the driver drop to the lowest
+    // priority and take no more jobs: on #1031 (Ryzen 7 5700G, 16 of these threads) they kept every core and the game
+    // ran at 0.02x after the stall (#734: Meteor Lake on Linux, 14 threads, 4 fps). Back from the driver each takes
+    // its normal priority again before P.lock (pairs_build_returned). On Linux the lowering needs the right to raise
+    // it again (platform.h) and is skipped without it: there the dropped queue is what frees the cores.
+    unsigned limit = PJ.no_stall ? PAIRS_STALL_SETUP_MS : PAIRS_STALL_MS;
+    const char *sl = cfg_get("MKW_PAIRS_STALL_MS");   // diagnosis: another limit, for the boot and the setup alike
+    if (sl && atoi(sl) > 0) limit = (unsigned)atoi(sl);
     int64_t last = 0;
     double last_t = (double)plat_now_ns() / 1e6;
     int stalled = 0, i = 0;
@@ -322,39 +419,54 @@ void pairs_prewarm(void) {
             double now = (double)plat_now_ns() / 1e6;
             if (PJ.done != last) last = PJ.done, last_t = now;
             rt_log("vk_pipeline: pairs prewarm: %lld of %zu shader libraries, %.0f ms", (long long)PJ.done, nj, now - t1);
-            if ((stalled = !PJ.no_stall && now - last_t >= PAIRS_STALL_MS)) break;
+            if ((stalled = now - last_t >= limit)) break;
         }
     gfx_shader_spirv_quiet(0);
     PJ.finished = !stalled;
     if (stalled) {
-        for (i--; i < nt; i++) plat_thread_detach(t[i]);
-        rt_log("vk_pipeline: pairs prewarm: no library finished in %u ms; the game starts, %lld of %zu still building",
-               PAIRS_STALL_MS, (long long)(nj - (size_t)PJ.done), nj);
+        __atomic_store_n(&PJ.stalled, 1, __ATOMIC_RELEASE);
+        for (i--; i < nt; i++) plat_thread_set_priority(t[i], PLAT_PRIO_IDLE), plat_thread_detach(t[i]);
+        // Every compute job not back from the driver, the ones in it and the ones still queued (the heavy block at the
+        // queue's end), is not queued again on this driver (vk_pipe_stuck.c): a dispatch builds it if the game asks
+        for (size_t k = 0; k < nj; k++)
+            if (jobs[k].kind == JOB_CS && !__atomic_load_n(&jobs[k].returned, __ATOMIC_ACQUIRE))
+                stuck_add(gfx_shader_key(jobs[k].cs), jobs[k].first);
+        stuck_write();
+        rt_log("vk_pipeline: pairs prewarm: no library finished in %u ms; %s, %lld of %zu left to the game's draws "
+               "(the threads still in the driver at idle priority)", limit, PJ.no_stall ? "the setup goes on" :
+               "the game starts", (long long)(nj - (size_t)PJ.done), nj);
     } else {
         free(jobs);
     }
     rt_log("vk_pipeline: pairs prewarm: %zu records in %s (%u used, %u dropped), %zu shaders and %u integer "
-           "variants; %zu shader libraries and compute pipelines (%u compute, %lld failed) on %d threads; shaders %.0f ms, "
+           "variants; %zu shader libraries and compute pipelines (%u compute, %zu of them heavy and last, %lld failed) on %d "
+           "threads; shaders %.0f ms, "
            "libraries %.0f ms",
-           n, path, used, dropped, u, variants, nj, cs_queued, (long long)PJ.cs_failed, nt, t1 - t0,
+           n, path, used, dropped, u, variants, nj, cs_queued, nheavy, (long long)PJ.cs_failed, nt, t1 - t0,
            (double)plat_now_ns() / 1e6 - t1);
 }
 
-// After the whole prewarm: the SPIR-V only the pairs prewarm read is freed (gfx_shader_spirv_release), unless its
-// threads were left building.
+// After the whole prewarm: the SPIR-V only the prewarms read is freed (gfx_shader_spirv_release; the key records'
+// shaders stay after their stall, vk_pipe_keys.c), unless this prewarm's own threads were left building.
 void pairs_release(void) {
     if (PJ.finished) gfx_shader_spirv_release();
     PJ.finished = 0;
 }
 
 // mkw --prewarm: the boot's prewarm without the game, for the setup's warm step: every library and recorded pipeline
-// built into the driver's caches and pipeline-cache.bin, so the player's first start only loads them. No stall rule:
-// nothing waits here but the setup. 0 when the device came up.
+// built into the driver's caches and pipeline-cache.bin, so the player's first start only loads them. Its stall rule is
+// PAIRS_STALL_SETUP_MS: nothing waits here but the setup. 0 when the device came up.
 int vk_pipeline_prewarm_main(void) {
     PJ.no_stall = 1;
     vk_pipeline_async_enable();
     vk_pipeline_prewarm();
     int ok = P.ready;
+    if (ok && __atomic_load_n(&PJ.stalled, __ATOMIC_ACQUIRE)) {
+        // Threads are still inside the driver's compiler: the device is not torn down under them, the process ends
+        vk_pipeline_save();
+        rt_log("vk_pipeline: --prewarm done; the libraries the driver did not finish are built as the game draws");
+        plat_exit(0);
+    }
     vk_pipeline_shutdown();
     rt_log("vk_pipeline: --prewarm %s", ok ? "done" : "failed: no Vulkan device");
     return ok ? 0 : 1;

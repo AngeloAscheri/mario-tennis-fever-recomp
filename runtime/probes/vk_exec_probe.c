@@ -149,6 +149,12 @@ static int test_present(const GfxBackend *b, uint8_t *guest, int *w_out, int *h_
     uint64_t frames = gfx_stats().frames;
     // the exact colour check needs the bilinear blit: FSR's approximate reciprocals move a flat colour by 1/255
     plat_setenv("MKW_UPSCALER", "bilinear");
+    // and a 16:9 window filled to the edge: a fullscreen mkw.ini on a 16:10 display letterboxed it, so pixel 0 was a
+    // black bar (1920x1200 laptop panel, 26/11/2026)
+    plat_setenv("MKW_FULLSCREEN", "0");
+    plat_setenv("MKW_WINDOW_SIZE", "1920x1080");
+    plat_setenv("MKW_PICTURE_FIT", "keep");
+    plat_setenv("MKW_ASPECT", "16:9");
     vk_present_capture(1);
     const int crop[4] = {0, 0, TEX_W, TEX_H};
     b->present(&t, crop, 0);
@@ -652,6 +658,15 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     CHECK(vk_mem_mirror_probe((uint64_t)(uintptr_t)m), "the pool got no VRAM mirror");
     static _Alignas(8) uint8_t stream[1024];
     uint64_t a = (uint64_t)(uintptr_t)m;
+    // The pool's 2 MiB region frozen read-only (mem_freeze, as MKW_FREEZE_IDLE does to idle regions) before the first
+    // submission, so the fence's write-back, the merge's compute pass (MKW_MIRROR_MERGE), stores into protected pages of
+    // an imported pool: the game's writes into pools are shader stores, which --probe-vkmem's frozen-import copies do
+    // not cover. Frozen only after the first-use copy took the pool's bytes, as an idle region is; pool_init's mem_thaw
+    // holds the region writable for FRZ_HOLD_MS (5 s) first.
+    uint64_t fr = a & ~0x1fffffull, t0 = plat_now_ms();
+    while (!mem_freeze(fr) && plat_now_ms() - t0 < 6000) plat_sleep_ms(20);
+    CHECK(mem_frozen(fr), "the mirror pool's region at %#llx could not be frozen in %llu ms", (unsigned long long)fr,
+          (unsigned long long)(plat_now_ms() - t0));
     // 1: B2B in the mirror after its first-use copy, and a fill; both written back.
     uint8_t *p = put(stream, OP_BEGIN, NULL, 0);
     const p_copy_b2b c1 = {a, a + 0x1000, 4096};
@@ -659,6 +674,9 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     p = put(p, OP_COPY_B2B, &c1, sizeof c1);
     p = put(p, OP_CLEAR_BUF, &f1, sizeof f1);
     CHECK(xf_submit(b, stream, p), "fence_wait of the first mirror submission timed out");
+    CHECK(mem_frozen(fr), "the first submission's write-back thawed the frozen region");
+    printf("probe-vkexec: the fence's write-back stored into a frozen imported region (frozen after %llu ms)\n",
+           (unsigned long long)(plat_now_ms() - t0));
     for (int i = 0; i < 4096; i++) CHECK(m[0x1000 + i] == m[i], "mirror B2B byte %d is %02x, expected %02x", i, m[0x1000 + i], m[i]);
     for (int i = 0; i < 0x800; i++) CHECK(m[0x2000 + i] == 0x5a, "mirror fill byte %d is %02x", i, m[0x2000 + i]);
     for (int i = 0x800; i < 0x1000; i++) CHECK(m[0x2000 + i] == 0xEE, "byte %#x past the mirror fill is %02x", i, m[0x2000 + i]);
@@ -681,6 +699,105 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     for (int i = 0; i < 0x800; i++) CHECK(m[0x4800 + i] == 0x77, "fill byte %#x is %02x", i, m[0x4800 + i]);
     b->pool_fini(&pool);
     *bytes = 4096 + 0x1000 + 4096 + 0x1000;
+    return 0;
+}
+
+// The mirror pre-snap by each pool's own sync period (vk_mem_mirror_begin, MKW_PRESNAP_PERIOD). A 4 MiB mirrored pool
+// used at every third submission only, empty submissions between, as in a race frame, where one submission of three
+// syncs the mirrors: from its third use on, the pre-snap at the submission's start has queried its regions, so its
+// sync makes no query of its own (MKW_PRESNAP_PERIOD=0: the uses sync as before, and no count is checked). Each use
+// copies its first half, with a byte the CPU changed in every seventh page, over its second half, which the fence
+// writes back: the halves are equal, or the earlier snapshot lost a write.
+extern int presnap_period_mode;   // vk_mem_mirror.c
+#define PSP_HALF 0x200000ull
+#define PSP_SUBS 12
+static int test_presnap_period(const GfxBackend *b, uint8_t *guest, int *uses) {
+    *uses = 0;
+    if (!vk_mirror_on) return 0;
+    pool_t pool = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = guest + 0x1000000, .size = 2 * PSP_HALF,
+                   .game_mem = guest + 0x1000000};
+    CHECK(b->pool_init(&pool), "pool_init of a CPU-visible pool for the pre-snap period part");
+    uint8_t *m = pool.mem;
+    uint64_t a = (uint64_t)(uintptr_t)m;
+    CHECK(!(a & 0x1fffff), "the pre-snap period part's pool at %#llx is not 2 MiB aligned", (unsigned long long)a);
+    memset(m, 0, 2 * PSP_HALF);
+    CHECK(vk_mem_mirror_probe(a), "the pre-snap period part's pool got no VRAM mirror");
+    static _Alignas(8) uint8_t stream[256];
+    for (int k = 1; k <= PSP_SUBS; k++) {
+        int use = k % 3 == 0;
+        uint8_t *p = put(stream, OP_BEGIN, NULL, 0);
+        if (use) {
+            for (uint64_t pg = 0; pg < PSP_HALF >> 12; pg += 7)
+                m[pg << 12 | (uint64_t)(k * 61 & 0xfff)] = (uint8_t)(k * 13 + pg);
+            const p_copy_b2b c = {a, a + PSP_HALF, PSP_HALF};
+            p = put(p, OP_COPY_B2B, &c, sizeof c);
+        }
+        uint64_t pre0, sync0, pre1, sync1;
+        vk_mem_mirror_queries(&pre0, &sync0);
+        CHECK(xf_submit(b, stream, p), "fence_wait of pre-snap period submission %d timed out", k);
+        vk_mem_mirror_queries(&pre1, &sync1);
+        if (!use) continue;
+        (*uses)++;
+        if (memcmp(m + PSP_HALF, m, PSP_HALF)) {
+            uint64_t i = 0;
+            while (m[PSP_HALF + i] == m[i]) i++;
+            CHECK(0, "pre-snap period submission %d: copied byte %#llx is %02x, the CPU wrote %02x (a write the mirror "
+                  "missed)", k, (unsigned long long)i, m[PSP_HALF + i], m[i]);
+        }
+        if (k >= 9 && presnap_period_mode == 1)
+            CHECK(sync1 == sync0 && pre1 > pre0, "pre-snap period: the use at submission %d made %llu sync and %llu "
+                  "pre-snap queries (its pool, synced every third submission, should be pre-snapped at the start)", k,
+                  (unsigned long long)(sync1 - sync0), (unsigned long long)(pre1 - pre0));
+    }
+    b->pool_fini(&pool);
+    return 0;
+}
+
+// Volatile write-watch regions (vk_mem_gen.c, MKW_WW_VOLATILE; with 1 only, MKW_WW_VOLATILE_RUN=2 and
+// MKW_WW_VOLATILE_RESET=5 stress it). A 12 MiB mirrored pool: the CPU writes the same pages of its first 6 MiB (3
+// regions) before every submission, so those regions turn volatile and their snapshots peek; twice it writes all 1536
+// pages, more than one answer holds (1024), so a peek has to go on past a full answer. Each submission copies the 6 MiB
+// in the mirror over the other 6 MiB, which the fence writes back: they equal what the CPU wrote, or the mirror missed a
+// write.
+extern int ww_vol_mode;   // vk_mem_gen.c
+#define VOL_HALF 0x600000ull
+#define VOL_SUBS 16
+static int test_volatile(const GfxBackend *b, uint8_t *guest, int *subs, uint64_t seen[3]) {
+    *subs = 0;
+    if (!vk_mirror_on || ww_vol_mode != 1) return 0;
+    uint64_t pk0, ct0, pr0, now0, pk, ct, pr, now;
+    vk_mem_ww_volatile_stats(&pk0, &ct0, &pr0, &now0);
+    pool_t pool = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = guest + 0x1400000, .size = 2 * VOL_HALF,
+                   .game_mem = guest + 0x1400000};
+    CHECK(b->pool_init(&pool), "pool_init of a CPU-visible pool for the volatile part");
+    uint8_t *m = pool.mem;
+    uint64_t a = (uint64_t)(uintptr_t)m;
+    CHECK(!(a & 0x1fffff), "the volatile part's pool at %#llx is not 2 MiB aligned", (unsigned long long)a);
+    for (uint64_t i = 0; i < VOL_HALF; i++) m[i] = (uint8_t)(i * 7 + (i >> 12));
+    CHECK(vk_mem_mirror_probe(a), "the volatile part's pool got no VRAM mirror");
+    static _Alignas(8) uint8_t stream[256];
+    for (int k = 1; k <= VOL_SUBS; k++) {
+        int all = k == 9 || k == 10;
+        for (uint64_t pg = 0; pg < VOL_HALF >> 12; pg++)
+            if (all || pg % 64 == 0 || pg % 64 == 17)
+                for (int i = 0; i < 4096; i += 512) m[(pg << 12) + i] = (uint8_t)(k * 31 + pg * 3 + i / 512);
+        uint8_t *p = put(stream, OP_BEGIN, NULL, 0);
+        const p_copy_b2b c = {a, a + VOL_HALF, VOL_HALF};
+        p = put(p, OP_COPY_B2B, &c, sizeof c);
+        CHECK(xf_submit(b, stream, p), "fence_wait of volatile submission %d timed out", k);
+        if (memcmp(m + VOL_HALF, m, VOL_HALF)) {
+            uint64_t i = 0;
+            while (m[VOL_HALF + i] == m[i]) i++;
+            CHECK(0, "volatile submission %d: copied byte %#llx is %02x, the CPU wrote %02x (a write the mirror missed)", k,
+                  (unsigned long long)i, m[VOL_HALF + i], m[i]);
+        }
+    }
+    vk_mem_ww_volatile_stats(&pk, &ct, &pr, &now);
+    b->pool_fini(&pool);
+    CHECK(pr > pr0 && pk > pk0, "no region turned volatile (%llu promoted, %llu peeks)", (unsigned long long)(pr - pr0),
+          (unsigned long long)(pk - pk0));
+    CHECK(ct > ct0, "no peek went on past a full answer (%llu peeks)", (unsigned long long)(pk - pk0));
+    *subs = VOL_SUBS, seen[0] = pr - pr0, seen[1] = pk - pk0, seen[2] = ct - ct0;
     return 0;
 }
 
@@ -769,6 +886,36 @@ static int test_sparse_tail_zero(const GfxBackend *b) {
     return 0;
 }
 
+// One level: the shape vk_sparse_create falls back to when the full mip chain does not fit the sparse address space
+// (the driver pads 68 layers to 128 for any mipmapped image). The image has one level, no private tail, and the level 0
+// tiles bind as usual.
+static int test_sparse_base_level(const GfxBackend *b) {
+    pool_t pool = {.magic = NVN_POOL_MAGIC,
+                  .flags = NVN_MEMORY_POOL_FLAGS_VIRTUAL | NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_GPU_CACHED,
+                  .mem = (uint8_t *)(uintptr_t)(RT_GPU_VA_BASE + 0x20000000ull), .size = 0x1000000};
+    CHECK(b->pool_init(&pool), "sparse base level virtual pool init");
+    tex_t t;
+    init_tex(&t, &pool, 0, NVN_FORMAT_RGBA8);
+    t.d.target = NVN_TEXTURE_TARGET_2D_ARRAY;
+    t.d.width = t.d.height = 512, t.d.depth = 2, t.d.levels = 1;
+    t.d.flags = NVN_TEXTURE_FLAGS_SPARSE;
+    nvn_tex_layout(&t.d, &t.L);
+    t.serial = 20000;
+    const VkTexImage *image = vk_texture_get(&t);
+    CHECK(image, "sparse base level probe did not create an image");
+    if (!vk_sparse_is(image->image)) {
+        b->texture_release(&t); b->pool_fini(&pool);
+        puts("probe-vkexec: sparse base level check skipped (sparse images unavailable)");
+        return 0;
+    }
+    CHECK(image->levels == 1, "sparse base level image has %u levels, expected 1", image->levels);
+    b->texture_release(&t); b->pool_fini(&pool);
+    for (int k = 0; k < 3; k++) b->submit(NULL, 0);
+    b->finish();
+    puts("probe-vkexec: sparse base level image is one level");
+    return 0;
+}
+
 int probe_vkexec(void) {
     main_tid = plat_thread_id();
     // The exact colour checks need the plain picture, whatever mkw.ini says: the SDR swapchain (HDR10, MKW_HDR auto on an
@@ -777,7 +924,8 @@ int probe_vkexec(void) {
     plat_setenv("MKW_PERF_OVERLAY", "off");
     const GfxBackend *b = &gfx_vulkan_backend;
     uint64_t heap = 0;
-    CHECK(mem_set_heap_size(16ull << 20, &heap) == 0 && heap, "SetHeapSize 16 MiB");
+    // 16 MiB the parts share, then the pre-snap period part's pool (4 MiB) and the volatile part's (12 MiB)
+    CHECK(mem_set_heap_size(32ull << 20, &heap) == 0 && heap, "SetHeapSize 32 MiB");
     uint8_t *guest = (uint8_t *)(uintptr_t)heap;
     uint64_t first = 0, last = 0;
     int w = 0, h = 0, inside = 0, xfer_bytes = 0;
@@ -794,9 +942,14 @@ int probe_vkexec(void) {
     int zero_bytes = 0;
     if (!bad) bad = test_zero(b, guest, &zero_bytes);
     if (!bad) bad = test_sparse_tail_zero(b);
+    if (!bad) bad = test_sparse_base_level(b);
     int nvnx_bytes = 0, mirror_bytes = 0;
     if (!bad) bad = test_nvnx(b, guest, &nvnx_bytes);
     if (!bad) bad = test_mirror(b, guest, &mirror_bytes);
+    int psp_uses = 0, vol_subs = 0;
+    uint64_t vol_seen[3] = {0};
+    if (!bad) bad = test_presnap_period(b, guest, &psp_uses);
+    if (!bad) bad = test_volatile(b, guest, &vol_subs, vol_seen);
     if (!bad) bad = test_rtstats(b, guest);
     b->finish();
     vk_pipeline_shutdown();   // the pipelines and the replay's stand-ins go before the device
@@ -839,5 +992,16 @@ int probe_vkexec(void) {
                "between submissions mirrored, CPU bytes beside a fill kept, %d bytes compared)\n", mirror_bytes);
     else
         printf("probe-vkexec: mirror part skipped (memory mode import)\n");
+    if (vk_mirror_on)
+        printf("probe-vkexec: pre-snap period part passed (%d uses at every third submission copied exact; %s)\n",
+               psp_uses,
+               presnap_period_mode == 1 ? "from the third on pre-snapped at the submission's start, no sync query"
+                                        : "MKW_PRESNAP_PERIOD not 1: the query counts not checked");
+    if (vol_subs)
+        printf("probe-vkexec: volatile part passed (%d submissions copied exact; %llu regions promoted, %llu peeks, %llu "
+               "went on past a full answer)\n", vol_subs, (unsigned long long)vol_seen[0], (unsigned long long)vol_seen[1],
+               (unsigned long long)vol_seen[2]);
+    else if (vk_mirror_on)
+        printf("probe-vkexec: volatile part skipped (MKW_WW_VOLATILE not 1)\n");
     return 0;
 }

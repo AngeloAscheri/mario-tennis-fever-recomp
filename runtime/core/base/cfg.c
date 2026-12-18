@@ -1,4 +1,4 @@
-// mkw.ini: file-backed defaults for the MKW_* environment variables (docs/controls.md, mkw.ini.example).
+// mkw.ini: file-backed defaults for the MKW_* environment variables (the keyboard layout: runtime/input/README.md; each setting: the table below).
 // Format: "key = value" lines, '#' or ';' at the start of a line begins a comment, [sections] only group. A key is a
 // variable name without "MKW_" (an optional MKW_ prefix is accepted), case-insensitive. A value is the rest of the
 // line, trimmed, optionally in double quotes; an empty value counts as unset. The environment wins over the file.
@@ -33,7 +33,7 @@ static int save_ok = 1;                         // the last cfg_save_to wrote (o
 // One row per name the runtime reads (and the patch sets in generated/), without the prefix. A file key outside the
 // table is logged as unknown, so a new variable gets its row here. S: a setting the menu shows (CfgMeta: the value in
 // effect when the key is unset, what the key accepts, whether it applies at once) and the mkw.ini section cfg_set
-// writes it to when the file lacks it (mkw.ini.example's sections; NULL: none). The only place a default lives:
+// writes it to when the file lacks it (mkw.ini's section names; NULL: none). The only place a default lives:
 // consumers read cfg_value / cfg_int / cfg_double / cfg_bool. A row with an empty default has no fixed value (it
 // depends on the machine); its consumer reads cfg_get and keeps an "unset" branch. K: a key with no menu row (add it in
 // alphabetical order, one per line, so two additions rarely meet); KS: the same with an ini section.
@@ -53,6 +53,8 @@ static const CfgRow rows[] = {
     S("FPS", "display", "auto", "auto|game|60|30|20|15", LIVE),
     S("LOGIC_HZ", "display", "60", "60|120|144|240", RESTART),
     S("LOW_LATENCY", "display", "1", "0|1", LIVE),
+    // Linux: the "performance" power profile held while the game runs (core/boot/power_hold.c, #1081)
+    S("POWER_PROFILE", "display", "1", "0|1", LIVE),
     S("FRAMEGEN", "display", "off", "off|auto|2|3|4|120", LIVE),
     // the screen has variable refresh (FreeSync, G-Sync), told by the player: Vulkan does not say whether it is on.
     // Off, frame generation's Automatic uses only the factors that split the refreshes evenly (vk_framegen.c fits)
@@ -72,12 +74,19 @@ static const CfgRow rows[] = {
     // psychov; not a menu row
     S("HDR_SYSTEM", "display", "", NULL, LIVE),
     S("DEVICE_PROFILE", "display", "auto", "auto|desktop|deck", RESTART),
-    S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160", RESTART),
+    S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160|2880", RESTART),
     S("ASPECT", "display", "16:9", "16:9|window|21:9|32:9|48:9", RESTART),
     S("HUD_POSITION", "display", "16:9", "16:9|edges", RESTART),   // the race HUD in the middle 16:9 or at the screen edges
+    S("FPCAM", "display", "0", "0|1", LIVE),   // the race camera from the driver's seat (core/boot/fpcam.c, #1133)
+    S("FPCAM_SHAKE", "display", "0", "0|1", LIVE),   // the game's camera shakes in first person (fpcam.c)
+    // the first-person eye in the kart's frame: cm above and ahead of the kart's position, the look's pitch in degrees
+    // (negative: down); a seat whose view shows the wheel and the kart's front, not the driver's head (Adrià 07/12/2026)
+    S("FPCAM_HEIGHT", "display", "125", "0..250", LIVE),
+    S("FPCAM_AHEAD", "display", "-5", "-150..150", LIVE),
+    S("FPCAM_PITCH", "display", "-18", "-45..20", LIVE),
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
-    S("TEMPORAL", "display", "off", "off|dlss|fsr3", LIVE),
+    S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
     S("TEMPORAL_QUALITY", "display", "quality", "native|quality|balanced|performance|ultra", RESTART),
     S("TEMPORAL_SHARPNESS", "display", "20", "0..100", LIVE),
     S("CAS", "display", "off", "off|on", LIVE),
@@ -90,6 +99,8 @@ static const CfgRow rows[] = {
     // handling of the picture without the HUD (engine; vk_framegen.c, fg_hud.comp)
     S("FG_HUD", "display", "own", "own|engine", LIVE),
     S("REFLEX", "display", "off", "off|on|boost", LIVE),
+    // AMD Anti-Lag 2 through VK_AMD_anti_lag (vk_antilag.c): Reflex's counterpart on Radeon drivers
+    S("ANTILAG", "display", "off", "off|on", LIVE),
     // Game
     S("LANG", "language", "", "ja|en-US|fr|de|it|es|zh-CN|ko|nl|pt|ru|zh-TW|en-GB|fr-CA|es-419|zh-Hans|zh-Hant|pt-BR|pl|th|ca|gl|eu", RESTART),
     S("OPERATION_MODE", "language", "docked", "docked|handheld", RESTART),
@@ -103,8 +114,13 @@ static const CfgRow rows[] = {
     S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),
     // Sound, Controls, Menu
     S("VOLUME", "audio", "100", "0..100", LIVE),
+    S("MUSIC_VOLUME", "audio", "100", "0..100", LIVE),     // audio/audio_tags.c: BGM_ sound files (#834)
+    S("EFFECTS_VOLUME", "audio", "100", "0..100", LIVE),   // SE_ files and any sound not from a tagged file
+    S("VOICE_VOLUME", "audio", "100", "0..100", LIVE),     // Voice_ files: the characters' voices
     S("AUDIO_CHANNELS", "audio", "auto", "auto|2|6", RESTART),
+    S("TITLE_MUSIC", "audio", "original", "original|random", RESTART),   // sdk/fs/romfs_music.c (discussion #790)
     S("BACKGROUND_MUTE", "audio", "0", "0|1", LIVE),
+    S("MUTE", "audio", "0", "0|1", LIVE),
     S("MOTION", "input", "1", "0|1", LIVE),
     S("RUMBLE_STRENGTH", "input", "130", "0..300", LIVE),
     S("RUMBLE_CURVE", "input", "0.6", "0.2..1.5", LIVE),
@@ -112,18 +128,74 @@ static const CfgRow rows[] = {
     S("RENHDRUM", "input", "0", "0|1", RESTART),   // Windows: renhdrum.dll beside the exe plays player 1's gamepad (renhdrum_host.h)
     S("PAD_LAYOUT", "input", "auto", "auto|nintendo|xbox", LIVE),
     S("PAD_P2", "input", "0", "0|1", LIVE),
+    S("JOYCON_COMBINE", "input", "1", "0|1", RESTART),   // 0: a left and a right Joy-Con stay two mini-gamepads, one each for two players (SDL joins them by default)
     S("BUTTON_ICONS", "input", "auto", "auto|nintendo|xbox|playstation|keyboard", LIVE),
     S("MENU_SHORTCUT", "input", "minus_plus", "minus_plus|guide", LIVE),
+    S("MENU_TOUCHPAD", "input", "1", "0|1", LIVE),   // 0: the touchpad (DualShock 4, DualSense) leaves the menu alone (discussion #1039)
+    S("MENU_ESC", "input", "1", "0|1", LIVE),   // 0: Esc no longer opens the menu, F1 alone does (front ends that quit with Esc, discussion #1286)
     S("KEYBOARD_MOUSE", "input", "1", "0|1", LIVE),   // the Controls row that turns the keyboard and mouse off for the game (#663)
     S("MOUSE_SENS", "input", "1", "0..10", LIVE),
+    S("TOUCH", "input", "1", "0|1", LIVE),         // a touch screen is the console's (input/input_touch.c)
+    S("MOUSE_TOUCH", "input", "0", "0|1", LIVE),   // the left mouse button is a finger; no mouse camera then
     S("STICK_DEADZONE", "input", "8", "0..40", LIVE),
+    // Racing wheels (input/wheel.c, wheel_ffb.c). Steering: the range the wheel's driver reports lock to lock, the
+    // lock that gives the game full steering (180: a kart's quick steering, 90 degrees each way; 270 felt far too slow on a
+    // T248), dead zones (% of half the lock), the curve's exponent, the axis
+    S("WHEEL", "input", "1", "0|1", LIVE),
+    S("WHEEL_RANGE", "input", "900", "90..2520", LIVE),
+    S("WHEEL_LOCK", "input", "180", "40..1080", LIVE),
+    S("WHEEL_DZ_IN", "input", "0", "0..30", LIVE),
+    S("WHEEL_DZ_OUT", "input", "0", "0..30", LIVE),
+    S("WHEEL_LINEARITY", "input", "1", "0.3..3", LIVE),
+    S("WHEEL_STEER_AXIS", "input", "0", "0..7", LIVE),
+    S("WHEEL_INVERT", "input", "0", "0|1", LIVE),
+    // Pedals: the calibration's axis (-1 none) and raw values at rest and fully pressed (the menu's wizard writes them;
+    // a pedal whose two are equal drives nothing, so an uncalibrated wheel never holds the accelerator down, #488)
+    S("WHEEL_THROTTLE_AXIS", "input", "-1", "-1..7", LIVE),
+    S("WHEEL_THROTTLE_REST", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_THROTTLE_FULL", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_BRAKE_AXIS", "input", "-1", "-1..7", LIVE),
+    S("WHEEL_BRAKE_REST", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_BRAKE_FULL", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_CLUTCH_AXIS", "input", "-1", "-1..7", LIVE),
+    S("WHEEL_CLUTCH_REST", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_CLUTCH_FULL", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_PEDAL_DZ_IN", "input", "5", "0..30", LIVE),
+    S("WHEEL_PEDAL_DZ_OUT", "input", "5", "0..30", LIVE),
+    S("WHEEL_THROTTLE_ON", "input", "25", "5..95", LIVE),
+    S("WHEEL_THROTTLE_PULSE", "input", "0", "0|1", LIVE),
+    S("WHEEL_BRAKE_ON", "input", "40", "5..95", LIVE),
+    S("WHEEL_CLUTCH", "input", "none", "none|drift|item|brake|accelerate", LIVE),
+    // Paddles: the raw button each one is (-1 none; the wizard asks for them) and what it does
+    S("WHEEL_PADDLE_LEFT", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_PADDLE_RIGHT", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_PADDLE_LEFT_ACTION", "input", "item", "none|drift|item|brake|accelerate", LIVE),
+    S("WHEEL_PADDLE_RIGHT_ACTION", "input", "drift", "none|drift|item|brake|accelerate", LIVE),
+    // The wheel buttons for accept (A), back (B) and pause (+), from the calibration (-1: the controller mapping's)
+    S("WHEEL_BTN_A", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_BTN_B", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_BTN_PLUS", "input", "-1", "-1..127", LIVE),
+    // Force feedback: on, overall strength and each effect's (%), the minimum force a belt or gear wheel needs to move,
+    // how much of the centring stays in the air, and the direction for a wheel whose driver reverses it
+    S("WHEEL_FFB_ON", "input", "1", "0|1", LIVE),
+    S("WHEEL_FFB", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_SPRING", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_DAMPER", "input", "60", "0..200", LIVE),
+    S("WHEEL_FFB_FRICTION", "input", "30", "0..200", LIVE),
+    S("WHEEL_FFB_ROAD", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_BUMPS", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_RUMBLE", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_SOFTLOCK", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_MIN", "input", "0", "0..30", LIVE),
+    S("WHEEL_FFB_AIR", "input", "15", "0..100", LIVE),
+    S("WHEEL_FFB_INVERT", "input", "0", "0|1", LIVE),
     S("SWITCH2", "input", "0", "0|1|2", RESTART),
     // Cemuhook / DSU motion (input/dsu.c, #435): a server's gyro for a gamepad without one; off unless asked for. The
     // server's address (26760 is the port every DSU server uses) and its slot for player 1 have no menu row
     S("DSU", "input", "0", "0|1", LIVE),
     S("DSU_SERVER", "input", "127.0.0.1:26760", NULL, LIVE),
     S("DSU_SLOT", "input", "0", "0..3", LIVE),
-    S("MENU_LANG", "language", "", "en|ja|fr|de|it|es|nl|pt|pt-BR|ru|zh-Hans|zh-Hant|ko|es-419|ca|gl|eu|pl|tr|uk|th", LIVE),
+    S("MENU_LANG", "language", "", "en|ja|fr|de|it|es|nl|pt|pt-BR|ru|zh-Hans|zh-Hant|ko|es-419|ca|gl|eu|pl|tr|uk|th|vi|id|ar|hi", LIVE),
     S("UPDATE_CHECK", "launcher", "1", "0|1", LIVE),
     S("START_SCREEN", "launcher", "auto", "auto|always|skip", LIVE),   // ui/launcher/launcher.cpp console_start
     S("DISCORD", "launcher", "0", "0|1", LIVE),   // Discord Rich Presence (core/presence): off by default, the player's friends see it
@@ -133,6 +205,13 @@ static const CfgRow rows[] = {
     S("GB_MATURE", "launcher", "obfuscate", "obfuscate|show", LIVE),   // the GameBanana tab's rated mods: blurred, or shown
                                                      // (a blurred page still names the content ratings)
     S("GAME_DIR", "launcher", "", NULL, RESTART),   // unset: beside the executable; the launcher remembers the selection there
+    // The start screen itself: the classic one (ui/launcher) or the native one (ui/shell; MKW_UI in the environment says the
+    // same and wins), and the native one's look (ui/kit kit_theme.h)
+    S("SHELL", "ui", "classic", "classic|native", RESTART),
+    S("UI_THEME", "ui", "light", NULL, LIVE),   // light, dark or mod:<folder> (ui/shell/host/shell_themes.h)
+    S("UI_CONTRAST", "ui", "normal", "low|normal|high|higher", LIVE),
+    // Refresh rate of the native in-game overlay while open (vk_backend.c present_main): "game" follows the game's presents
+    S("MENU_FPS", "ui", "game", "game|30|60", LIVE),
     // Advanced: scheduling
     S("ASYNC_PREEMPT", "performance", "1", "0|1|2", RESTART),
     S("REPLAY_ASYNC", "performance", "1", "0|1", RESTART),
@@ -160,6 +239,8 @@ static const CfgRow rows[] = {
     S("PUSH_SKIP", "performance", "1", "0|1", RESTART),
     S("SPLIT_DRAWS", "performance", "64", "0..1000", RESTART),
     S("SPLIT_US", "performance", "2000", "0..20000", RESTART),
+    S("SPLIT_DRAWS_FIRST", "performance", "16", "0..1000", RESTART),
+    S("SPLIT_US_FIRST", "performance", "0", "0..20000", RESTART),
     // Vulkan
     S("VK_VALIDATION", "performance", "0", "0|1", RESTART),
     S("VK_DYN_VERTEX", "performance", "", "0|1", RESTART),
@@ -177,6 +258,9 @@ static const CfgRow rows[] = {
     S("SEED", "hacks", "", NULL, RESTART),
     S("UNLOCK_ALL", "hacks", "0", "0|1", RESTART),
     S("FREEZE_KEYS", "hacks", "0", "0|1", LIVE),
+    // input/input_map.c input_hack_gate: the modifier of the controller's pairs for the keys above (with ZR, ZL, R);
+    // they act only while turbo is hold/toggle or the freeze keys are on, so the console's pad is unchanged by default
+    S("HACK_PAD", "hacks", "minus", "off|minus|lstick", LIVE),
     S("QUICK_RACE", "hacks", "off", "off|tt|gp|free", RESTART),
     S("CLASSIC_GP", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: the cups' intermissions become laps on one course
     S("CLASSIC_VS", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: VS races' routes become laps on one course
@@ -184,6 +268,7 @@ static const CfgRow rows[] = {
     KS("BIND_A", "input"),
     KS("BIND_B", "input"),
     KS("BIND_DOWN", "input"),
+    KS("BIND_FPCAM", "input"),
     KS("BIND_L", "input"),
     KS("BIND_LCLICK", "input"),
     KS("BIND_LEFT", "input"),
@@ -192,6 +277,7 @@ static const CfgRow rows[] = {
     KS("BIND_LSTICK_RIGHT", "input"),
     KS("BIND_LSTICK_UP", "input"),
     KS("BIND_MINUS", "input"),
+    KS("BIND_MUTE", "input"),
     KS("BIND_PLUS", "input"),
     KS("BIND_R", "input"),
     KS("BIND_RCLICK", "input"),
@@ -200,6 +286,7 @@ static const CfgRow rows[] = {
     KS("BIND_RSTICK_LEFT", "input"),
     KS("BIND_RSTICK_RIGHT", "input"),
     KS("BIND_RSTICK_UP", "input"),
+    KS("BIND_SHAKE", "input"),
     KS("BIND_UP", "input"),
     KS("BIND_X", "input"),
     KS("BIND_Y", "input"),
@@ -208,11 +295,14 @@ static const CfgRow rows[] = {
     KS("LAN_PEERS", "language"),
     KS("PLAYER", "launcher"),
     KS("SHORTCUT_ASKED", "launcher"),
+    KS("NEWUI_ASKED", "launcher"),   // the classic start screen's card that offers the new one, answered (launcher.cpp)
     K("AB"),
     K("APP_POOL"),
     K("ASSUME_FOCUS"),
     K("ASTC_BC1"),
     K("ASTC_BC7"),
+    K("ASTC_STORE"),
+    K("ASTC_STORE_MAXW"),
     K("ASTC_TIME"),
     K("AUDIO"),
     K("AUDIO_OFF"),
@@ -236,8 +326,12 @@ static const CfgRow rows[] = {
     K("DUMP_DRAWS_SKIP"),
     K("DUMP_LOG"),
     K("DYN_DIFF"),
+    K("EARLY_READ"),
     K("EXEFS"),
     K("FEEDBACK"),
+    K("FENCE_AHEAD"),
+    K("FENCE_EARLY"),
+    K("FENCE_EARLY_GUARD"),
     K("FG_AB"),
     K("FG_BIAS"),
     K("FG_DUMP"),
@@ -259,6 +353,7 @@ static const CfgRow rows[] = {
     K("FLIGHT_DIR"),
     K("FLIGHT_FRAMES"),
     K("FLIGHT_THUMBS"),
+    K("FPS_AUTO_LOSS"),
     K("FREEZE_IDLE"),
     K("GLYPH_DUMP"),
     K("GPL_DRAW_BUILD"),
@@ -268,22 +363,31 @@ static const CfgRow rows[] = {
     K("GPU_CRUMBS_DRAW"),
     K("GPU_MEM_LIMIT"),
     K("GPU_NAME"),
+    K("GUEST_PRIO"),
     K("HDR_FAKE"),
+    K("HDR_FORCE"),
     K("HL_TRACE"),
     K("HUD_PROBE"),
+    K("IMMEDIATE_AT_TIME"),
     K("INPUT"),
     K("INPUT_SCRIPT"),
     K("LATENCY"),
     K("LOCALE"),
     K("LOGIC_HZ_TT"),
+    K("MEM_AT"),
+    K("MEM_REPORT"),
     K("MENU_TEST"),
     K("MENU_TEST_DIR"),
     K("MENU_TEST_SET"),
     K("MESH_COMPUTE"),
     K("MINIMAL_LAYOUT"),
+    K("MIRROR_FREE"),
     K("MIRROR_GAP"),
     K("NGX_LOG"),
     K("ONE_PER_CORE"),
+    K("PAIRS_HANG_TEST"),
+    K("PAIRS_STALL_MS"),
+    K("PAIRS_THREADS"),
     K("PERF_SLOW_MS"),
     K("PHASE_LOCK"),
     K("PIPELINE_CACHE"),
@@ -293,14 +397,21 @@ static const CfgRow rows[] = {
     K("PIPE_TRACE"),
     K("PIPE_WORKERS"),
     K("POOL_SPILL"),
+    K("PRESENT_READY"),
+    K("PRESNAP_PERIOD"),
+    K("PRIV_LOG"),
     K("PROBE"),
     K("PROFILE"),
     K("PROFILE_CHAINS"),
+    K("PROFILE_CPU"),
     K("PROFILE_DIR"),
     K("PROFILE_FRAMES"),
+    K("PROFILE_HANDLE"),
     K("PROFILE_MAIN"),
     K("PROFILE_RENDER"),
+    K("PUSH_CONST"),
     K("PUSH_STAGE"),
+    K("QUEUE_HOLD_MS"),
     K("QUEUE_WAITS"),
     K("RDOC"),
     K("RDOC_DIR"),
@@ -311,6 +422,8 @@ static const CfgRow rows[] = {
     K("REG_LATE"),
     K("REG_QUEUED"),
     K("REPLAY_CHECK"),
+    K("REPLAY_PAR"),
+    K("REPLAY_PAR_DRAW_TIMES"),
     K("RESOLVE_CHECK"),
     K("ROMFS"),
     K("ROMFS_MODS"),
@@ -318,6 +431,7 @@ static const CfgRow rows[] = {
     K("RTSTATS"),
     K("RUMBLE"),
     K("SCREEN_RAW"),
+    K("SHADOW"),
     K("SHADOW_AUTO_RUNS"),
     K("SHADOW_DRAWS"),
     K("SHARED_FONTS"),
@@ -328,9 +442,11 @@ static const CfgRow rows[] = {
     K("SPARSE_IMAGES"),
     K("SPARSE_MIB"),
     K("SPARSE_NO_BUFFER"),
+    K("SPARSE_SYSMEM"),
     K("SPIN"),
     K("SPIN_HANDOFF_US"),
     K("STEAM_X11"),
+    K("SUBMIT_CATCHUP"),
     K("SWKBD_ANSWER"),
     K("SWKBD_TEST"),
     K("TEMPORAL_DEBUG"),
@@ -339,17 +455,35 @@ static const CfgRow rows[] = {
     K("TEMPORAL_KART_CIRCLE"),
     K("TEMPORAL_KART_DEPTH"),
     K("TEMPORAL_NGX"),
+    K("TEXPRE_ASYNC"),
+    K("TEXPRE_MAX_MIB"),
+    K("TEXPRE_WRITEBACK"),
+    K("TEX_DROP"),
+    K("TEX_NEW_LOG"),
     K("TEX_OVERWRITTEN"),
     K("TEX_PRESSURE"),
+    K("TEX_RACE_PURGE"),
     K("TEX_RELEASED_MIB"),
     K("TRACE_UBO"),
     K("TRACE_UBO_OUT"),
     K("UBO_SNAPSHOT"),
+    K("UI_PANE_MAP"),
     K("UPDATE_AS"),
     K("UPDATE_REPO"),
     K("USNAP_CMP"),
+    K("USNAP_CMP_X"),
+    K("USNAP_EXT"),
+    K("USNAP_PAR"),
+    K("USNAP_SPLIT"),
+    K("USNAP_SSBO"),
+    K("USNAP_SSBO_ANY"),
+    K("USNAP_TAKE_PAR"),
+    K("USNAP_VBUF"),
+    K("VK_MEM_PRIORITY"),
+    K("VK_MEM_PRIORITY_DRY"),
     K("VK_NO_FLOAT64"),
     K("VK_RECORDER"),
+    K("VK_RT_RESERVE"),
     K("VK_SSBO_ALIGN"),
     K("VK_SUBGROUP"),
     K("VK_TEX_POOL_MIN"),
@@ -359,6 +493,10 @@ static const CfgRow rows[] = {
     K("VSYNC_LOCK"),
     K("VS_OUTS"),
     K("WB_PAR"),
+    K("WHEEL_FEEL_LOG"),   // input/kart_feel.c: the road feel's raw values four times a second, for tuning
+    K("WW_VOLATILE"),
+    K("WW_VOLATILE_RESET"),
+    K("WW_VOLATILE_RUN"),
 };
 #define N_ROWS (sizeof rows / sizeof *rows)
 
@@ -396,7 +534,11 @@ static void add(char *key, char *value, int line) {
     key = norm_key(key);
     value = unquote(value);
     if (!*key) return;
-    if (!is_known(key)) rt_log("cfg: mkw.ini line %d: unknown key '%s'", line, key);
+    // Not in the table, still read: cfg_get takes any MKW_ name from here, like the environment (#637: REPLAY_PAR = 0
+    // was applied, and "unknown key" made it look ignored)
+    if (!is_known(key))
+        rt_log("cfg: mkw.ini line %d: '%s' is not one of the settings' keys: still read as MKW_%s (a misspelt name "
+               "does nothing)", line, key, key);
     if (!*value) return;   // "key =" leaves the setting at its default
     for (int i = 0; i < n_entries; i++)
         if (!strcmp(entries[i].key, key)) {   // a repeated key: the later line wins
@@ -712,6 +854,15 @@ int cfg_int(const char *name) {
     char *end;
     long l = strtol(v, &end, 10);
     return end == v || *end ? (int)default_number(name) : (int)l;
+}
+
+int cfg_int_in(const char *name, int lo, int hi) {
+    const char *value = cfg_value(name);
+    long v = strtol(value, NULL, 10);   // atoi's reading ("540p" is 540, a word is 0), without atoi's overflow
+    if (v >= lo && v <= hi) return (int)v;
+    int fallback = (int)default_number(name);
+    rt_log("cfg: %s=%s is outside %d..%d: using %d", name, value, lo, hi, fallback);
+    return fallback;
 }
 
 // "0", "off", "false", "no" are false and "1", "on", "true", "yes" true, in any case; another number is true as it was; a
@@ -1055,6 +1206,11 @@ void cfg_init(void) {
     initialized = 1;
     load_ini();
     const char *selected = cfg_get("MKW_GAME_DIR");
+    // RecompLauncher names the folder it keeps a game's data in ({data}, <game>/recompdata) in RECOMPLAUNCHER_DATA,
+    // for the game and its setup step, with its Easy Setup or without. With no folder chosen here (MKW_GAME_DIR, or
+    // Choose game folder), the game is built, set and saved there, so one folder holds it however it was started.
+    const char *launcher_data = getenv("RECOMPLAUNCHER_DATA");
+    if ((!selected || !*selected) && launcher_data && *launcher_data) selected = launcher_data;
     if (selected && *selected) {
         char dir[CFG_GAME_DIR_MAX + 1];
         game_dir_invalid = !resolve_game_dir(selected, dir, sizeof dir);

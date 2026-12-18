@@ -29,7 +29,6 @@
 #define NVN_STAGE_GS 2   // NVNshaderStage GEOMETRY (mtf-recomp)
 #define NVN_STAGE_TCS 3  // NVNshaderStage TESS_CONTROL (mtf-recomp)
 #define NVN_STAGE_TES 4  // NVNshaderStage TESS_EVALUATION (mtf-recomp)
-#define NVN_STAGE_CS 5
 #define C0_SLOTS 6
 // Slot of a stage in the per-stage c0 and c24 caches (DrawBind): vertex, fragment, compute, geometry, tessellation
 // control, tessellation evaluation.
@@ -55,6 +54,7 @@ typedef struct {
     void *vpool[17];
     NVNbufferRange vin[16];              // the ranges they were resolved from, under vk_mem_gen vgen
     uint32_t vin_used;                   // the streams of vin that were read (the others were bound to zeros)
+    uint32_t vsnap;                      // the streams bound from the uniform snapshot (MKW_USNAP_VBUF): never reused
     uint64_t vgen;
     int vb_valid;
     uint8_t support[SUPPORT_BYTES];      // last support buffer and where it lives
@@ -75,6 +75,7 @@ typedef struct {
     VkDescriptorSet ds_bound[2];         // allocated set bound per set number (0: none or pushed since)
     VkDescriptorSet ds_last[2];          // last allocated and written set per set number, contents in DS
     VkDescriptorSetLayout ds_last_layout[2];
+    uint32_t ds_cb_gen;                  // per-command-buffer generation for DS's intra-CB set cache (0: unset)
     int ds_pushed[2];                    // set number holds the push of DS.psig under ds_layout
     int res_valid;                       // the graphics sets bound hold what the inputs in RS give (bind_resources)
 } DrawB;
@@ -216,6 +217,9 @@ static inline void bind_pipeline(VkExec *ex, VkPipelineBindPoint bp, VkPipeline 
 }
 
 uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off);
+// A bank binding covering the rows a SM86_BINDLESS program reads at literal indices (vk_exec_bind.c)
+VkDescriptorBufferInfo vk_ubo_cover(VkExec *ex, int gfx_stage, int slot, uint32_t rows, VkDescriptorBufferInfo bi);
+void vk_exec_bl_rows(VkExec *ex, const VkPipeInfo *info, const VkDescSlot *d);   // vk_exec_bl.c, MKW_BINDLESS
 void note_written(VkExec *ex, uint64_t addr, uint64_t size);
 // vk_exec_written.c: one owner per GPU-written range among the threads recording a submission's chunks
 void vk_exec_wshare_set(uint64_t fence);                                  // the submission shared, 0: none
@@ -234,11 +238,14 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
 // The depth twins drawn from colour images (vk_tex_twin.c) for the shadow slots of the n shaders sh (stages st), drawn
 // before the draw or dispatch that binds them; the open pass ends and opens again around them
 void vk_exec_depth_twins(VkExec *ex, const GfxShader *const *sh, const int *st, int n);
+int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                         VkDescriptorImageInfo *out, VkImage *image);
 // GFX_TYPE_* of the view TEX/IMG resource r gets for handle h (FLOAT when nothing is bound): shader_for's answers
 int vk_exec_res_numeric(uint64_t h, const GfxShaderRes *r, int storage);
 // vk_exec_draw.c
 int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code, uint32_t *len);
 const GfxShader *shader_for(VkExec *ex, int st, int *present);
+uint64_t vk_exec_ssbo_wbits(const GfxShader *s, int st);   // vk_exec_bind.c: MKW_EARLY_SUBMASK, what s writes
 void spec_census(VkExec *ex, const GfxShader *s, int st);
 int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh);
 // vk_exec_ubuf.c
@@ -262,10 +269,25 @@ void vk_exec_bind_shutdown(void);
 typedef struct { uint8_t key[2][32]; uint8_t has_fs; } DrawRecent;
 extern DrawRecent recent[RECENT_N] DRAW_SHARED;
 extern volatile uint32_t recent_at DRAW_SHARED;
+// MKW_COUNT_LOCAL (vk_mem_log.c): a ring per recording thread, listed for vk_exec_recent_log. With one ring every chunk
+// thread wrote it at each draw: "the same program as the last one" seldom holds when several threads take turns.
+typedef struct { DrawRecent r[RECENT_N]; uint32_t at; } DrawRecentRing;
+extern _Thread_local DrawRecentRing *recent_mine DRAW_SHARED;
+DrawRecentRing *recent_thread(void);   // this thread's ring, made and listed at its first draw (NULL: no memory)
 
 static inline void recent_note(const GfxShader *a, const GfxShader *b) {
-    uint32_t i = __atomic_load_n(&recent_at, __ATOMIC_RELAXED);
     const uint8_t *ka = gfx_shader_key(a);
+    DrawRecentRing *g = vk_count_local() ? recent_mine ? recent_mine : recent_thread() : NULL;
+    if (g) {
+        uint32_t k = g->at;
+        if (k && !memcmp(g->r[(k - 1) % RECENT_N].key[0], ka, 32)) return;
+        memcpy(g->r[k % RECENT_N].key[0], ka, 32);
+        g->r[k % RECENT_N].has_fs = b != NULL;
+        if (b) memcpy(g->r[k % RECENT_N].key[1], gfx_shader_key(b), 32);
+        __atomic_store_n(&g->at, k + 1, __ATOMIC_RELEASE);
+        return;
+    }
+    uint32_t i = __atomic_load_n(&recent_at, __ATOMIC_RELAXED);
     if (i && !memcmp(recent[(i - 1) % RECENT_N].key[0], ka, 32)) return;   // the same program as the last one
     memcpy(recent[i % RECENT_N].key[0], ka, 32);
     recent[i % RECENT_N].has_fs = b != NULL;

@@ -13,6 +13,9 @@
 // physical page share their texels, as on the console (the game maps a whole layer to one page as a stand-in). ASTC is
 // decoded (BC7 or RGBA8): one ASTC 8x8 page of 512x512 texels is 4 BC7 blocks or 16 RGBA8 blocks, each a slot of its
 // own. Slots come zeroed from 16 MiB blocks and are freed once no binding names them and the GPU is past the unbind.
+// The private mip tail's memory is handed to the caller by vk_sparse_destroy and freed behind the image's own fence,
+// after the image (destroy_tex): freed at the next submission, it could go while the image's opaque mip-tail bind still
+// named it, and the next vkDestroyImage walked the freed VkDeviceMemory.
 //
 // Changed blocks are listed per image and bound by the next graphics-queue submission (vk_sparse_order from
 // vk_sync.c and vk_upload_flush): vkQueueBindSparse waits for every earlier submission, parts of the frame being
@@ -42,6 +45,7 @@ typedef struct SlotBlock {
     VmaAllocation alloc;
     VkDeviceMemory mem;
     VkDeviceSize base;            // offset of the block in mem
+    VkDeviceMemory held;          // the texture pool block it is in, held at the used priority (alloc_in_free_space)
     VkDeviceSize slot_size;       // bytes of each of its slots
     uint32_t type_bits;           // memory types of the images it serves
     uint32_t used;
@@ -78,7 +82,7 @@ typedef struct SparseImg {
     // the game maps, so they never got memory and read as zero, copies into them dropped. They get memory of their
     // own instead (tail_*: one allocation, bound once): the race's bushes and cacti sample those levels of the terrain
     // arrays and came out black (m8, m10: still black with every tile resident).
-    VmaAllocation tail_alloc;
+    VmaAllocation tail_alloc;         // handed to vk_sparse_destroy's caller, freed after the image
     VkDeviceSize va_size;   // the image's memory requirements' size: the address space it reserves
     VkDeviceMemory tail_mem;
     VkDeviceSize tail_base;
@@ -100,6 +104,9 @@ typedef struct SparseImg {
 } SparseImg;
 
 static PlatMutex sp_lock = PLAT_MUTEX_INIT;
+typedef struct { VkBuffer buf; VkDeviceSize off, size; uint8_t *texels; } SlotFill;   // NULL texels: zeros
+static SlotFill *fills;   // sp_lock: queued by slot_get, recorded by fills_drain
+static int nfills, cfills;
 static SparseImg *images;
 static nvn_hmap slots = {.klen = sizeof(SlotKey)};
 static nvn_hmap cap_pending = {.klen = sizeof(SlotKey)};   // runtime/gfx/cap: SlotKey -> saved texels
@@ -138,8 +145,53 @@ void vk_sparse_last_bind_log(void) {
            (long long)slots_live, (long long)(slots_live * 65536 >> 20), now > at ? (now - at) / 1e6 : 0.0);
 }
 
-static VmaAllocation *dying_tails;   // tail memory of destroyed images: freed behind the next submission
-static int ndying_tails, cdying_tails, ntail_pending;
+static int ntail_pending;
+
+// A large sparse image whose address space does not fit: the shape and the live sparse VA at the failure. RADV's
+// sparseAddressSpaceSize (128 GiB here) is not the real limit: the GFX8 PRT range ran out at ~56 GiB (the 5th
+// 8192x8192x68 array at 57,342 MiB failed, five standalone ones at 54,615 MiB went through), and the game retries the
+// same failed shape every frame. Remembering it skips the failed vkCreateImage (and the 21 GiB vk_mem_relieve that
+// trimmed textures and waited for the GPU, then failed too) until a sparse image is destroyed and the VA drops.
+typedef struct { VkFormat fmt; uint32_t w, h, layers, levels; uint64_t size, live; } SparseFail;
+#define SPARSE_FAILS 16
+static SparseFail s_fails[SPARSE_FAILS];
+static int ns_fails;
+
+static int fail_match(const SparseFail *f, const VkImageCreateInfo *ci, uint64_t size) {
+    return f->fmt == ci->format && f->w == ci->extent.width && f->h == ci->extent.height &&
+           f->layers == ci->arrayLayers && f->levels == ci->mipLevels && f->size == size;
+}
+
+// 1 when this shape failed before and the live sparse VA has not dropped since.
+static int fail_known(const VkImageCreateInfo *ci, uint64_t size) {
+    int hit = 0;
+    plat_mutex_lock(&sp_lock);
+    for (int i = 0; i < ns_fails; i++) {
+        if (!fail_match(&s_fails[i], ci, size)) continue;
+        if (sparse_va < s_fails[i].live) {   // a sparse image went: the shape may fit now
+            s_fails[i] = s_fails[--ns_fails];
+            continue;
+        }
+        hit = 1;
+        break;
+    }
+    plat_mutex_unlock(&sp_lock);
+    return hit;
+}
+
+static void fail_add(const VkImageCreateInfo *ci, uint64_t size) {
+    plat_mutex_lock(&sp_lock);
+    for (int i = 0; i < ns_fails; i++)
+        if (fail_match(&s_fails[i], ci, size)) {
+            s_fails[i].live = sparse_va;
+            plat_mutex_unlock(&sp_lock);
+            return;
+        }
+    if (ns_fails < SPARSE_FAILS)
+        s_fails[ns_fails++] = (SparseFail){ci->format,      ci->extent.width, ci->extent.height,
+                                           ci->arrayLayers, ci->mipLevels,     size, sparse_va};
+    plat_mutex_unlock(&sp_lock);
+}
 
 static void grow(void **arr, int *cap, size_t elem) {
     *cap = *cap ? *cap * 2 : 256;
@@ -149,15 +201,17 @@ static void grow(void **arr, int *cap, size_t elem) {
 // MKW_SPARSE_MIB: most slot memory. run-sp3 (3 GB cap) bound 1 472 MiB, nearly all in three 8192x8192x68 arrays
 // (BC6H 509, two ASTC as BC7 505 and 374), and 64 other textures (menu icons, the ASTC the arrays are copied from) had
 // no memory left. Past it a block stays non-resident (reads zero); a new image binds its coarse levels first.
-// Unset, it comes from the GPU type and its largest device-local heap (vk_default_sparse_mib). 0 lifts it.
+// Unset, it comes from the GPU type and its largest device-local heap, or an integrated GPU's memory cap
+// (vk_default_sparse_mib). 0 lifts it.
 static uint64_t budget_default(void) {
     VkCtx *c = vk_ctx();
-    if (!c) return vk_default_sparse_mib(0, 0);
+    if (!c) return vk_default_sparse_mib(0, 1, 0, 0);
     uint64_t vram = 0;
     for (uint32_t h = 0; h < c->mem_props.memoryHeapCount; h++)
         if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT && c->mem_props.memoryHeaps[h].size > vram)
             vram = c->mem_props.memoryHeaps[h].size;
-    return vk_default_sparse_mib(c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, vram >> 20);
+    return vk_default_sparse_mib(c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, c->props.vendorID == 0x1002,
+                                 vram >> 20, c->mem_cap_mib);
 }
 
 // A whole number of MiB, digits only, below 2^44 (so the shift to bytes cannot wrap). Why: atol took "abc" and "1g"
@@ -189,9 +243,27 @@ static uint64_t budget(void) {
     return v;
 }
 
+// Said once when off: an RX 550 log (#815, 0.1.17-0.1.23) had no sparse line at all and the terrain arrays asked for
+// 21 GiB each, and nothing said why.
+// The sparse address space ran out (a full chain cut to its base level, or a create that failed). On Linux with RADV,
+// an older AMD GPU's address space is sized by the amdgpu kernel module from the RAM: 64 GB on a 16 GB machine, and
+// each 8192x8192x68 terrain array reserves ~23 GB, so the later ones failed and the ground drew black; its module
+// option vm_size=1024 (the GFX8 maximum) fixed it (#314, a player's RX 580). Said once.
+static void va_hint(void) {
+#ifndef _WIN32
+    static volatile int32_t said;
+    if (vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV && plat_inc32(&said) == 1)
+        rt_log("vk: sparse: the GPU's address space is full; on an older AMD GPU the amdgpu kernel module sizes it "
+               "from the RAM: `options amdgpu vm_size=1024` in /etc/modprobe.d/ (and a reboot) raises it");
+#endif
+}
+
 static int on(void) {
     static int v = -1;
-    if (v < 0) v = !(cfg_get("MKW_SPARSE_IMAGES") && !atoi(cfg_get("MKW_SPARSE_IMAGES")));   // default on
+    if (v < 0) {
+        v = !(cfg_get("MKW_SPARSE_IMAGES") && !atoi(cfg_get("MKW_SPARSE_IMAGES")));   // default on
+        if (!v) rt_log("vk: sparse images off (MKW_SPARSE_IMAGES=0): sparse textures get all their memory");
+    }
     return v;
 }
 
@@ -207,6 +279,35 @@ static VkResult alloc_local_or_any(VkCtx *c, const VkMemoryRequirements *req, Vm
     if ((r = vmaAllocateMemory(c->vma, req, &aci, a, info)) == VK_SUCCESS && !n_host_blocks++)
         rt_log("vk: sparse: memory outside the GPU's own (device-local full or too small)");
     return r;
+}
+
+// A block of slots in free space VMA already holds, its own device-local blocks first and then the texture pool's
+// (MKW_SPARSE_FREE=0: neither), before alloc_local_or_any makes a new block: neither moves the heap's budget. On a 4 GB
+// GTX 1050 Ti at the console's 1440 lines the slots failed 32 768 times from the title on with 7401 live, while the
+// texture pool's 2048 MiB held 1760 empty (w1091c, 05/12/2026): the budget was spent and the room was the pool's. VMA's
+// custom-pool path does not check memory types, so the pool's type is checked against req here. *held: the texture
+// pool block it went into, kept at the used priority (vk_mem_prio_hold) for as long as the block lives.
+static int sparse_free_on(void) {
+    static int v = -1;
+    if (v < 0) v = !(cfg_get("MKW_SPARSE_FREE") && !strcmp(cfg_get("MKW_SPARSE_FREE"), "0"));
+    return v;
+}
+static int64_t n_free_vma, n_free_pool;   // sp_lock: blocks made in free space (the vram log's sparse line)
+static VkResult alloc_in_free_space(VkCtx *c, const VkMemoryRequirements *req, VmaAllocation *a,
+                                    VmaAllocationInfo *info, VkDeviceMemory *held) {
+    *held = VK_NULL_HANDLE;
+    if (!sparse_free_on() || !req->memoryTypeBits) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    VmaAllocationCreateInfo aci = {.flags = VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT,
+                                   .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+    if (vmaAllocateMemory(c->vma, req, &aci, a, info) == VK_SUCCESS) return n_free_vma++, VK_SUCCESS;
+    uint32_t type = 0;
+    VmaPool tp = vk_tex_pool_handle(&type);
+    if (!tp || !(req->memoryTypeBits >> type & 1)) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    VmaAllocationCreateInfo pa = {.flags = VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT, .pool = tp};
+    if (vmaAllocateMemory(c->vma, req, &pa, a, info) != VK_SUCCESS) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (!n_free_pool++) rt_log("vk: sparse: tile blocks in the texture pool's free space (MKW_SPARSE_FREE=0: not)");
+    vk_mem_prio_hold(*held = info->deviceMemory, 1);
+    return VK_SUCCESS;
 }
 
 // After a fill of slot memory, before anything reads or binds it (the queue order puts the upload batch first).
@@ -246,7 +347,26 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
         req.alignment = slot_size;
     }
     VmaAllocationInfo info;
-    VkResult r = alloc_local_or_any(c, &req, &b->alloc, &info);
+    VkResult r = alloc_in_free_space(c, &req, &b->alloc, &info, &b->held);
+    if (r != VK_SUCCESS) r = alloc_local_or_any(c, &req, &b->alloc, &info);
+    // The types meet only in VRAM (GTX 1050 Ti: buffer 0x781, image 0x82, both 0x80): with VRAM full the block failed
+    // and the tile stayed zero (w63, 14 slot failures; --probe-vkmem with heap 0 capped, 29/11/2026). MKW_SPARSE_SYSMEM=1
+    // takes the path of #215 above then: no buffer, the image's types, system memory included. Off by default: the GPU
+    // reads those tiles over the bus every frame, 25 min Grand Prix on the GTX 1050 Ti 44 -> 70 ms of GPU a frame with
+    // it (wmem1, wmem2) and 39 without it (wmem3); the zero tiles want VRAM made for them instead.
+    static int sysmem = -1;
+    if (sysmem < 0) sysmem = cfg_get("MKW_SPARSE_SYSMEM") && !strcmp(cfg_get("MKW_SPARSE_SYSMEM"), "1");
+    if (r != VK_SUCCESS && sysmem && b->buf && (type_bits & ~req.memoryTypeBits)) {
+        static int logged;
+        if (!logged++)
+            rt_log("vk: sparse: tile block without a buffer: buffer and image types meet only in %#x, full (image types "
+                   "%#x): slots not zero-filled", req.memoryTypeBits, type_bits);
+        vkDestroyBuffer(c->device, b->buf, NULL);
+        b->buf = VK_NULL_HANDLE;
+        req.memoryTypeBits = type_bits;
+        req.alignment = slot_size;
+        r = alloc_local_or_any(c, &req, &b->alloc, &info);
+    }
     if (r != VK_SUCCESS) {
         // #215 (GTX 750 Ti): the first slot already failed with no slot live and VRAM to spare; the hypothesis is
         // that the buffer's memory types and the sparse image's do not meet on that driver (an empty mask fails here)
@@ -261,6 +381,7 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
         }
     }
     if (r != VK_SUCCESS || (b->buf && vmaBindBufferMemory(c->vma, b->alloc, b->buf) != VK_SUCCESS)) {
+        if (b->held) vk_mem_prio_hold(b->held, 0);
         if (b->alloc) vmaFreeMemory(c->vma, b->alloc);
         if (b->buf) vkDestroyBuffer(c->device, b->buf, NULL);
         free(b);
@@ -329,8 +450,9 @@ static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, L
     }
     if (!b && !(b = new_block(c, s->type_bits, s->slot_size))) {
         if (++n_failed <= 8 || !(n_failed & (n_failed - 1)))
-            rt_log("vk: sparse: no memory for a tile slot (%lld failed, %lld slots live)", (long long)n_failed,
-                   (long long)n_slots);
+            rt_log("vk: sparse: no memory for a tile slot (%lld failed, %lld slots live; blocks made in free space: "
+                   "VMA's %lld, the texture pool's %lld)", (long long)n_failed, (long long)n_slots, (long long)n_free_vma,
+                   (long long)n_free_pool);
         return NULL;
     }
     if (!lane_ok) {
@@ -355,20 +477,41 @@ static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, L
     // made (a slot no binding names is freed once the GPU is past it, which depends on timing, and may come back).
     uint8_t *saved = cap_pending.n ? nvn_hm_get(&cap_pending, &k) : NULL;
     if (!reused && !saved) return sl;   // zero from the block's fill (new_block)
-    VkCommandBuffer cb = vk_upload_begin();
-    if (saved) {
-        VkBuffer sb;
-        uint8_t *map = vk_staging(s->slot_size, &sb, NULL);
-        memcpy(map, saved, s->slot_size);
-        VkBufferCopy cp = {0, (VkDeviceSize)i * s->slot_size, s->slot_size};
-        vkCmdCopyBuffer(cb, sb, b->buf, 1, &cp);
-        sl->written = 1;
-    } else {
-        vkCmdFillBuffer(cb, b->buf, (VkDeviceSize)i * s->slot_size, s->slot_size, 0);
-    }
-    vkCmdPipelineBarrier2(cb, &fill_dep);
-    vk_upload_end();
+    // Recorded by fills_drain once sp_lock is let go: vk_upload_begin takes cmd_lock, and sp_lock -> cmd_lock closed a
+    // cycle with cmd_lock -> queue lock (vk_upload_flush) and queue lock -> sp_lock (vk_sparse_order): #968, three threads
+    // stopped in the menu after a race (RX 9070 XT).
+    if (nfills == cfills) grow((void **)&fills, &cfills, sizeof *fills);
+    uint8_t *copy = NULL;
+    if (saved && (copy = malloc(s->slot_size))) memcpy(copy, saved, s->slot_size);
+    fills[nfills++] = (SlotFill){b->buf, (VkDeviceSize)i * s->slot_size, s->slot_size, copy};
+    if (copy) sl->written = 1;
     return sl;
+}
+
+// The slot fills slot_get queued (zeros for a reused slot, a capture's texels), recorded after sp_lock is let go; the
+// caller returns to the game after this, so the game's next submission comes after the fill's upload batch.
+static void fills_drain(void) {
+    plat_mutex_lock(&sp_lock);
+    SlotFill *f = fills;
+    int n = nfills;
+    fills = NULL, nfills = cfills = 0;
+    plat_mutex_unlock(&sp_lock);
+    for (int k = 0; k < n; k++) {
+        VkCommandBuffer cb = vk_upload_begin();
+        if (f[k].texels) {
+            VkBuffer sb;
+            uint8_t *map = vk_staging(f[k].size, &sb, NULL);
+            memcpy(map, f[k].texels, f[k].size);
+            VkBufferCopy cp = {0, f[k].off, f[k].size};
+            vkCmdCopyBuffer(cb, sb, f[k].buf, 1, &cp);
+            free(f[k].texels);
+        } else {
+            vkCmdFillBuffer(cb, f[k].buf, f[k].off, f[k].size, 0);
+        }
+        vkCmdPipelineBarrier2(cb, &fill_dep);
+        vk_upload_end();
+    }
+    free(f);
 }
 
 static void slot_unref(Slot *sl) {
@@ -543,7 +686,9 @@ static void tail_binds(const SparseImg *s, VkSparseImageMemoryBindInfo *ib, VkSp
     *ob = (VkSparseImageOpaqueMemoryBindInfo){.image = s->img, .bindCount = nt, .pBinds = mb};
 }
 
-static void tail_free(void *arg) { vmaFreeMemory(vk_ctx()->vma, arg); }
+// The private mip tail of a destroyed sparse image: deferred with the image and freed after it (destroy_tex), so the
+// VkDeviceMemory outlives every bind that names it.
+void vk_sparse_tail_free(void *arg) { vmaFreeMemory(vk_ctx()->vma, arg); }
 
 static int order_on(void);
 
@@ -614,11 +759,13 @@ void vk_sparse_granularity_texels(VkFormat f, uint32_t *gw, uint32_t *gh) {
 }
 
 int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_t addr, uint64_t size, VkImage *out,
-                     VkSparseTail *tail) {
+                     VkSparseTail *tail, uint32_t *levels, uint32_t *layers) {
     VkCtx *c = vk_ctx();
-    static volatile int32_t nwarn;
+    static volatile int32_t nwarn, n_base;
     *out = VK_NULL_HANDLE;
     *tail = (VkSparseTail){0};
+    if (levels) *levels = ci0->mipLevels;
+    if (layers) *layers = ci0->arrayLayers;
     if (!on() || !(d->flags & NVN_TEXTURE_FLAGS_SPARSE) || !nvn_gpu_only(addr) || ci0->imageType != VK_IMAGE_TYPE_2D ||
         ci0->samples != VK_SAMPLE_COUNT_1_BIT || !(ci0->usage & VK_IMAGE_USAGE_SAMPLED_BIT))
         return 0;
@@ -638,12 +785,13 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
         if (plat_inc32(&nwarn) <= 8) rt_log("vk: sparse: VkFormat %d usage %#x has no standard sparse blocks", (int)ci.format, ci.usage);
         return 0;
     }
+    if (size >= (64ull << 20) && ci.mipLevels > 1 && fail_known(&ci, size)) return -1;
     int32_t lay[4];   // levels with whole tiles, tile width, height, depth
     nvn_sparse_tile_layout(d, lay);
     SparseImg *s = calloc(1, sizeof *s);
     if (!s) rt_fatal("vk: out of memory (sparse image)");
     s->addr = addr, s->size = size, s->fmt = ci.format, s->aspect = fp[0].aspectMask;
-    s->w = ci.extent.width, s->h = ci.extent.height, s->layers = ci.arrayLayers;
+    s->w = ci.extent.width, s->h = ci.extent.height;
     s->ntw = (uint32_t)lay[1], s->nth = (uint32_t)lay[2];
     s->gw = fp[0].imageGranularity.width, s->gh = fp[0].imageGranularity.height;
     vk_sparse_granularity_texels(ci.format, &s->gw, &s->gh);
@@ -654,26 +802,53 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
         free(s);
         return 0;
     }
-    VkResult cr = vkCreateImage(c->device, &ci, NULL, &s->img);
+    VkImageCreateInfo image_ci = ci;
+    uint32_t image_levels = ci.mipLevels, image_layers = ci.arrayLayers;
+    int reduced = 0;
+    VkResult cr = vkCreateImage(c->device, &image_ci, NULL, &s->img);
+    if (cr != VK_SUCCESS && image_ci.mipLevels > 1) {
+        // The legacy AddrLib (Lib::PostComputeMipLevel, addrlib1.cpp) pads the array layers of every mipmapped image to
+        // the next power of two: 68 layers are charged as 128, so this 5,802 MiB NVN array reserves 10,923 MiB of sparse
+        // address space. When the full chain does not fit (RADV GFX8's real limit is ~56 GiB, not the 128 GiB it
+        // reports), the base level alone is not padded: 68 x 64 MiB = 4,352 MiB, the terrain's full-resolution level.
+        // All 68 layers stay (a 64-layer image left the game's layers 64-67 out of range and hung the gfx ring on the
+        // RX 580); the mips clamp to the base, and copies into them are dropped by vk_exec_xfer.c's img->levels check.
+        image_ci.mipLevels = 1;
+        image_levels = 1;
+        cr = vkCreateImage(c->device, &image_ci, NULL, &s->img);
+        if (cr == VK_SUCCESS) reduced = 1;
+    }
+    if (cr != VK_SUCCESS || reduced) va_hint();
     if (cr != VK_SUCCESS) {
-        // The virtual range of a sparse image is reserved at creation: on RADV GFX8 (Polaris, #314) the 8192x8192x68
-        // arrays failed, likely past the device's sparse address space. Its size, ours so far and the device's say.
+        // A failed create must not be re-queried: vkGetDeviceImageMemoryRequirements creates a temporary image from the
+        // same info, and RADV's implementation (radv_GetDeviceImageMemoryRequirements) only asserts that it succeeded
+        // (compiled out in a release build) before destroying the uninitialized stack VkImage. That is the crash on
+        // RADV GFX8 (Polaris, #314): the 8192x8192x68 arrays fail to create, the query re-runs the same failing
+        // create, and vkDestroyImage then walks a stack address (vk_object_base_finish, or free() of the texture's
+        // guest address) before this line could say why. The size logged is the NVN storage; the driver's VA size is
+        // only known for an image that was made.
         if (plat_inc32(&nwarn) <= 8) {
-            VkDeviceImageMemoryRequirements q = {.sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS, .pCreateInfo = &ci};
-            VkMemoryRequirements2 r2 = {.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
-            vkGetDeviceImageMemoryRequirements(c->device, &q, &r2);
             plat_mutex_lock(&sp_lock);
             uint64_t live = sparse_va;
             plat_mutex_unlock(&sp_lock);
-            rt_log("vk: sparse: vkCreateImage failed (%d; VkFormat %d %ux%u layers %u levels %u, %llu MiB of address space; "
+            rt_log("vk: sparse: vkCreateImage failed (%d; VkFormat %d %ux%u layers %u levels %u, NVN storage %llu MiB; "
                    "%llu MiB in %lld sparse images live, device sparse address space %llu MiB)", (int)cr, (int)ci.format,
-                   s->w, s->h, ci.arrayLayers, ci.mipLevels, (unsigned long long)(r2.memoryRequirements.size >> 20),
+                   s->w, s->h, ci.arrayLayers, ci.mipLevels, (unsigned long long)(size >> 20),
                    (unsigned long long)(live >> 20), (long long)n_images,
                    (unsigned long long)(c->props.limits.sparseAddressSpaceSize >> 20));
+        }
+        if (size >= (64ull << 20) && ci.mipLevels > 1) {
+            // A non-sparse image of this size cannot fit either (10.9 GiB on an 8 GB card): the VMA fallback's
+            // vk_mem_relieve(2 x the image) trimmed textures and waited for the GPU on every retry, then failed. The
+            // game's zero stand-in is the right result; remember the shape so the retries are free until VA drops.
+            fail_add(&ci, size);
+            free(s);
+            return -1;
         }
         free(s);
         return 0;
     }
+    s->layers = image_ci.arrayLayers;
     VkMemoryRequirements mr;
     vkGetImageMemoryRequirements(c->device, s->img, &mr);
     s->va_size = mr.size;
@@ -681,7 +856,7 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
     VkSparseImageMemoryRequirements sr;
     vkGetImageSparseMemoryRequirements(c->device, s->img, &nr, &sr);
     s->slot_size = mr.alignment, s->type_bits = mr.memoryTypeBits;
-    s->nlev = (uint32_t)lay[0] < ci.mipLevels ? (uint32_t)lay[0] : ci.mipLevels;
+    s->nlev = (uint32_t)lay[0] < image_levels ? (uint32_t)lay[0] : image_levels;
     if (nr && sr.imageMipTailFirstLod < s->nlev) s->nlev = sr.imageMipTailFirstLod;   // not seen on RADV: log below
     s->nnvn = (uint32_t)lay[0];
     for (uint32_t l = 0, page = 0, blk = 0; l < s->nnvn; l++) {
@@ -698,7 +873,7 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
     if (!(s->bound = calloc((size_t)s->layers * s->nblk, sizeof *s->bound)) ||
         !(s->dirty = calloc((size_t)s->layers * s->nblk, 1)))
         rt_fatal("vk: out of memory (sparse table)");
-    tail_alloc(c, s, nr ? &sr : NULL, ci.mipLevels, mr.memoryTypeBits);
+    tail_alloc(c, s, nr ? &sr : NULL, image_levels, mr.memoryTypeBits);
     tail_bind_now(c, s);
     plat_mutex_lock(&sp_lock);
     s->next = images, images = s;
@@ -712,14 +887,27 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
             bind_range(c, s, lo, lo + (uint64_t)s->tiles_x[l] * s->tiles_y[l] * PAGE);
         }
     int64_t ni = n_images, ns = n_slots;
+    int pending = nfills;
     plat_mutex_unlock(&sp_lock);
+    if (pending) fills_drain();
     if (ni <= 16 || !(ni & (ni - 1)))
         rt_log("vk: sparse image %lld: %#llx %ux%u layers %u VkFormat %d, NVN tile %ux%u (%u levels, %u pages a layer), "
-               "Vulkan block %ux%u of %llu bytes, mip tail from level %u, %llu MiB of address space; %lld slots live",
+               "image %u levels, Vulkan block %ux%u of %llu bytes, mip tail from level %u, %llu MiB of address space; "
+               "%lld slots live",
                (long long)ni,
                (unsigned long long)addr, s->w, s->h, s->layers, (int)ci.format, s->ntw, s->nth, (unsigned)lay[0],
-               s->stride, s->gw, s->gh, (unsigned long long)s->slot_size, nr ? sr.imageMipTailFirstLod : 0,
-               (unsigned long long)(s->va_size >> 20), (long long)ns);
+               s->stride, image_levels, s->gw, s->gh, (unsigned long long)s->slot_size,
+               nr ? sr.imageMipTailFirstLod : 0, (unsigned long long)(s->va_size >> 20), (long long)ns);
+    if (reduced && plat_inc32(&n_base) <= 8) {
+        plat_mutex_lock(&sp_lock);
+        uint64_t live = sparse_va - s->va_size;   // before this image
+        plat_mutex_unlock(&sp_lock);
+        rt_log("vk: sparse: %ux%u layers %u: base level only, %llu MiB, after the full %u-level image did not fit "
+               "(%llu MiB in %lld sparse images live)", s->w, s->h, s->layers, (unsigned long long)(s->va_size >> 20),
+               ci.mipLevels, (unsigned long long)(live >> 20), (long long)(n_images - 1));
+    }
+    if (levels) *levels = image_levels;
+    if (layers) *layers = image_layers;
     *out = s->img;
     if (s->tail_alloc) {
         uint32_t w = s->w >> s->nlev, h = s->h >> s->nlev;
@@ -731,8 +919,9 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
     return 1;
 }
 
-uint64_t vk_sparse_destroy(VkImage img) {
+uint64_t vk_sparse_destroy(VkImage img, VmaAllocation *tail) {
     uint64_t bind_fence = 0;
+    if (tail) *tail = NULL;
     plat_mutex_lock(&sp_lock);
     SparseImg **pp = &images;
     while (*pp && (*pp)->img != img) pp = &(*pp)->next;
@@ -744,9 +933,13 @@ uint64_t vk_sparse_destroy(VkImage img) {
             if (s->bound[i]) slot_unref(s->bound[i]);
         if (s->ndl) ndirty--;   // binds not issued yet: the image goes away first
         if (s->tail_pending) ntail_pending--;
+        // The tail's memory goes back to the caller, which defers it behind the image's own fence, after the image.
+        // Freed at the next submission instead (as before), it went while the image's opaque mip-tail bind still named
+        // it: the next vkDestroyImage walked the freed VkDeviceMemory (RADV: vk_object_base_finish on a stale handle).
         if (s->tail_alloc) {
-            if (ndying_tails == cdying_tails) grow((void **)&dying_tails, &cdying_tails, sizeof *dying_tails);
-            dying_tails[ndying_tails++] = s->tail_alloc;
+            if (!tail) rt_fatal("vk: sparse image with a private mip tail and no owner for it (vk_sparse_destroy)");
+            *tail = s->tail_alloc;
+            s->tail_alloc = NULL;
         }
         free(s->bound);
         free(s->dirty);
@@ -767,12 +960,20 @@ int vk_sparse_is(VkImage img) {
     return s != NULL;
 }
 
+void vk_sparse_counts(int64_t *slots, int64_t *failed, int64_t *host_blocks) {
+    plat_mutex_lock(&sp_lock);
+    *slots = n_slots, *failed = n_failed, *host_blocks = n_host_blocks;
+    plat_mutex_unlock(&sp_lock);
+}
+
 void vk_sparse_remap(uint64_t lo, uint64_t size) {
     plat_mutex_lock(&sp_lock);
     VkCtx *c = vk_ctx();
     for (SparseImg *s = images; s; s = s->next)
         if (lo < s->addr + s->size && s->addr < lo + size) bind_range(c, s, lo, lo + size);
+    int pending = nfills;
     plat_mutex_unlock(&sp_lock);
+    if (pending) fills_drain();
 }
 
 // Eglantine (d4ee7fcd51) found 13-26% of MKW's sparse terrain blocks written and nine layer pools never written: this
@@ -834,10 +1035,11 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
     if (fence) {
         for (int i = 0; i < ndying; i++) vk_completion_add(fence, slot_reap, dying[i]);
         ndying = 0;
-        for (int i = 0; i < ndying_tails; i++) vk_completion_add(fence, tail_free, dying_tails[i]);
-        ndying_tails = 0;
     }
     if (ndirty || ntail_pending) {
+        // fence 0 (an upload batch sent on its own, vk_upload_flush): no submission value yet, the one being recorded
+        // or the next waits for it, as tail_bind_now
+        uint64_t bfence = fence ? fence : vk_sync_issued() + 2;
         int ni = 0, nb = 0, total = 0, no = 0, nm = 0, mtotal = 0;
         for (SparseImg *s = images; s; s = s->next) {
             total += s->ndl;
@@ -851,7 +1053,7 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
         for (SparseImg *s = images; s; s = s->next) {
             if (!s->tail_pending) continue;
             tail_binds(s, &ib[ni], bb + nb, &ob[no], mb + nm);
-            s->bind_fence = fence;
+            s->bind_fence = bfence;
             nb += (int)ib[ni].bindCount, nm += (int)ob[no].bindCount;
             if (ib[ni].bindCount) ni++;
             if (ob[no].bindCount) no++;
@@ -863,7 +1065,7 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
             if (!s->ndl) continue;
             if (merge) qsort(s->dl, (size_t)s->ndl, sizeof *s->dl, by_u32);
             int nb0 = nb;
-            s->bind_fence = fence;   // submission `fence` waits for this bind (bind_sem, or order_tl)
+            s->bind_fence = bfence;   // submission `fence` waits for this bind (bind_sem, or order_tl)
             for (int k = 0; k < s->ndl;) {
                 int run = merge ? run_len(s, k) : 1;
                 run1 += run == 1, run_max = run > run_max ? run : run_max;
@@ -924,11 +1126,26 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
     return o;
 }
 
+// Pending binds out ahead of an upload batch sent on its own (vk_upload_flush), which may copy into tiles mapped since
+// the last submission. Not under cmd_lock: slot_get and vk_sparse_dump record uploads with sp_lock held. Under the
+// queue lock, as vk_sync.c: taking it sends the parts that already hold an order value, so the bind (which waits for
+// the newest value) never goes to the queue ahead of the submission that signals it. Without it the queue waited for
+// itself and the game froze after the cup's video (mem1, 24/11/2026: every thread waiting, no CPU).
+static _Thread_local int sp_dumping;
+void vk_sparse_binds_now(void) {
+    if (sp_dumping || !(__atomic_load_n(&ndirty, __ATOMIC_RELAXED) || __atomic_load_n(&ntail_pending, __ATOMIC_RELAXED)))
+        return;
+    vk_queue_lock();
+    vk_sparse_order(0, 2);
+    vk_queue_unlock();
+}
+
 // ---- runtime/gfx/cap: the written slots out (key and texels), and back in as the slots are made again
 uint64_t vk_sparse_dump(void (*emit)(const void *key, uint32_t klen, const void *p, uint64_t n, void *ctx), void *ctx) {
     vk_sync_fence_wait(vk_sync_issued(), UINT64_MAX);
     vk_upload_flush(1);
     plat_mutex_lock(&sp_lock);
+    sp_dumping = 1;   // its flushes copy out of the blocks' buffers, no image binds needed (and sp_lock is held)
     uint64_t bytes = 0;
     for (uint32_t i = 0; i < slots.cap; i++) {
         Slot *sl = slots.vals ? slots.vals[i] : NULL;
@@ -947,6 +1164,7 @@ uint64_t vk_sparse_dump(void (*emit)(const void *key, uint32_t klen, const void 
         vmaDestroyBuffer(vk_ctx()->vma, sb, sa);
         bytes += n;
     }
+    sp_dumping = 0;
     plat_mutex_unlock(&sp_lock);
     return bytes;
 }
@@ -977,19 +1195,21 @@ void vk_sparse_shutdown(void) {
         SlotBlock *b = blocks;
         blocks = b->next;
         if (b->buf) vkDestroyBuffer(c->device, b->buf, NULL);
+        if (b->held) vk_mem_prio_hold(b->held, 0);
         if (b->alloc) vmaFreeMemory(c->vma, b->alloc);
         free(b);
     }
-    for (int i = 0; i < ndying_tails; i++) vmaFreeMemory(c->vma, dying_tails[i]);
-    free(dying_tails), free(dying);
-    dying_tails = NULL, dying = NULL;
-    ndying_tails = cdying_tails = ndying = cdying = ndirty = ntail_pending = 0;
+    free(dying);
+    dying = NULL;
+    ndying = cdying = ndirty = ntail_pending = 0;
     if (order_tl) vkDestroySemaphore(c->device, order_tl, NULL);
     if (bind_sem) vkDestroySemaphore(c->device, bind_sem, NULL);
     order_tl = bind_sem = VK_NULL_HANDLE;
     order_val = bind_val = sparse_va = 0;
     binary_pending = 0;
     n_slots = n_failed = n_binds = n_images = n_blocks = n_over = n_written = n_tail_writes = n_host_blocks = 0;
+    n_free_vma = n_free_pool = 0;
+    ns_fails = 0;
     memset(lanes, 0, sizeof lanes);
     lane_at = 0;
     plat_mutex_unlock(&sp_lock);

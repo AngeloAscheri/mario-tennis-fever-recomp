@@ -1,5 +1,5 @@
-// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss) and AMD FSR 3.1 (=fsr3) in the place of the
-// game's own upscale pass.
+// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss), AMD FSR 3.1 (=fsr3) and AMD FSR 4 (=fsr4,
+// vk_tmp_ffx.cpp; FSR 3.1 in its place where it cannot run) in the place of the game's own upscale pass.
 //
 // Where it runs (measured with MKW_DUMP in races, 15/11/2026). MKW renders its 3D scene and its screen (HUD, menus) at
 // two resolutions of its own, from GamePerformanceGraphicsConfigGParam (romfs_res.c): with the 3D lines below the
@@ -25,12 +25,22 @@
 // before it (rec_drain): they record with their own function pointers, not through the ring. The replay's memo of what
 // is bound is dropped afterwards (vk_exec_draw_forget).
 //
-// NGX is the driver's own (_nvngx.dll, found through the registry), the DLSS model nvngx_dlss.dll next to the
-// executable; no NVIDIA SDK code or header is compiled in: the few NGX types used are declared here from its ABI, and
-// its parameter object's virtual functions are called through their vtable slots (MSVC's order of the overloads),
-// checked with a set-then-get round trip at start.
+// NGX is the driver's own (Windows: _nvngx.dll, found through the registry; Linux: libnvidia-ngx.so.1, shipped with the
+// proprietary driver), the DLSS model next to the executable (nvngx_dlss.dll; libnvidia-ngx-dlss.so.<version> from
+// NVIDIA's DLSS repository, lib/Linux_x86_64/rel); no NVIDIA SDK code or header is compiled in: the few NGX types used
+// are declared here from its ABI, and its parameter object's virtual functions are called through their vtable slots
+// (the compiler ABI's order of the overloads, below), checked with a set-then-get round trip at start.
 #ifdef _WIN32
 #include <windows.h>
+#define ngx_sym(h, n) ((void *)GetProcAddress((HMODULE)(h), (n)))
+#define DLSS_MODEL "nvngx_dlss.dll"
+#else
+#include <dirent.h>
+#include <dlfcn.h>
+#include <limits.h>
+#include <unistd.h>
+#define ngx_sym(h, n) dlsym((h), (n))
+#define DLSS_MODEL "libnvidia-ngx-dlss.so"
 #endif
 #include <math.h>
 #include <stdio.h>
@@ -48,7 +58,9 @@
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
 #include "vk_rec.h"
+#include "wheel.h"
 #include "vk_temporal.h"
+#include "vk_seg.h"
 
 // ---------------------------------------------------------------- settings
 
@@ -60,7 +72,33 @@ int romfs_resolution_scene_permille(void);   // sdk/fs/romfs_res.c
 
 int vk_tmp_engine(void) {
     const char *v = cfg_value("MKW_TEMPORAL");
-    return !strcmp(v, "dlss") ? VK_TMP_DLSS : !strcmp(v, "fsr3") ? VK_TMP_FSR3 : VK_TMP_OFF;
+    return !strcmp(v, "dlss")   ? VK_TMP_DLSS
+           : !strcmp(v, "fsr3") ? VK_TMP_FSR3
+           : !strcmp(v, "fsr4") ? VK_TMP_FSR4
+                                : VK_TMP_OFF;
+}
+
+// The last upscaled frame's sizes, for the performance overlay: w | h << 16 | ow << 32 | oh << 48, its engine and when.
+static volatile uint64_t up_sizes, up_ns;
+static volatile int32_t up_engine;   // VK_TMP_* | the DLSS model (its letter's index + 1) << 8 | 1 << 16 when NVIDIA's default
+
+static void upscale_publish(int engine, int preset, uint32_t w, uint32_t h, uint32_t ow, uint32_t oh) {
+    uint64_t v = (uint64_t)(w & 0xffff) | (uint64_t)(h & 0xffff) << 16 | (uint64_t)(ow & 0xffff) << 32 |
+                 (uint64_t)(oh & 0xffff) << 48;
+    __atomic_store_n(&up_sizes, v, __ATOMIC_RELAXED);
+    __atomic_store_n(&up_engine, engine | (engine == VK_TMP_DLSS ? preset : 0) << 8, __ATOMIC_RELAXED);
+    __atomic_store_n(&up_ns, plat_now_ns(), __ATOMIC_RELEASE);
+}
+
+int vk_tmp_upscale_sizes(uint32_t *w, uint32_t *h, uint32_t *ow, uint32_t *oh, char *preset, int *dflt) {
+    uint64_t at = __atomic_load_n(&up_ns, __ATOMIC_ACQUIRE), v = __atomic_load_n(&up_sizes, __ATOMIC_RELAXED);
+    *w = (uint32_t)(v & 0xffff), *h = (uint32_t)(v >> 16 & 0xffff);
+    *ow = (uint32_t)(v >> 32 & 0xffff), *oh = (uint32_t)(v >> 48);
+    int e = __atomic_load_n(&up_engine, __ATOMIC_RELAXED), m = e >> 8 & 0xff;
+    *preset = m ? (char)('A' + m - 1) : 0;
+    if (dflt) *dflt = (e >> 16 & 1) != 0;
+    if (!at || plat_now_ns() - at > 500000000ull) return VK_TMP_OFF;   // menus, a pause: nothing upscaled
+    return e & 0xff;
 }
 
 int vk_tmp_scene_permille(void) {
@@ -103,10 +141,15 @@ typedef NgxResult (*PFN_NgxEvaluate)(VkCommandBuffer, const NgxHandle *, const N
 typedef NgxResult (*PFN_NgxRelease)(NgxHandle *);
 typedef NgxResult (*PFN_NgxShutdown1)(VkDevice);
 
-// The parameter object's vtable, MSVC's layout: each group of overloads in reverse declaration order (the SDK declares
-// Set(u64), Set(float), Set(double), Set(u32), Set(int), Set(ID3D11Resource *), Set(ID3D12Resource *), Set(void *),
-// then the Get overloads in the same order).
+// The parameter object's vtable. The SDK declares Set(u64), Set(float), Set(double), Set(u32), Set(int),
+// Set(ID3D11Resource *), Set(ID3D12Resource *), Set(void *), then the Get overloads in the same order. MSVC (Windows)
+// lays each group of overloads out in reverse declaration order; the Itanium C++ ABI of Linux's libnvidia-ngx keeps
+// declaration order.
+#ifdef _WIN32
 enum { S_P = 0, S_D12, S_D11, S_I, S_U32, S_D, S_F, S_U64, G_P, G_D12, G_D11, G_I, G_U32, G_D, G_F, G_U64 };
+#else
+enum { S_U64 = 0, S_F, S_D, S_U32, S_I, S_D11, S_D12, S_P, G_U64, G_F, G_D, G_U32, G_I, G_D11, G_D12, G_P };
+#endif
 typedef void (*SetI)(NgxParam *, const char *, int);
 typedef void (*SetU)(NgxParam *, const char *, unsigned);
 typedef void (*SetF)(NgxParam *, const char *, float);
@@ -187,6 +230,23 @@ static int ngx_wanted(void) {
     return w;
 }
 
+#ifndef _WIN32
+// Where DLSS's model is looked for on Linux: [0] the game folder (cfg_game_dir: where the menu downloads it, as the
+// AppImage's own folder is read-only), [1] the program's folder (a model copied beside mkw by hand)
+static const char *const *ngx_dirs(void) {
+    static char game[PATH_MAX], exe[PATH_MAX];
+    static const char *dirs[2] = {game, exe};
+    if (!*exe) {
+        snprintf(game, sizeof game, "%s/", cfg_game_dir());
+        ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+        while (n > 0 && exe[n - 1] != '/') n--;
+        if (n > 0) exe[n] = 0;
+        else snprintf(exe, sizeof exe, "./");
+    }
+    return dirs;
+}
+#endif
+
 static int core_load(void) {
     if (N.tried) return N.loaded;
     N.tried = 1;
@@ -206,7 +266,19 @@ static int core_load(void) {
         rt_log("temporal: cannot load %s (error %lu): DLSS unavailable", path, GetLastError());
         return 0;
     }
-#define FN(f, name) N.f = (void *)GetProcAddress((HMODULE)N.core, name)
+#else
+    // the proprietary driver's; NGX itself finds the DLSS model in the paths ngx_init hands it
+    static const char *const cores[] = {"libnvidia-ngx.so.1", "libnvidia-ngx.so"};
+    const char *path = cores[0];
+    for (size_t i = 0; i < sizeof cores / sizeof *cores && !N.core; i++)
+        N.core = dlopen(path = cores[i], RTLD_NOW | RTLD_LOCAL);
+    if (!N.core) {
+        rt_log("temporal: cannot load %s (%s): DLSS unavailable (NVIDIA's proprietary driver has it)", cores[0],
+               dlerror());
+        return 0;
+    }
+#endif
+#define FN(f, name) N.f = ngx_sym(N.core, name)
     FN(init, "NVSDK_NGX_VULKAN_Init_Ext2");
     FN(req_ext, "NVSDK_NGX_VULKAN_RequiredExtensions");
     FN(caps, "NVSDK_NGX_VULKAN_GetCapabilityParameters");
@@ -224,20 +296,23 @@ static int core_load(void) {
     N.loaded = 1;
     rt_log("temporal: NGX core %s", path);
     return 1;
-#else
-    rt_log("temporal: DLSS is only wired on Windows in this build");
-    return 0;
-#endif
 }
 
 // Before the device (romfs_res.c, when it writes the game's 3D resolution at start): whether the engine MKW_TEMPORAL
 // asks for can come up on this PC. Without one the scene keeps the game's own resolution: scaled down for an engine
 // that is not there, the game's bilinear upscale stretched it with nothing said (PR 462 review: all of Linux, AMD
 // and Intel with dlss, no DLL next to mkw.exe). DLSS: the NGX core and nvngx_dlss.dll next to mkw.exe; FSR 3.1: AMD's
-// DLL loads. A DLSS that still fails on the device is logged by read_cfg.
+// DLL loads. A DLSS that still fails on the device is logged by read_cfg. FSR 4: FSR 3.1 can come up (it takes FSR 4's
+// place where FSR 4 cannot run, read_cfg: the scene is made smaller for an upscaler either way), or on Linux FSR 4's
+// own library is found; whether FSR 4 itself runs is known only once the device exists (its library lists the
+// versions this GPU can run).
 int vk_tmp_engine_usable(void) {
     int e = vk_tmp_engine();
     if (e == VK_TMP_FSR3) return vk_tmp_ffx_load();
+    if (e == VK_TMP_FSR4) {
+        char path[4096];
+        return vk_tmp_ffx_load() || vk_tmp_fsr4_library_path(path, sizeof path);
+    }
     if (e != VK_TMP_DLSS || !core_load()) return 0;
 #ifdef _WIN32
     char path[MAX_PATH];
@@ -246,6 +321,26 @@ int vk_tmp_engine_usable(void) {
     snprintf(path + n, MAX_PATH - n, "nvngx_dlss.dll");
     if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return 1;
     rt_log("temporal: no %s: DLSS unavailable", path);
+#else
+    // libnvidia-ngx-dlss.so.<version> as NVIDIA ships it, or renamed without the version, in the game folder (where
+    // the menu downloads it: the AppImage's own folder is read-only) or next to mkw (both handed to NGX by ngx_init),
+    // else the driver's own copy
+    for (int k = 0; k < 2; k++) {
+        const char *dir = ngx_dirs()[k];
+        DIR *d = *dir ? opendir(dir) : NULL;
+        for (struct dirent *e; d && (e = readdir(d));)
+            if (!strncmp(e->d_name, "libnvidia-ngx-dlss.so", 21) && (!e->d_name[21] || e->d_name[21] == '.')) {
+                closedir(d);
+                return 1;
+            }
+        if (d) closedir(d);
+    }
+    static const char *const sys[] = {"/usr/lib/libnvidia-ngx-dlss.so",
+                                      "/usr/lib/x86_64-linux-gnu/libnvidia-ngx-dlss.so"};
+    for (size_t i = 0; i < sizeof sys / sizeof *sys; i++)
+        if (!access(sys[i], R_OK)) return 1;
+    rt_log("temporal: no libnvidia-ngx-dlss.so in %s or %s: DLSS unavailable (turning DLSS on in the menu downloads it; "
+           "NVIDIA's DLSS repository, lib/Linux_x86_64/rel)", ngx_dirs()[0], ngx_dirs()[1]);
 #endif
     return 0;
 }
@@ -256,17 +351,28 @@ int vk_tmp_menu_state(const char *key) {
     const char *v = cfg_value(key);
     int fg = !strcmp(key, "MKW_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
-    if (strcmp(v, "dlss")) return 0;
+    if (!strcmp(v, "fsr4")) {
+        const char *why = NULL;
+        if (vk_tmp_fsr4_load(&why)) return 0;
+        if (!vk_ctx()) {   // before the device (the start screen): its version list cannot be asked yet
 #ifdef _WIN32
+            return vk_tmp_ffx_load() ? 0 : 2;   // AMD's library loads
+#else
+            char path[4096];
+            return vk_tmp_fsr4_library_path(path, sizeof path) ? 0 : 2;   // found: the device will be made for it
+#endif
+        }
+        return why && !strcmp(why, "next start") ? 1 : 2;   // Linux, chosen after the start: as DLSS
+    }
+    if (strcmp(v, "dlss")) return 0;
     const VkCtx *c = vk_ctx();
-    if (c && c->props.vendorID != 0x10DE) return 2;   // not an NVIDIA GPU
+    // before the device (the start screen) NGX is never loaded: the game loads it at its start, and its own menu says
+    // if it could not. "After a restart" there stayed however many times the player restarted (#1261).
+    if (!c) return 0;
+    if (c->props.vendorID != 0x10DE) return 2;   // not an NVIDIA GPU
     if (!N.loaded) return N.wanted_at_start ? 2 : 1;
     if (!N.up) return 2;
     return (fg ? N.fg_max : N.dlss) ? 0 : 2;
-#else
-    (void)fg;
-    return 2;
-#endif
 }
 
 static int listed(const char *const *list, uint32_t n, const char *s) {
@@ -296,9 +402,8 @@ void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
     if (!core_load() || !NGX_OK(N.req_ext(&ni, &ie, &nd, &de))) return;
     for (unsigned i = 0; i < ni; i++)
         if (!listed(ext, *n, ie[i]) && *n < max) ext[(*n)++] = ie[i], rt_log("temporal: NGX instance extension %s", ie[i]);
-#ifdef _WIN32
-    PFN_FeatInstReq req = (PFN_FeatInstReq)(void *)GetProcAddress((HMODULE)N.core,
-                                                                  "NVSDK_NGX_VULKAN_GetFeatureInstanceExtensionRequirements");
+    PFN_FeatInstReq req = (PFN_FeatInstReq)ngx_sym(N.core,
+                                                   "NVSDK_NGX_VULKAN_GetFeatureInstanceExtensionRequirements");
     if (!req) return;
     static const wchar_t here[] = L".";
     NgxDiscovery d;
@@ -312,7 +417,6 @@ void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
             const char *nm = fg_names[fg_nnames++];
             if (!listed(ext, *n, nm) && *n < max) ext[(*n)++] = nm, rt_log("temporal: DLSS-G instance extension %s", nm);
         }
-#endif
 }
 
 static __attribute__((unused)) char fgd_names[16][VK_MAX_EXTENSION_NAME_SIZE];
@@ -324,10 +428,9 @@ void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensio
     const char *want[48];
     unsigned nw = 0;
     for (unsigned i = 0; i < nd && nw < 32; i++) want[nw++] = de[i];
-#ifdef _WIN32
     // DLSS Frame Generation's own (VK_NV_optical_flow and the like): without them it can only blend the two pictures
-    PFN_FeatDevReq req = (PFN_FeatDevReq)(void *)GetProcAddress((HMODULE)N.core,
-                                                                "NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements");
+    PFN_FeatDevReq req = (PFN_FeatDevReq)ngx_sym(N.core,
+                                                 "NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements");
     if (req) {
         static const wchar_t here[] = L".";
         NgxDiscovery d;
@@ -344,7 +447,6 @@ void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensio
                 rt_log("temporal: DLSS-G device extension %s", fgd_names[i]);
             }
     }
-#endif
     for (unsigned i = 0; i < nw; i++) {
         int ok = 0;
         for (uint32_t k = 0; k < nhave && !ok; k++) ok = !strcmp(have[k].extensionName, want[i]);
@@ -399,9 +501,21 @@ static void ngx_init(void) {
     DWORD len = GetModuleFileNameW(NULL, wdir, MAX_PATH);
     while (len && wdir[len - 1] != L'\\') len--;
     wdir[len] = 0;
+#else
+    // the game folder first (NGX's own data and the downloaded model), then the program's
+    static wchar_t wdir[PATH_MAX], wexe[PATH_MAX];
+    static const wchar_t *wpaths[2];
+    mbstowcs(wdir, ngx_dirs()[0], PATH_MAX - 1);
+    mbstowcs(wexe, ngx_dirs()[1], PATH_MAX - 1);
+    wdir[PATH_MAX - 1] = wexe[PATH_MAX - 1] = 0;
+    wpaths[0] = wdir, wpaths[1] = wexe;
+#endif
     const VkCtx *c = vk_ctx();
     static NgxCommonInfo ci;
     const char *lg = cfg_get("MKW_NGX_LOG");
+#ifndef _WIN32
+    ci.paths = wpaths, ci.npaths = 2;
+#endif
     ci.log = ngx_log, ci.min_level = 1, ci.other_sinks_off = 1;
     if (lg && atoi(lg) > 0) ngx_log_print = 1, ci.min_level = atoi(lg) > 1 ? 2 : 1, ci.other_sinks_off = 0;
     NgxResult r = N.init(NGX_APP_ID, wdir, c->instance, c->phys, c->device, vkGetInstanceProcAddr, vkGetDeviceProcAddr,
@@ -425,9 +539,8 @@ static void ngx_init(void) {
     N.dlss = avail != 0;
     N.fg_max = fga ? (mx < 1 ? 1 : (int)mx) : 0;
     rt_log("temporal: NGX up; DLSS Super Resolution %s%s; DLSS Frame Generation %s (up to %dx)",
-           avail ? "available" : "NOT available (is nvngx_dlss.dll next to mkw.exe?)",
+           avail ? "available" : "NOT available (is " DLSS_MODEL " next to the executable?)",
            driver ? " (the driver needs an update)" : "", fga ? "available" : "not available", N.fg_max + 1);
-#endif
 }
 
 // ---------------------------------------------------------------- the frame's state
@@ -457,6 +570,8 @@ typedef struct {
 static PlatMutex tlock = PLAT_MUTEX_INIT;   // the camera capture: MKW_REPLAY_PAR records draws on several threads
 static struct {
     int engine;                  // this frame's engine (read at the present before it)
+    int asked;                   // the engine MKW_TEMPORAL asked for at the last read_cfg
+    int fsr4_failed;             // FSR 4 did not run on a frame: FSR 3.1 in its place until MKW_TEMPORAL changes
     int kart;                    // MKW_TEMPORAL_KART
     int debug;                   // MKW_TEMPORAL_DEBUG: 1 motion vectors, 2 depth, 3 jitter off
     float jsign[2];              // MKW_TEMPORAL_JSIGN: the jitter handed to the upscaler, x and y signs
@@ -473,6 +588,7 @@ static struct {
     Img pre;                     // the tonemapped scene before SMAA (the SMAA blend's tex slot 0)
     VkImage smaa_out;            // the SMAA blend's target: what the game's upscale dispatch reads
     uint64_t upscale_frame;      // the last frame with the game's upscale dispatch
+    uint32_t up_w, up_h;         // its whole output image (all the split-screen views' quadrants)
     int done;                    // the upscaler ran this frame
     uint64_t frame;              // the game frame being recorded (presents so far)
     // jitter: decided at the present before the frame
@@ -492,6 +608,13 @@ static struct {
     uint64_t evals, cams_miss, prev_match, prev_differ, fails, plain;
     uint64_t log_frame;
 } T = {.jsign = {1, 1}, .cfg_seen = ~0u, .reset = 1};
+
+// T.use_fence raised to f: draws on several chunk threads reach it at once under the shared texture lock
+// (tex_info_full_shared -> vk_tmp_sampled), and a lost update would let release_images free R.big too early.
+static void use_fence_max(uint64_t f) {
+    uint64_t cur = __atomic_load_n(&T.use_fence, __ATOMIC_RELAXED);
+    while (f > cur && !__atomic_compare_exchange_n(&T.use_fence, &cur, f, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
+}
 
 // The FNV-1a of a program's SPIR-V, of the generic shader for a variant (traces; the SHADER_* fallback). Asked on
 // every draw: gfx_shader_spirv_fnv keeps it on the shader.
@@ -522,14 +645,36 @@ static int smaa_pass(const GfxShader *fs) {
     return h == SHADER_SMAA_BLEND ? 3 : h == SHADER_SMAA_WEIGHT ? 2 : h == SHADER_SMAA_EDGE ? 1 : 0;
 }
 
+// The engine that runs for the one the setting asks: DLSS or FSR 3.1 when it came up, else off; FSR 4 when it can run
+// here, else FSR 3.1 in its place (AMD's API on Windows, the compiled-in SDK on Linux: the same inputs), else off.
+static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
+    if (asked == VK_TMP_DLSS) return dlss_ok ? VK_TMP_DLSS : VK_TMP_OFF;
+    if (asked == VK_TMP_FSR4 && fsr4_ok) return VK_TMP_FSR4;
+    if (asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4) return fsr3_ok ? VK_TMP_FSR3 : VK_TMP_OFF;
+    return VK_TMP_OFF;
+}
+
+// FSR 4 did not run on a frame (its context refused, a dispatch failed): that frame gets the game's own scale, the next
+// ones FSR 3.1, said once. Not tried again every frame: a refused context would be refused again (and logged each
+// time). read_cfg undoes it when MKW_TEMPORAL changes, so choosing fsr4 again tries again.
+static void fsr4_failed(void) {
+    if (T.fsr4_failed) return;
+    T.fsr4_failed = 1;
+    T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0);
+    rt_log("ffx[fsr4]: FSR 4 did not run: %s until MKW_TEMPORAL changes",
+           T.engine == VK_TMP_FSR3 ? "FSR 3.1 in its place" : "the game's own upscale");
+}
+
 static void read_cfg(void) {
     unsigned v = cfg_version();
     if (v == T.cfg_seen) return;
     T.cfg_seen = v;
     int asked = vk_tmp_engine();
-    T.engine = asked;
-    if (T.engine == VK_TMP_DLSS && !N.dlss) T.engine = VK_TMP_OFF;
-    if (T.engine == VK_TMP_FSR3 && !vk_tmp_ffx_load()) T.engine = VK_TMP_OFF;
+    // another value of MKW_TEMPORAL undoes FSR 4's fallback (fsr4_failed); another setting (a slider) keeps it
+    if (asked != T.asked) T.asked = asked, T.fsr4_failed = 0;
+    int fsr = asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4;   // AMD's library is loaded only for them
+    T.engine = engine_in_use(asked, N.dlss, fsr && vk_tmp_ffx_load(),
+                             asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL));
     // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, off in
     // main, so only once an engine runs (it stays on after)
     if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted = 1;
@@ -551,7 +696,11 @@ static void read_cfg(void) {
     const char *p = cfg_value("MKW_DLSS_PRESET");
     T.preset = p[0] >= 'a' && p[0] <= 'z' && !p[1] ? p[0] - 'a' + 1 : p[0] >= 'A' && p[0] <= 'Z' && !p[1] ? p[0] - 'A' + 1 : 0;
     rt_log("temporal: %s (MKW_TEMPORAL %s, quality %s, 3D at %d/1000 of the screen's lines)%s%s",
-           T.engine == VK_TMP_DLSS ? "DLSS" : T.engine == VK_TMP_FSR3 ? "FSR 3.1" : "off", cfg_value("MKW_TEMPORAL"),
+           T.engine == VK_TMP_DLSS   ? "DLSS"
+           : T.engine == VK_TMP_FSR3 ? "FSR 3.1"
+           : T.engine == VK_TMP_FSR4 ? "FSR 4"
+                                     : "off",
+           cfg_value("MKW_TEMPORAL"),
            cfg_value("MKW_TEMPORAL_QUALITY"), vk_tmp_scene_permille(), T.kart ? ", kart kept still" : "",
            T.debug ? ", debug view" : "");
 }
@@ -620,11 +769,38 @@ static void capture_camera(VkExec *ex) {
     plat_mutex_unlock(&tlock);
 }
 
-static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_draw);
+static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw);
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
+static unsigned split_views;   // position in the game's sequence of per-view upscales, reset at present
+static int split_target(const Img *in, Img *out);
+unsigned vk_tmp_ffx_view;
+// FSR 3.1 in split screen: the built-in FidelityFX SDK keeps a context per view (vk_tmp_fsr3_sdk.cpp); AMD's
+// Windows DLL path keeps them by size only, which would mix the views' histories, so it stays full-screen only there.
+#ifdef _WIN32
+#define FSR_SPLIT 0
+#else
+#define FSR_SPLIT 1
+#endif
+
+// Whether the engine keeps a history per split-screen view. One that does not leaves a 3-4 player view to the game's
+// own upscale: run on a quadrant it drew it over the whole screen and mixed the views' histories, and its jitter shook
+// the karts (#1145, #1222: Windows, FSR 3.1; clean with `temporal = off`). FSR 4 keeps its contexts by size, as AMD's
+// Windows DLL does.
+static int splits_views(int engine) { return engine == VK_TMP_DLSS || (FSR_SPLIT && engine == VK_TMP_FSR3); }
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
+    if (vs && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
+        // the submission's own copy from the next one on: guest memory may already hold the next frame's camera, and a
+        // matrix of two frames reads as a hit or a camera cut (review of #966)
+        vk_usnap_host_wanted = 1;
+        const p_bind_buf *u = &ex->ubo[0][1];
+        if (u->size == CAM_BYTES && u->addr && scene_pass(ex)) {
+            const uint8_t *b = vk_usnap_host_wanted ? vk_usnap_peek(u->addr, CAM_ROWS * 16, 256) : NULL;
+            if (!b) b = (const uint8_t *)(uintptr_t)u->addr;   // guest memory: what the game wrote last
+            wheel_feel_camera((uintptr_t)u->addr, (const float *)(b + 11 * 16), ex->pass_w, ex->pass_h);
+        }
+    }
     if (T.engine != VK_TMP_OFF && vs) {
         const p_bind_buf *u = &ex->ubo[0][1];
         int cam = u->size == CAM_BYTES && u->addr;
@@ -645,32 +821,54 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
                    (unsigned long long)ex->ubo[0][3].size, (unsigned long long)ex->ubo[0][4].size, jit);
         }
     }
+    if (jit && seg_cap) seg_bad(SEGB_TEMPORAL);   // MKW_SEG: the jitter changes every frame
     if (jit != T.draw_jit) T.draw_jit = jit, ex->dirty |= VK_EXEC_DIRTY_VIEWPORT;
     if (jit) T.jit_draws++;
     // the SMAA blend is followed also with the upscaler off: the game's own upscale after it draws black in this port
     // (vanilla runs with 3D lines below the screen's, 15/11/2026), and vk_tmp_dispatch then scales it itself
-    if (!fs || T.done || (T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() >= 1000)) return 1;
+    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() >= 1000)) return 1;
     int smaa = smaa_pass(fs);
     if (smaa) trace_hash("fs-smaa", prog_key(fs), ex);
     if (smaa != 3) return 1;
+    if (seg_cap) seg_bad(SEGB_TEMPORAL);   // MKW_SEG: the blend may record the upscaler
     // The SMAA blend: its tex slot 0 is the tonemapped scene. With the screen at the scene's size (native) it writes
     // the screen target, and the upscaler takes its place; else the upscale dispatch comes after it.
     Img pre;
     if (!img_of(ex, ex->tex[1][0], &pre)) return 1;
+    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new SMAA blend shape, once
+        static int on = -1, n;
+        static uint32_t seen[16][4];
+        if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
+        uint32_t cw = ex->color[0].image ? ex->color[0].width : 0, ch = ex->color[0].image ? ex->color[0].height : 0;
+        int k = 0;
+        while (on && k < n && !(seen[k][0] == pre.w && seen[k][1] == pre.h && seen[k][2] == cw && seen[k][3] == ch)) k++;
+        if (on && k == n && n < 16) {
+            seen[n][0] = pre.w, seen[n][1] = pre.h, seen[n][2] = cw, seen[n][3] = ch, n++;
+            rt_log("temporal: SMAA blend %ux%u into %ux%u at frame %llu, viewport %.0f,%.0f %.0fx%.0f, camera %d, done %d, "
+                   "split views %u, game upscale %ux%u", pre.w, pre.h, cw, ch, (unsigned long long)T.frame,
+                   ex->has_vp ? ex->vp[0][0] : -1.f, ex->has_vp ? ex->vp[0][1] : -1.f, ex->has_vp ? ex->vp[0][2] : -1.f,
+                   ex->has_vp ? ex->vp[0][3] : -1.f, T.cam_ok, T.done, split_views, T.up_w, T.up_h);
+        }
+    }
     T.pre = pre;
     T.smaa_out = ex->color[0].image;   // the upscale dispatch reads it (vk_tmp_dispatch)
     if (T.engine == VK_TMP_OFF) return 1;
     if (!ex->color[0].image || ex->color[0].width != pre.w || ex->color[0].height != pre.h) return 1;
-    if (!T.cam_ok) return 1;
+    if (!T.cam_ok || T.done || split_views) return 1;
     // native: is this the screen target? The screen target is the one the HUD draws into, of the screen's size; the
     // blend into a target of the scene's size followed by the upscale dispatch is told apart by MKW_TEMPORAL_QUALITY.
     // with the game's upscale dispatch in the recent frames, the blend writes the scene's own target and the dispatch
     // follows (vk_tmp_dispatch); else the blend writes the screen target and the upscaler goes here
     if (!T.upscale_frame && romfs_resolution_scene_permille() < 1000) T.upscale_frame = T.frame;   // the likely path
     if (T.upscale_frame && T.frame - T.upscale_frame < 30) return 1;
+    // a target of one split-screen view's size (split_target, against the game's last upscale output) is not the
+    // screen: in the 3P/4P race load (no dispatch for 30 frames) its 640x360 retargeted to the 1920x1080 window was
+    // out of the 1281x721 Quality feature's range, and NGX refused it (bad00005 twice per load, #949 logs)
+    Img whole = {.w = T.up_w, .h = T.up_h};
+    if (T.up_w && split_target(&pre, &whole)) return 1;
     Img out = {ex->color[0].image, ex->color[0].format, VK_IMAGE_ASPECT_COLOR_BIT,
                ex->color[0].img ? ex->color[0].img->usage : 0, ex->color[0].width, ex->color[0].height, NULL};
-    return run_upscaler(ex, &pre, &out, 1) ? 0 : 1;
+    return run_upscaler(ex, &pre, &out, 0, 1) ? 0 : 1;
 }
 
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex) {
@@ -683,17 +881,29 @@ static void trace_hash(const char *what, uint64_t h, const VkExec *ex) {
 }
 
 // The game's upscale scaled by a bilinear blit: the upscaler off, or a frame it cannot run on (no camera: menus).
-static int plain_scale(VkExec *ex, const Img *in, const Img *out) {
+static void split_blit_offset(VkImageBlit *bl, unsigned view, uint32_t w, uint32_t h) {
+    // The game samples each view from its own part of the same output image (three-player uses the first three).
+    if (!view || view > 4) return;
+    int32_t x = ((view - 1) & 1) ? (int32_t)w : 0;
+    int32_t y = ((view - 1) & 2) ? (int32_t)h : 0;
+    bl->dstOffsets[0].x += x, bl->dstOffsets[1].x += x;
+    bl->dstOffsets[0].y += y, bl->dstOffsets[1].y += y;
+}
+
+static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned view) {
     vk_exec_pass_end(ex);
     vk_exec_barrier(ex);
     VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)in->w, (int32_t)in->h, 1}},
                       {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)out->w, (int32_t)out->h, 1}}};
+    split_blit_offset(&bl, view, out->w, out->h);
     vkCmdBlitImage(ex->cb, in->image, VK_IMAGE_LAYOUT_GENERAL, out->image, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, VK_FILTER_LINEAR);
     ex->recorded++;
     vk_exec_barrier(ex);
     T.plain++;
     return 1;
 }
+
+static int plain_scale(VkExec *ex, const Img *in, const Img *out) { return plain_scale_view(ex, in, out, 0); }
 
 int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!T.smaa_out) return 0;
@@ -704,8 +914,31 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!img_of(ex, ex->tex[NVN_STAGE_CS][0], &in) || in.image != T.smaa_out) return 0;
     T.smaa_out = VK_NULL_HANDLE;
     if (!img_of(ex, ex->img[NVN_STAGE_CS][1], &out) || out.w <= in.w || out.h <= in.h) return 0;
-    T.upscale_frame = T.frame;
-    if (T.done) return plain_scale(ex, &in, &out);   // the blend took it this frame, before the dispatch was known
+    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new pair of the game's upscale sizes, once
+        static int on = -1, n;
+        static uint32_t seen[16][4];
+        if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
+        int k = 0;
+        while (on && k < n && !(seen[k][0] == in.w && seen[k][1] == in.h && seen[k][2] == out.w && seen[k][3] == out.h)) k++;
+        if (on && k == n && n < 16) {
+            seen[n][0] = in.w, seen[n][1] = in.h, seen[n][2] = out.w, seen[n][3] = out.h, n++;
+            rt_log("temporal: the game's upscale %ux%u -> %ux%u at frame %llu (split views so far %u)", in.w, in.h, out.w,
+                   out.h, (unsigned long long)T.frame, split_views);
+        }
+    }
+    T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
+    // a 3-4 player view: per view with an engine that keeps a history per view (splits_views), else the game's upscale
+    Img quarter = out;
+    int split = split_views < 4 && split_target(&in, &quarter);
+    if (split && !splits_views(T.engine)) {
+        // no T.done this frame: vk_tmp_present resets the history and drops the jitter of the frames after
+        static int told;
+        if (!told++) rt_log("temporal: split screen of 3-4 players: the game's own upscale in each view, %s keeps one history",
+                            T.engine == VK_TMP_FSR4 ? "FSR 4" : "FSR 3.1 on Windows");
+        return 0;
+    }
+    if (split) out = quarter;
+    if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
     uint64_t hh = spv_hash(cs);
     static uint64_t told[8];
@@ -713,10 +946,20 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
         if (told[i] == hh) break;
         if (!told[i]) { told[i] = hh; rt_log("temporal: the game's upscale is cs %016llx (%ux%u -> %ux%u)", (unsigned long long)hh, in.w, in.h, out.w, out.h); break; }
     }
-    if (!T.cam_ok) { T.cams_miss++; return plain_scale(ex, &in, &out); }
+    if (split) split_views++;
+    if (!T.cam_ok) T.cams_miss++;
     // the tonemapped scene before SMAA, when the blend ran this frame at the size of the dispatch's input
     const Img *color = T.pre.image && T.pre.w == in.w && T.pre.h == in.h ? &T.pre : &in;
-    return run_upscaler(ex, color, &out, 0) || plain_scale(ex, &in, &out);
+    unsigned view = split ? split_views : 0;
+    int ok = T.cam_ok && run_upscaler(ex, color, &out, view, 0);
+    if (split) {
+        // The next SMAA/upscale pair belongs to a new view, even if it uses the same depth image.
+        plat_mutex_lock(&tlock);
+        T.cam_ok = 0, T.cam_addr = 0;
+        T.depth = (Img){0};
+        plat_mutex_unlock(&tlock);
+    }
+    return ok || plain_scale_view(ex, &in, &out, view);
 }
 
 // ---------------------------------------------------------------- the passes' own resources
@@ -744,7 +987,8 @@ static struct {
     Own prevc;                   // the last evaluation's scene colour (the kart's still test in tmp_mv.comp)
     uint64_t prevc_frame;        // the frame it is of
     Own mvs[3], zs[3];             // the motion vectors and depth of the last three evaluations (frame generation reads
-                                 // a frame's after the replay has gone on to the next ones)
+                                  // a frame's after the replay has gone on to the next ones)
+    Own split_mv, split_z;        // per-view scratch, not published to the frame-generation thread
 } R = {.ok = -1};
 
 #define FG_SLOTS 3
@@ -791,6 +1035,7 @@ typedef struct { VkImage img; VmaAllocation mem; VkImageView view; } OwnGone;
 static void own_free(void *arg) {   // completion thread
     OwnGone *g = arg;
     const VkCtx *c = vk_ctx();
+    vk_bl_view_gone(g->view);   // MKW_BINDLESS: its index in the global set (vk_tmp_sampled hands it to draws)
     if (c) vkDestroyImageView(c->device, g->view, NULL), vmaDestroyImage(c->vma, g->img, g->mem);
     free(g);
 }
@@ -933,17 +1178,20 @@ static struct {
     int on;                      // this frame: R.big stands in for src
     VkImage src;                 // the game's screen target
     uint32_t sw, sh;             // its size
-    uint32_t ow, oh;             // the game output's size, as the last present showed it
+    uint32_t ow, oh;             // the game output's size, as the last present showed it (its crop)
+    uint32_t tw, th;             // the output texture's size: 1.8.0's is taller than the crop (patches.c output_size)
     uint64_t swaps, frames;
 } RT;
 
-void vk_tmp_present_size(uint32_t w, uint32_t h) { RT.ow = w, RT.oh = h; }
+void vk_tmp_present_size(uint32_t w, uint32_t h, uint32_t tw, uint32_t th) {
+    RT.ow = w, RT.oh = h, RT.tw = tw, RT.th = th;
+}
 
 int vk_tmp_target(VkExecTarget *t) {
     if (!RT.on || !t->image || t->image != RT.src) return 0;
     t->image = R.big.img;
     uint64_t uf = vk_exec_recording_fence();
-    if (uf > T.use_fence) T.use_fence = uf;
+    use_fence_max(uf);
     t->img = NULL;   // view_of makes the view for the command buffer
     t->width = R.big.w, t->height = R.big.h;
     t->level = 0, t->base_layer = 0, t->layers = 1;
@@ -1005,7 +1253,7 @@ void vk_tmp_sampled(VkImage *image, VkImageView *view) {
     if (hl_redo && HL.dst && *image == HL.dst && HL.snap.view) *image = HL.snap.img, *view = HL.snap.view;
     if (*image != was) {
         uint64_t uf = vk_exec_recording_fence();
-        if (uf > T.use_fence) T.use_fence = uf;
+        use_fence_max(uf);
     }
 }
 
@@ -1014,6 +1262,8 @@ void vk_tmp_sampled(VkImage *image, VkImageView *view) {
 // after it was turned off or remade at another size (a destroyed view). Neither image is kept, and a hit on the screen
 // target looks it up again. (Read without a lock as vk_tmp_sampled is: the recording thread sets RT.)
 int vk_tmp_memo_skip(VkImage image) { return image && (image == RT.src || image == R.big.img); }
+
+int vk_tmp_hl_pending(void) { return hl_saw; }   // MKW_SEG (vk_seg.h)
 
 void vk_tmp_hl_seen(VkImage image) {   // VK_NULL_HANDLE: a draw starts
     if (!image) hl_saw = 0;
@@ -1052,7 +1302,7 @@ int vk_tmp_hl_redo_begin(VkExec *ex) {
                         t->blocks, t->level, (void *)HL.dst, (void *)RT.src, HL.snap.w, HL.snap.h);
     }
     if (!t->image || t->image == HL.dst || t->image == RT.src || ex->pass_ncolor != 1 || ex->depth.image ||
-        t->width != RT.ow || t->height != RT.oh || t->layers != 1 || t->samples > 1 || t->is3d || t->blocks ||
+        t->width != RT.tw || t->height != RT.th || t->layers != 1 || t->samples > 1 || t->is3d || t->blocks ||
         t->level || !(t->aspect & VK_IMAGE_ASPECT_COLOR_BIT))
         return 0;
     VkFormat imf = t->img ? t->img->format : t->format;
@@ -1148,6 +1398,20 @@ static int retarget_wanted(uint32_t sw, uint32_t sh) {
     return on && RT.ow >= sw && RT.oh >= sh && (RT.ow > sw || RT.oh > sh);
 }
 
+static int split_target(const Img *in, Img *out) {
+    // Three/four-player views share the full-size upscale image, with one dispatch per quadrant.
+    // At 1080p quality each dispatch takes 640x360 to 960x540, not to the whole 1920x1080 allocation.
+    unsigned pm = (unsigned)romfs_resolution_scene_permille();
+    if (!pm || pm >= 1000) return 0;
+    uint32_t w = out->w / 2, h = out->h / 2;
+    if (in->w >= w || in->h >= h) return 0;   // (two players: the game draws their race with neither SMAA nor an upscale)
+    int dw = (int)in->w - (int)((w * pm + 500) / 1000);
+    int dh = (int)in->h - (int)((h * pm + 500) / 1000);
+    if (abs(dw) > 8 || abs(dh) > 8) return 0;
+    out->w = w, out->h = h;
+    return 1;
+}
+
 // ---------------------------------------------------------------- matrices
 
 static void rows4(const float *cam, int row, double m[16]) {   // 4 rows of the camera block, row-major
@@ -1194,11 +1458,13 @@ typedef struct {
     NgxHandle *feat;
     uint32_t w, h, ow, oh;   // render size it was created for (the largest it takes), output size
     int q, preset, hdr;
+    unsigned view;         // 0 for the full screen, otherwise the split upscale's index
+    uint64_t last_frame;
 } Feat;
 // A few features at once: in some frames (HDR10 output, no HUD) the game's upscale writes the output texture itself, of
 // another size than the screen target, and a feature for each kept the history of both (one feature made anew at
 // each switch waited for the GPU each time).
-#define FEATS 3
+#define FEATS 7   // the full-screen targets and four split-screen histories
 static Feat FC[FEATS];
 static int fcur;
 static uint64_t fused[FEATS], ftick;
@@ -1212,11 +1478,17 @@ static int perf_quality(uint32_t w, uint32_t ow) {   // NVSDK_NGX_PerfQuality_Va
 
 static void feat_release(void *f) { N.release((NgxHandle *)f); }   // completion thread
 
-static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t ow, uint32_t oh, int hdr) {
+// sw x sh: the game's screen target, which the setting's share is of; ow x oh: the upscaler's output, larger when
+// retargeted (retarget_wanted).
+static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw, uint32_t sh, uint32_t ow, uint32_t oh,
+                        int hdr, unsigned view) {
     // created for the largest render size the setting gives (the game's dynamic resolution only goes below it), so a
-    // smaller frame runs on the same feature with its render subrectangle
+    // smaller frame runs on the same feature with its render subrectangle. The share is of the game's screen: of the
+    // retargeted output, Quality on a 2560x1440 game drawn into 3940x2216 made a 2628x1479 feature, whose range
+    // has no room for the game's 1707x960 frames, and every evaluation failed (bad00005; Windows, RTX 3070,
+    // 29/11/2026); of the screen it is 1708x961, as with MKW_TEMPORAL_RETARGET=0, where it ran.
     int pm = vk_tmp_scene_permille();
-    uint32_t mw = pm ? (ow * (uint32_t)pm + 999) / 1000 : w, mh = pm ? (oh * (uint32_t)pm + 999) / 1000 : h;
+    uint32_t mw = pm ? (sw * (uint32_t)pm + 999) / 1000 : w, mh = pm ? (sh * (uint32_t)pm + 999) / 1000 : h;
     if (mw < w) mw = w;
     if (mh < h) mh = h;
     if (mw > ow) mw = ow;
@@ -1227,11 +1499,18 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t ow,
     // every evaluation of the 2560x1440 frames failed (bad00005; ui2, 16/11/2026): no upscale, no picture without the
     // HUD for frame generation. A frame under DLAA's band gets a feature of its own size and mode.
     if (perf_quality(mw, ow) == 5 && perf_quality(w, ow) != 5) mw = w, mh = h;
+    // A frame under half the output has no room in a feature of a larger share: a screen changed in the menu, whose
+    // 3D lines follow only at the next start, sent 1746x982 frames (0.45 of the output) to a 2562x1441 feature for a
+    // new 3840x2160 output and every evaluation failed (bad00005, #1261): no DLSS, a blurry picture. Half the output
+    // runs on the setting's feature (1280x720 under 1708x961 for 2560x1440). It gets a feature of its own size and
+    // mode, as below DLAA's band.
+    if ((uint64_t)w * 2 < ow && perf_quality(mw, ow) != 3) mw = w, mh = h;
     ftick++;
     for (int i = 0; i < FEATS; i++) {
         Feat *e = &FC[i];
-        if (e->feat && e->ow == ow && e->oh == oh && w <= e->w && h <= e->h && e->preset == T.preset && e->hdr == hdr) {
-            if (i != fcur) T.reset = 1;   // its history is of an earlier frame
+        if (e->feat && e->view == view && e->ow == ow && e->oh == oh && w <= e->w && h <= e->h &&
+            e->preset == T.preset && e->hdr == hdr) {
+            if (e->last_frame + 1 != T.frame) T.reset = 1;
             fcur = i, fused[i] = ftick;
             return 1;
         }
@@ -1273,8 +1552,10 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t ow,
         return 0;
     }
     F.w = w, F.h = h, F.ow = ow, F.oh = oh, F.q = q, F.preset = T.preset, F.hdr = hdr;
+    F.view = view, F.last_frame = 0;
     T.reset = 1;
-    rt_log("temporal: DLSS feature %ux%u -> %ux%u, quality %d, preset %d%s", w, h, ow, oh, q, T.preset, hdr ? ", HDR" : "");
+    rt_log("temporal: DLSS feature %ux%u -> %ux%u, quality %d, preset %d%s, view %u", w, h, ow, oh, q, T.preset,
+           hdr ? ", HDR" : "", view);
     return 1;
 }
 
@@ -1314,7 +1595,7 @@ static int hdr_scene(void) {
 }
 
 // The upscaler in the place of the game's upscale (dispatch) or of its SMAA blend into the screen target (draw).
-static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_draw) {
+static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw) {
     if (!T.depth.image || T.depth.w != color->w || T.depth.h != color->h) {
         static int told;
         if (told++ < 4)
@@ -1324,8 +1605,21 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     }
     if (!res_init()) return 0;
     uint32_t w = color->w, h = color->h, ow = out->w, oh = out->h;
-    int big = retarget_wanted(out->w, out->h);
+    int big = !view && retarget_wanted(out->w, out->h);
     if (big) ow = RT.ow, oh = RT.oh;
+    // The upscaler's own picture (uw x uh), blitted into ow x oh below. Above 16:9 the game draws a wider camera into
+    // its 16:9 targets (retarget_wanted), so the scene (1120x630) is narrower than the output (2520x1080) by more than
+    // it is shorter. DLSS keeps one ratio for both sides: the feature that output gives, 1462x630, has no room for a
+    // 1120-wide subrectangle, and every evaluation failed (bad00005, #893). It upscales to the scene's shape at the
+    // output's height (1920x1080, the pair 16:9 runs), and the blit stretches the rest as the game's last pass does.
+    // Within 3% it is the same shape: the game's dynamic resolution rounds its sizes (832x464 of 1280x720, 0.9%), and a
+    // picture size that moved with it would make a feature for each.
+    uint32_t uw = ow, uh = oh;
+    if (T.engine == VK_TMP_DLSS) {
+        uint64_t sa = (uint64_t)w * oh, oa = (uint64_t)ow * h;   // the scene's and the output's shapes, cross-multiplied
+        if (sa * 100 < oa * 97) uw = (uint32_t)((sa + h / 2) / h);
+        else if (oa * 100 < sa * 97) uh = (uint32_t)((oa + w / 2) / w);
+    }
     // the camera: this frame's and the game's own copy of the previous frame's view-projection
     double vp[16], vpp[16], ivp[16], m[16];
     rows4(T.cam, 3, vp);
@@ -1356,9 +1650,9 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     // Keep the whole temporal section direct: otherwise both threads record the same command buffer and command pool.
     int rec_saved = rec_suspend();
     tmp_fence = ex->fence, tmp_cb = cb;
-    if (ex->fence > T.use_fence) T.use_fence = ex->fence;
+    use_fence_max(ex->fence);
     int slot = (int)(T.frame % FG_SLOTS);
-    Own *MV = &R.mvs[slot], *Z = &R.zs[slot];
+    Own *MV = view ? &R.split_mv : &R.mvs[slot], *Z = view ? &R.split_z : &R.zs[slot];
     if (!own_image_x(MV, w, h, VK_FORMAT_R16G16_SFLOAT, 1) || !own_image_x(Z, w, h, VK_FORMAT_R32_SFLOAT, 1)) {
         rec_resume(rec_saved);
         return 0;
@@ -1379,13 +1673,13 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         }
         pc.kart[0] = T.kart ? 0.22f : 0.f, pc.kart[1] = 0.5f, pc.kart[2] = 0.78f, pc.kart[3] = kz;
         // the still test against the last frame's colour: that frame's, this size, no reset between
-        int pv = R.prevc.img && R.prevc.w == w && R.prevc.h == h && R.prevc.fmt == color->format &&
+        int pv = !view && R.prevc.img && R.prevc.w == w && R.prevc.h == h && R.prevc.fmt == color->format &&
                  R.prevc_frame + 1 == T.frame && !T.reset && !cfg_get("MKW_TEMPORAL_KART_CIRCLE");
         pc.still[0] = pv ? 1.f : 0.f, pc.still[1] = 0.30f, pc.still[2] = 0.32f, pc.still[3] = 0.6f;
         // the last frame's depth (its R32 copy, kept for frame generation): the still test by depth (tmp_mv.comp)
         int ps = (slot + FG_SLOTS - 1) % FG_SLOTS;
         const Own *ZP = &R.zs[ps];
-        int zv = ZP->img && ZP->w == w && ZP->h == h && FS[ps].frame + 1 == T.frame && !T.reset &&
+        int zv = !view && ZP->img && ZP->w == w && ZP->h == h && FS[ps].frame + 1 == T.frame && !T.reset &&
                  !(cfg_get("MKW_TEMPORAL_KART_DEPTH") && !strcmp(cfg_get("MKW_TEMPORAL_KART_DEPTH"), "0"));
         pc.zt[0] = zv ? 1.f : 0.f, pc.zt[1] = znear, pc.zt[2] = zfar, pc.zt[3] = 0.f;
         VkDescriptorImageInfo di0 = {R.samp, zview, VK_IMAGE_LAYOUT_GENERAL};
@@ -1414,7 +1708,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         barrier_all(cb);
     }
     // this frame's colour for the next one's still test (a copy: the game reuses its image)
-    if (T.kart && (color->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && own_image(&R.prevc, w, h, color->format)) {
+    if (!view && T.kart && (color->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && own_image(&R.prevc, w, h, color->format)) {
         VkImageCopy ic = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0},
                           {w, h, 1}};
         vkCmdCopyImage(cb, color->image, VK_IMAGE_LAYOUT_GENERAL, R.prevc.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
@@ -1429,7 +1723,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     int ok = 0;
     // the upscaler writes an image of its own, blitted into the game's target (any format, any usage)
     VkFormat of = VK_FORMAT_R16G16B16A16_SFLOAT;
-    if (!own_image(&R.outimg, ow, oh, of)) {
+    if (!own_image(&R.outimg, uw, uh, of)) {
         rec_resume(rec_saved);
         return 0;
     }
@@ -1438,7 +1732,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     if (T.debug == 1 || T.debug == 2) {
         // the motion vectors (or the depth) scaled into the output, for a look: blit of the vector image
         VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)w, (int32_t)h, 1}},
-                          {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)ow, (int32_t)oh, 1}}};
+                          {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)uw, (int32_t)uh, 1}}};
         VkClearColorValue cc = {{0.5f, 0.5f, 0.5f, 1}};
         VkImageSubresourceRange rr = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         vkCmdClearColorImage(cb, R.outimg.img, VK_IMAGE_LAYOUT_GENERAL, &cc, 1, &rr);
@@ -1448,11 +1742,13 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
                            VK_FILTER_NEAREST);
         ok = 1;
     } else if (T.engine == VK_TMP_DLSS) {
-        if (dlss_feature(cb, w, h, ow, oh, hdr)) {
+        // the share of the game's screen when retargeted; without it, of the scene-shaped picture as before (#893:
+        // above 16:9 the screen target is wider than that picture, and a share of it is untested there)
+        if (dlss_feature(cb, w, h, big ? out->w : uw, big ? out->h : uh, uw, uh, hdr, view)) {
             NgxParam *p = NULL;
             if (NGX_OK(N.alloc_params(&p)) && p) {
                 NgxResourceVK rc = res_image(cview, color->image, color->format, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0);
-                NgxResourceVK ro = res_image(R.outimg.view, R.outimg.img, of, ow, oh, VK_IMAGE_ASPECT_COLOR_BIT, 1);
+                NgxResourceVK ro = res_image(R.outimg.view, R.outimg.img, of, uw, uh, VK_IMAGE_ASPECT_COLOR_BIT, 1);
                 NgxResourceVK rz = res_image(zview, T.depth.image, T.depth.format, w, h, VK_IMAGE_ASPECT_DEPTH_BIT, 0);
                 NgxResourceVK rm = res_image(MV->view, MV->img, VK_FORMAT_R16G16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0);
                 p_setp(p, "Color", &rc);
@@ -1472,20 +1768,31 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
                 NgxResult r = N.evaluate(cb, F.feat, p, NULL);
                 if (N.destroy_params) N.destroy_params(p);
                 ok = NGX_OK(r);
-                if (!ok && T.fails++ < 4) rt_log("temporal: DLSS evaluation failed (%08x)", (unsigned)r);
+                if (ok) F.last_frame = T.frame;
+                if (!ok && T.fails++ < 8)
+                    rt_log("temporal: DLSS evaluation failed (%08x): input %ux%u, output %ux%u (target %ux%u), "
+                           "feature %ux%u q%d, draw %d, view %u",
+                           (unsigned)r, w, h, uw, uh, out->w, out->h, F.w, F.h, F.q, via_draw, view);
             }
         }
-    } else if (T.engine == VK_TMP_FSR3) {
+    } else if (T.engine == VK_TMP_FSR3 || T.engine == VK_TMP_FSR4) {
+        // FSR 4 gets what FSR 3.1 gets: the same images, jitter, sharpness (and after it CAS and the retarget)
         VkTmpRes rc = {color->image, color->format, w, h}, rz = {Z->img, VK_FORMAT_R32_SFLOAT, w, h},
-                 rm = {MV->img, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, of, ow, oh};
-        ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
-        if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
+                 rm = {MV->img, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, of, uw, uh};
+        vk_tmp_ffx_view = view;
+        if (T.engine == VK_TMP_FSR4) {
+            ok = vk_tmp_fsr4_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
+            if (!ok) fsr4_failed();
+        } else {
+            ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
+            if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
+        }
     }
     VkImage pic = R.outimg.img;   // what goes to the screen target: the upscaler's picture, or CAS's of it
-    if (ok && T.cas >= 0.f && T.debug != 1 && cas_init() && own_image(&R.casimg, ow, oh, of) &&
+    if (ok && T.cas >= 0.f && T.debug != 1 && cas_init() && own_image(&R.casimg, uw, uh, of) &&
         (R.casimg.usage & VK_IMAGE_USAGE_STORAGE_BIT)) {
         barrier_all(cb);
-        float pc[4] = {T.cas, (float)ow, (float)oh, 0.f};
+        float pc[4] = {T.cas, (float)uw, (float)uh, 0.f};
         VkDescriptorImageInfo si = {R.samp, R.outimg.view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo so = {VK_NULL_HANDLE, R.casimg.view, VK_IMAGE_LAYOUT_GENERAL};
         VkWriteDescriptorSet wr[2] = {
@@ -1496,13 +1803,18 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, R.cas);
         R.push(cb, VK_PIPELINE_BIND_POINT_COMPUTE, R.layout, 0, 2, wr);
         vkCmdPushConstants(cb, R.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, pc);
-        vkCmdDispatch(cb, (ow + 7) / 8, (oh + 7) / 8, 1);
+        vkCmdDispatch(cb, (uw + 7) / 8, (uh + 7) / 8, 1);
         pic = R.casimg.img;
     }
     if (ok) {
+        // NVIDIA's default model has no query in NGX (SDK 310.9.16); its header names it per mode: K for DLAA,
+        // Quality and Balanced, M for Performance, L for Ultra performance. It may change with a driver update.
+        int model = T.preset ? T.preset : F.q == 0 ? 13 : F.q == 3 ? 12 : 11;
+        upscale_publish(T.engine, model | (T.preset ? 0 : 1 << 8), w, h, ow, oh);
         barrier_all(cb);
-        VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)ow, (int32_t)oh, 1}},
+        VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)uw, (int32_t)uh, 1}},
                           {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)ow, (int32_t)oh, 1}}};
+        split_blit_offset(&bl, view, ow, oh);
         VkImage dst = out->image;
         if (big && own_image(&R.big, ow, oh, out->format) && (R.big.usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
             dst = R.big.img;   // the screen target at the output's size from here to the frame's end
@@ -1516,7 +1828,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
                        VK_FILTER_LINEAR);
         // the same picture before the HUD for frame generation (HL, above): the same blit into an image of our own
         uint32_t sw = (uint32_t)bl.dstOffsets[1].x, sh = (uint32_t)bl.dstOffsets[1].y;
-        if (hl_wanted() && own_image(&HL.snap, sw, sh, dst == R.big.img ? R.big.fmt : out->format)) {
+        if (!view && hl_wanted() && own_image(&HL.snap, sw, sh, dst == R.big.img ? R.big.fmt : out->format)) {
             vkCmdBlitImage(cb, pic, VK_IMAGE_LAYOUT_GENERAL, HL.snap.img, VK_IMAGE_LAYOUT_GENERAL, 1, &bl,
                            VK_FILTER_LINEAR);
             HL.dst = dst, HL.snap_frame = T.frame;
@@ -1530,7 +1842,9 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         T.done = 1;
         T.evals++;
         T.jw = w, T.jh = h, T.jdepth = T.depth.image;
-        // the frame generation's inputs (vk_tmp_fg_inputs)
+    }
+    if (ok && !view) {
+        // Frame generation needs the full screen, not the motion vectors of one quadrant.
         fs_begin(&FS[slot]);
         FS[slot].mv = MV->img, FS[slot].mvv = MV->view, FS[slot].z = Z->img, FS[slot].zv = Z->view;
         FS[slot].frame = T.frame, FS[slot].w = w, FS[slot].h = h, FS[slot].jx = jx, FS[slot].jy = jy;
@@ -1545,7 +1859,6 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     vk_exec_draw_forget();
     ex->dirty = VK_EXEC_DIRTY_ALL;
     ex->recorded += 8;
-    (void)via_draw;
     return ok;
 }
 
@@ -1570,9 +1883,9 @@ int vk_tmp_fg_inputs(uint64_t frame, VkTmpFgInputs *out) {   // the present thre
 // done, and those frame generation reads once it no longer can (own_retire). PR 462 review: they stayed allocated.
 // FSR 3.1's contexts stay (vk_tmp_ffx.c makes them again only at another size).
 static void release_images(void) {
-    uint64_t f = T.use_fence;
+    uint64_t f = __atomic_load_n(&T.use_fence, __ATOMIC_ACQUIRE);
     uint64_t bytes = 0;
-    Own *own[] = {&R.outimg, &R.big, &R.prevc, &R.casimg, &HL.snap};
+    Own *own[] = {&R.outimg, &R.big, &R.prevc, &R.casimg, &HL.snap, &R.split_mv, &R.split_z};
     for (size_t i = 0; i < sizeof own / sizeof *own; i++) bytes += 4ull * own[i]->w * own[i]->h, own_retire(own[i], f, 0);
     for (int i = 0; i < FG_SLOTS; i++) {
         fs_begin(&FS[i]);
@@ -1595,6 +1908,7 @@ static void release_images(void) {
 }
 
 void vk_tmp_present(uint64_t frame) {
+    if (wheel_feel_wanted()) wheel_feel_frame();   // the frame's scene cameras to the wheel's road feel
     read_cfg();
     if (T.engine != VK_TMP_OFF || T.done) {
         if (!T.done) T.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history
@@ -1622,6 +1936,7 @@ void vk_tmp_present(uint64_t frame) {
                (unsigned long long)RT.frames, (unsigned long long)RT.swaps);
     if (!T.done) T.jdepth = VK_NULL_HANDLE;   // no upscale this frame: nothing to jitter for
     T.done = 0;
+    split_views = 0;
     T.frame = frame + 1;
 }
 
@@ -1641,10 +1956,10 @@ void vk_tmp_shutdown(void) {
         if (FC[i].feat && N.release) N.release(FC[i].feat), FC[i].feat = NULL;
     dlssg_release();
     vk_tmp_ffx_shutdown();
-    Own *o[11] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc, &R.casimg,
-                  &HL.snap};
+    Own *o[] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc, &R.casimg,
+                &HL.snap, &R.split_mv, &R.split_z};
     if (HL.out) vmaDestroyImage(c->vma, HL.out, HL.out_mem), HL.out = VK_NULL_HANDLE;
-    for (int i = 0; i < 11; i++)
+    for (size_t i = 0; i < sizeof o / sizeof *o; i++)
         if (o[i]->img) vkDestroyImageView(c->device, o[i]->view, NULL), vmaDestroyImage(c->vma, o[i]->img, o[i]->mem), *o[i] = (Own){0};
     if (R.cas) vkDestroyPipeline(c->device, R.cas, NULL), R.cas = VK_NULL_HANDLE;
     if (N.up && N.shutdown1) N.shutdown1(c->device), N.up = 0;

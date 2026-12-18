@@ -8,7 +8,8 @@
 enum { OE_MSG_FOCUS_STATE_CHANGED = 15, OE_MSG_OPERATION_MODE_CHANGED = 30, OE_MSG_PERFORMANCE_MODE_CHANGED = 31 };
 void oe_push_message(uint32_t message);                   // ov_system.c
 void oe_set_focus(int in_focus);                          // ov_system.c: GetCurrentFocusState; MKW_ASSUME_FOCUS pins 1
-int oe_hold_focus(int out, int suspend);                  // ov_system.c: a plugin holds the game out of focus; 1 suspended
+int oe_hold_focus(int out, int suspend);                  // ov_system.c: a plugin or the pause holds the game out of focus; 1 suspended
+int oe_suspended(void);                                   // ov_system.c: 1 while a hold suspends the game (audren.c stops)
 typedef struct { uint64_t alloc, free, realloc, user; } OvNvAllocator;
 typedef struct { OvNvAllocator graphics, devtools; uint64_t memory, memory_size; int initialized; } OvNvState;
 const OvNvState *ov_nv_state(void);                        // ov_gfx.c
@@ -19,20 +20,31 @@ const OvNvState *ov_nv_state(void);                        // ov_gfx.c
 
 // ---- window, vsync, focus (gfx_present.c and the window back end, gfx_wsys.h; vk_device.c). Host threads only; never run guest code.
 void gfx_window_start(void);                               // window thread, Vulkan device, swapchain; idempotent
+void gfx_window_prewarm(int phase, uint32_t done, uint32_t total);   // the window at boot with prewarm progress (#1166)
 void gfx_window_early(void);                               // the window at boot, black until the first image
 void gfx_vsync_bind(uint64_t system_event);                // nn::vi vsync event; signalled at 60 Hz
 float gfx_hdr_headroom(void);   // peak over paper white for the RenoDX programs (gfx_hdr.c); 0: unknown
 int gfx_rdx_patch(uint32_t *w, uint64_t n, uint32_t id, float v);   // a RenoDX program's constant (gfx_rdx.c)
 int gfx_hdr_output(uint16_t *peak, uint16_t *white);       // 1: the window shows HDR10 (peak, paper white nits)
 void gfx_hdr_asked(void);   // the game asked nn::vi for the HDR status: it draws HDR, an HDR10 swapchain may be made
+// 1: a game window on the display of that SDL window (the start screen's) would get HDR10: MKW_HDR is not off and the
+// display is in HDR, or the window system cannot tell (the surface then decides at the start)
+int gfx_hdr_expected(void *sdl_window);
 void gfx_hdr_to_srgb8(const uint8_t *in, uint8_t *out, size_t px, int a2r);   // 10-bit PQ to sRGB bytes at paper white
 int gfx_window_focused(void);
 void gfx_swapchain_lock(void);     // the present path's swapchain lock (Reflex's calls, vk_reflex_frame.c)
 void gfx_swapchain_unlock(void);
 int gfx_window_focus_hold(int out, int suspend);   // MkwPluginApi.focus_set: out of focus and silent while held; 1 suspended
-int gfx_window_focus_held(void);
+int gfx_window_focus_held(void);   // a plugin's hold or the pause: the output is silent (audio_mixer.c)
+int gfx_window_pause(int on);      // the pause key (core/hacks/pause.c): HOME and its suspension; 1 suspended
+int gfx_window_paused(void);
 int gfx_window_lines(void);   // lines of the picture the window will show (monitor in fullscreen); 0 unknown
 int gfx_window_shape(int *w, int *h);   // its width and lines; 0 unknown (w and h then untouched)
+// The rectangle {x, y, w, h} of the game's 16:9 canvas in the last present (the picture, or its middle 16:9 with
+// MKW_ASPECT: gfx_canvas_rect), as fractions of the window: the touch screen's panel (input/input_touch.c); the whole
+// window before the first present. Any thread.
+void gfx_picture_rect(float out[4]);
+void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]);
 
 // ---- prepared shaders (gfx_shader.c)
 enum { GFX_STAGE_VS, GFX_STAGE_TCS, GFX_STAGE_TES, GFX_STAGE_GS, GFX_STAGE_FS, GFX_STAGE_CS };
@@ -75,10 +87,16 @@ struct PlatThread *gfx_shader_preload_start(void);
 void gfx_shader_preload_join(struct PlatThread *t);
 const uint32_t *gfx_shader_spirv(const GfxShader *s, uint64_t *words);
 uint64_t gfx_shader_spirv_fnv(const GfxShader *s);          // FNV-1a 64 of the SPIR-V bytes, kept on the shader
+// The module's Binding decorations as a mask, from the reflection, so a layout check needs no SPIR-V (the release may
+// have freed it): 1, or 0 when the SPIR-V must be read (a binding of 64 or more, or a shader its scan did not cover).
+int gfx_shader_bindings(const GfxShader *s, uint64_t *mask);
 // The calling thread's reads of SPIR-V are the prewarm's (1) or a use (0, the default): only a use keeps a shader's
-// SPIR-V in memory when gfx_shader_spirv_release, after the prewarm, frees the others'. Returns the bytes freed.
+// SPIR-V in memory when gfx_shader_spirv_release, after the prewarm, frees the others' (on a thread of its own; it
+// returns the bytes it takes). gfx_shader_spirv_keep keeps one as a use would, for a quiet reader still running.
 void gfx_shader_spirv_quiet(int on);
+void gfx_shader_spirv_keep(const GfxShader *s);
 uint64_t gfx_shader_spirv_release(void);
+void gfx_shader_spirv_release_wait(void);                   // until the release's thread has freed what it took
 // Reflection: parsed once per shader from its .res.json and the SPIR-V before it enters the cache.
 enum { GFX_RES_UBO, GFX_RES_SSBO, GFX_RES_TEX, GFX_RES_IMG, GFX_RES_KINDS };
 typedef struct {
@@ -89,9 +107,11 @@ typedef struct {
                                 // 0x200 multisample, 0x400 shadow
     uint8_t format;             // IMG: declared format as a GfxShaderAnswers.img_format code, 0 unknown
     uint8_t flags;              // SSBO: 1 written; UBO: 2 the bank's word view, bound as a storage buffer (cbNw);
-                                // TEX/IMG: Ryujinx TextureUsageFlags (4 image store, 8 coherent)
+                                // TEX/IMG: Ryujinx TextureUsageFlags (4 image store, 8 coherent); TEX 0x80: read by index
+                                // from the global set (SM86_BINDLESS=2, vk_exec_bl.c)
     int8_t cbuf_slot;           // TEX/IMG: constant buffer of the handle (-1: bound texture buffer); SSBO: of its address
-    uint16_t handle;            // TEX/IMG: raw handle (word offset; separate: texture | sampler << 14); SSBO: address offset
+    uint16_t handle;            // TEX/IMG: raw handle (word offset; separate: texture | sampler << 14); SSBO: address offset;
+                                // UBO: rows a SM86_BINDLESS program reads at literal indices (bindless.py cbfN), 0 none
     uint16_t count;             // descriptors (array length)
     uint8_t separate;           // TEX: texture and sampler handles are separate
 } GfxShaderRes;
@@ -102,7 +122,7 @@ int gfx_shader_tess_out(const GfxShader *s);                // a TES's primitive
 int gfx_shader_gs_emits(const GfxShader *s);                // 1: a geometry stage that emits its own vertices (not passthrough)
 // A compute program whose first invocation alone resets what the others append to (sm86 glsl/first_store.py): 0 none;
 // 1 split only for dispatches of y = z = 1 groups, 2 for z = 1 (vk_pipeline_compute_first, vk_exec_ops.c)
-int gfx_shader_first_store(const GfxShader *s);
+int gfx_shader_first_store(const GfxShader *s, int indirect);
 // Hints of the translator for the setup's prewarm (sm86/translate/glsl/int_hints.py, vk_pipe_pairs.c): the input
 // Locations a vertex shader uses only as integers, and the outputs of a fragment shader that only moves flat inputs'
 // bits (both bit masks, 0 none).
@@ -116,9 +136,19 @@ const GfxShader *gfx_shader_variant_of(const GfxShader *s);   // the generic sha
 uint32_t gfx_shader_inputs(const GfxShader *s, GfxShaderIo io[32]);    // Input Locations (VS attributes, FS varyings) as a mask
 uint32_t gfx_shader_outputs(const GfxShader *s, GfxShaderIo io[32]);   // Output Locations (VS varyings, FS colour targets)
 int gfx_shader_mesh_kind(const GfxShader *s);             // GFX_MESH_*, from the "stage" of the prepared reflection
+typedef struct { uint32_t vertices, primitives, vertex_words, version; } GfxMeshOutput;
+GfxMeshOutput gfx_shader_mesh_output(const GfxShader *s); // mesh-as-compute scratch layout, including older prepared shaders
 // Task/mesh as compute: the program's compute form, NULL if none; and whether s is one.
 const GfxShader *gfx_shader_cs_variant(const GfxShader *s);
 int gfx_shader_cs_of_mesh(const GfxShader *s);
+// A program translated with SM86_BINDLESS (sm86/translate/glsl/bindless.py): its constant banks and storage buffers
+// are read through the per-draw row the replay writes (vk_exec_bl.c, MKW_BINDLESS), the row's address in the push
+// constants.
+int gfx_shader_bindless(const GfxShader *s);
+// The ids of the module's variables in the global set (DescriptorSet 2: SM86_BINDLESS=2's arrays of views and samplers),
+// at most cap; their Binding numbers belong to that set, not to the shader's own bindings (set 0 or 1).
+#define GFX_SPV_GLOBAL_SET 2
+int gfx_spirv_global_ids(const uint32_t *w, uint64_t n, uint32_t *ids, int cap);
 const GfxShader *gfx_shader_mesh_cs_vs(void);              // its draw's vertex shader (17 vec4 attributes), NULL if missing
 int gfx_shader_is_mesh_cs_vs(const GfxShader *s);
 #define MESH_CS_VWORDS 68                                  // words a vertex: position and 16 generics (head.py MESH_VWORDS)
@@ -174,5 +204,6 @@ uint64_t nvn_proc_address(const char *name);               // synthetic host add
 typedef struct { uint64_t frames, nvn_calls, nvn_distinct, unimplemented, validation_errors, shader_failures,
                  draws_skipped; } GfxStats;
 GfxStats gfx_stats(void);
+uint64_t gfx_frame_next(void);   // the frame the game thread is on, as its present will number it (gfx_present.c)
 void rt_frame_presented(const tex_t *t, uint64_t n);       // boot.c: --frames N ends the run after the Nth present
                                                            // (saves --shot first through read_texels)

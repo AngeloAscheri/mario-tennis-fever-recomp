@@ -6,7 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ui/launcher/launcher_proc.h"
 #include "ui/launcher/launcher_setup.h"
+#include "vk_gpu_check.h"
 
 extern "C" {
 #include "platform/platform.h"
@@ -46,9 +48,42 @@ static bool find_tool(const char *exe_dir, const char *rel, char *python, char *
     return plat_file_exists(python) && plat_file_exists(script);
 }
 
+// The version a package's recomplauncher.json sets its setup up for (its prepare args: "--port", "0.1.26"), into out;
+// false without one.
+static bool manifest_port(const char *json, char *out, size_t cap) {
+    const char *at = json ? strstr(json, "\"--port\"") : nullptr;
+    if (!at || !(at = strchr(at + 8, '"'))) return false;
+    const char *end = strchr(++at, '"');
+    if (!end || end == at || (size_t)(end - at) >= cap) return false;
+    memcpy(out, at, (size_t)(end - at));
+    out[end - at] = 0;
+    return true;
+}
+
+// The package's setup/ is the one that came with this program: a player who updated by extracting only mkw.exe kept
+// the old version's setup/, whose prepare.py builds game code for the old runtime, and the start screen then said
+// "not set up" after every setup (#1279). The package's recomplauncher.json names the version it came with.
+static bool tools_match(const char *exe_dir) {
+    char path[1200], port[64];
+    snprintf(path, sizeof path, "%s/recomplauncher.json", exe_dir);
+    uint64_t size = 0;
+    char *json = (char *)plat_file_read(path, &size);   // NUL-terminated
+    if (!json) return true;   // a source checkout's build/mkw: no manifest
+    const bool found = manifest_port(json, port, sizeof port);
+    free(json);
+    if (!found || !strcmp(port, rt_port_version)) return true;
+    static bool logged;
+    if (!logged)
+        rt_log("launcher: setup/ and recomplauncher.json beside the program are from version %s, the program is %s "
+               "(only mkw.exe was replaced?): extract the whole release over the folder", port, rt_port_version);
+    logged = true;
+    return false;
+}
+
 int setup_available(const char *exe_dir) {
     char python[1200], script[1200];
-    return find_tool(exe_dir, "prepare/prepare.py", python, script, sizeof python);
+    if (!find_tool(exe_dir, "prepare/prepare.py", python, script, sizeof python)) return 0;
+    return !strstr(script, "/setup/src/") || tools_match(exe_dir);
 }
 
 // The package's Python and a tool under tools/ (import.py), for pages that run scripts like the setup does.
@@ -113,7 +148,7 @@ static int SDLCALL reader(void *) {
         on_line(line);
     }
     int code = -1;
-    SDL_WaitProcess(g_proc, true, &code);
+    proc_wait(g_proc, true, &code);
     SDL_DestroyProcess(g_proc);
     g_proc = nullptr;
     SetupState s = setup_state();
@@ -145,7 +180,7 @@ void setup_start(const char *exe_dir, const char *game_dir, const char *source, 
     if (link_romfs < 0) args[11] = nullptr;
     rt_log("setup: %s %s --game %s --runtime %s --source %s --romfs %s", python, script, game_dir, exe_dir, source ? source : "(last)",
            link_romfs < 0 ? "(last)" : link_romfs ? "link" : "copy");
-    g_proc = SDL_CreateProcess(args, true);
+    g_proc = proc_spawn(args, true);
     if (!g_proc) {
         set_finished(-1, "", SDL_GetError());
         return;
@@ -168,4 +203,29 @@ SetupState setup_state(void) {
     SetupState s = g_state;
     SDL_UnlockMutex(g_lock);
     return s;
+}
+
+int setup_gpu_changed(const char *game_dir) {
+    char path[PLAT_PATH_MAX * 3];
+    snprintf(path, sizeof path, "%s/setup-state.json", game_dir);
+    uint64_t size = 0;
+    uint8_t *data = plat_file_read(path, &size);
+    if (!data) return 0;
+    char buf[16384];
+    size_t n = size < sizeof buf - 1 ? (size_t)size : sizeof buf - 1;
+    memcpy(buf, data, n);
+    buf[n] = 0;
+    free(data);
+    const char *warm = strstr(buf, "\"warm\": \"");   // "<build id> <version> ... gpu <key>"
+    const char *end = warm ? strchr(warm + 9, '"') : nullptr;
+    const char *gpu = warm ? strstr(warm, " gpu ") : nullptr;
+    if (!gpu || !end || gpu > end) return 0;
+    gpu += 5;
+    char now[VK_GPU_CACHE_KEY_MAX];
+    if (!vk_gpu_cache_key(now, sizeof now)) return 0;   // no usable device: the main page says so
+    size_t len = strlen(now);
+    if ((size_t)(end - gpu) == len && !memcmp(gpu, now, len)) return 0;
+    rt_log("launcher: the warm step was for %.*s, the game would run on %s: warming its pipelines again",
+           (int)(end - gpu), gpu, now);
+    return 1;
 }

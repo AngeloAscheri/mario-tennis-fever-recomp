@@ -56,6 +56,13 @@ def game_file(name: str) -> bool:
 def game_dir(name: str) -> bool:
     """Not a hidden folder (macOS's .fseventsd), but the RomFS's .nrr/, which Tennis reads (runtime/sdk/fs/romfs.c)."""
     return name == ".nrr" or not name.startswith(".")
+def host_path(p: str) -> Path:
+    """A path the state kept, as this system names it: a folder set up by the Windows package under Wine or Proton
+    keeps Wine's Z:\\home\\... for the Linux root, which the Linux package then took for a moved copy (Discord help,
+    0.1.24: "error moved Z:\\home\\...\\Mario Kart World [...].nup" with the .nup in its place)."""
+    if os.name != "nt" and len(p) > 2 and p[0] in "Zz" and p[1] == ":" and p[2] in "\\/":
+        return Path("/" + p[3:].replace("\\", "/"))
+    return Path(p)
 
 
 def own_dir(d: Path, src: Path) -> bool:

@@ -1,3 +1,4 @@
+#include <time.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -49,6 +50,10 @@ void shrink_rgb(int format, const uint8_t *src, uint8_t *dst, size_t n) {
 
 // MKW_ASTC=check: the compute decoder's texels of n regions (gpu: the regions one after the other) against
 // astc_decode_ldr of the same raw blocks (raw: the staging bytes the regions point into).
+static VkDeviceSize region_in_bytes(const VkAstcRegion *r, uint32_t bw, uint32_t bh) {   // as vk_astc.c region_in
+    return (VkDeviceSize)((r->w + bw - 1) / bw) * ((r->h + bh - 1) / bh) * r->slices * 16;
+}
+
 static void astc_check(const Tex *e, const uint8_t *raw, const VkAstcRegion *ar, int n, const uint8_t *gpu) {
     static volatile int32_t n_bad;
     static uint64_t n_tex, n_texels, n_diff_tex;
@@ -87,39 +92,74 @@ static void astc_check(const Tex *e, const uint8_t *raw, const VkAstcRegion *ar,
                (unsigned long long)n_texels, (unsigned long long)n_diff_tex);
 }
 
-// An ASTC texture re-encoded as BC7: the BC7 encoded offline for these storage bytes (vk_texpre.c) straight into the
-// image. Without one, the storage is recorded for the offline encoder and 0 sends the upload on through the GPU encoder.
-static int upload_texpre(Tex *e, uint32_t levels, uint32_t layers) {
+// Staging of an upload in groups of levels and layers (upload, upload_texpre): a group holds up to UP_CHUNK (a larger
+// level or layer goes alone) and the batch is sent before the next group once it holds UP_FLUSH. One staging buffer per
+// texture killed tr1 (18/11/2026, Radeon 660M): 47 568 848 bytes with 517 MiB free inside VMA's blocks but no such run
+// in one piece; a group comes from the staging pool's 64 MiB blocks (vk_mem_upload.c).
+#define UP_CHUNK (8ull << 20)
+#define UP_FLUSH (32ull << 20)
+// The end of the group from region g0 of n (offsets in rg, total bytes); its regions' offsets made relative to it and
+// its bytes in *gtotal.
+static uint32_t up_group(VkBufferImageCopy *rg, uint32_t g0, uint32_t n, VkDeviceSize total, int whole,
+                         VkDeviceSize *gtotal) {
+    VkDeviceSize bias = rg[g0].bufferOffset;
+    uint32_t g1 = g0 + 1;
+    while (g1 < n && (whole || (g1 + 1 < n ? rg[g1 + 1].bufferOffset : total) - bias <= UP_CHUNK)) g1++;
+    *gtotal = (g1 < n ? rg[g1].bufferOffset : total) - bias;
+    for (uint32_t i = g0; i < g1; i++) rg[i].bufferOffset -= bias;
+    return g1;
+}
+
+// An ASTC texture re-encoded as BC7 or BC1: the blocks stored for these storage bytes (vk_texpre.c: encoded offline, or
+// the GPU encoder's own from an earlier run) straight into the image. Without them, a BC7 texture's storage is recorded
+// for the offline encoder (MKW_TEXPRE_RECORD) and 0 sends the upload on through the GPU encoder; *hash and *bytes tell
+// the write-back (MKW_TEXPRE_WRITEBACK) what to store.
+static int upload_texpre(Tex *e, uint32_t levels, uint32_t layers, uint64_t *hash, uint64_t *bytes) {
     const tex_t *t = &e->t;
     const nvn_texdesc *d = &t->d;
     int is3d = d->target == NVN_TEXTURE_TARGET_3D, one_d = e->pub.type == VK_IMAGE_TYPE_1D;
     uint32_t n = levels * layers, k = 0;
     VkTexpreRegion *pr = calloc(n, sizeof *pr);
     VkBufferImageCopy *rg = calloc(n, sizeof *rg);
-    VkDeviceSize total = 0;
+    VkDeviceSize total = 0, blk = e->f.astc_bc7 == 2 ? 8 : 16;
     for (uint32_t lv = 0; lv < levels; lv++)
         for (uint32_t ly = 0; ly < layers; ly++, k++) {
             uint32_t w = mip(d->width, lv), h = one_d ? 1 : mip(d->height, lv), sl = is3d ? mip(d->depth, lv) : 1;
             pr[k] = (VkTexpreRegion){w, h, sl, lv, ly};
             rg[k] = (VkBufferImageCopy){.bufferOffset = total, .imageSubresource = {e->pub.aspect, lv, ly, 1},
                                         .imageExtent = {w, h, sl}};
-            total += vk_texpre_region_bytes(&pr[k]);
+            total += vk_texpre_region_bytes(&pr[k]) / 16 * blk;
         }
     uint64_t h = vk_texpre_hash(t->mem, t->L.size);
-    int ok = 0;
-    if (vk_texpre_has(h)) {
-        VkBuffer sb;
-        uint8_t *stg;
-        VkCommandBuffer cb = vk_upload_begin_staging(total, &sb, (void **)&stg);
-        if (stg && vk_texpre_load(h, stg, total)) {
-            barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, n, rg);
-            barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
-            ok = 1;
+    int ok = 0, fmt = e->f.astc_bc7;
+    *hash = h, *bytes = total;
+    if (vk_texpre_has_bc(h, fmt)) {   // over UP_CHUNK, decoded into memory first and staged in groups; a raw write-back
+                                       // file is read straight into each group's staging, on the reader threads
+        int raw = vk_texpre_raw(h, fmt, total);
+        // Queued reads only for a texture make_fresh checks again (vk_texpre_failed): a failed one is uploaded anew.
+        uint64_t ticket = raw && e->pub.mirrored && !e->pub.gpu_owned ? vk_texpre_ticket() : 0;
+        uint8_t *bc = !raw && total > UP_CHUNK ? malloc(total) : NULL;
+        ok = !raw && total > UP_CHUNK ? bc && vk_texpre_load_bc(h, fmt, bc, total) : 1;
+        VkDeviceSize done = 0, gtotal;
+        for (uint32_t g0 = 0, g1; ok && g0 < n; g0 = g1, done += gtotal) {
+            g1 = up_group(rg, g0, n, total, !bc && !raw, &gtotal);
+            if (g0) vk_upload_flush_over(UP_FLUSH);
+            VkBuffer sb;
+            uint8_t *stg;
+            VkCommandBuffer cb = vk_upload_begin_staging(gtotal, &sb, (void **)&stg);
+            ok = stg && (raw ? vk_texpre_read_at(h, fmt, stg, done, gtotal, total, ticket)
+                         : bc ? (memcpy(stg, bc + done, gtotal), 1) : vk_texpre_load_bc(h, fmt, stg, total));
+            if (ok) {
+                barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, g1 - g0, rg + g0);
+                barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
+            }
+            vk_upload_end();
         }
-        vk_upload_end();
+        free(bc);
+        if (ok) e->texpre_ticket = ticket;
     }
-    if (!ok) vk_texpre_record(h, d, pr, (int)n, t->mem, t->L.size);
+    if (!ok && fmt == 1) vk_texpre_record(h, d, pr, (int)n, t->mem, t->L.size);
     free(pr), free(rg);
     return ok;
 }
@@ -208,8 +248,16 @@ static void up_deswizzle(void *ctx, uint32_t i) {
     nvn_deswizzle_rows(J->d, q->level, q->layer, J->mem, q->dst, q->pitch, r0, r0 + q->band, NULL);
 }
 
+static void upload_(Tex *e);
 static void upload(Tex *e) {
+    uint64_t t0 = tt_begin();
+    upload_(e);
+    tt_end(TT_UPLOAD, t0);
+}
+
+static void upload_(Tex *e) {
     static volatile int32_t n_bad, n_undecoded;
+    e->texpre_ticket = 0;
     if (tracing(e->pub.addr))
         rt_log("vk: trace %#llx: upload %u of entry %p (%ux%u target %d), submit epoch %u", (unsigned long long)e->pub.addr,
                e->n_up + 1, (void *)e, e->t.d.width, e->t.d.height, e->t.d.target, submit_epoch);
@@ -217,6 +265,7 @@ static void upload(Tex *e) {
     const nvn_texdesc *d = &t->d;
     int bw, bh, bpb = nvn_fmt_bpb(d->format, &bw, &bh);
     if (!bpb || !t->mem) return;
+    if (!e->n_up && !e->pub.gpu_owned) vk_tex_dup_note(e);
     uint64_t p0 = perf_begin(), u0 = kern_now_ns();
     int linear = nvn_tex_is_linear(d), is3d = d->target == NVN_TEXTURE_TARGET_3D, one_d = e->pub.type == VK_IMAGE_TYPE_1D;
     uint32_t levels = linear ? 1 : e->pub.levels, layers = linear ? 1 : e->pub.layers;
@@ -227,8 +276,9 @@ static void upload(Tex *e) {
         acheck = agpu && vk_astc_mode() == VK_ASTC_CHECK && (uint64_t)e->pub.width * e->pub.height * e->pub.layers * 4 <= (16ull << 20);
     uint32_t n = levels * layers, k = 0;
     uint32_t drop = e->pub.drop;   // NVN level = image level + drop
-    if (agpu && e->f.astc_bc7 == 1 && !acheck && !linear && !drop && vk_texpre_on() && upload_texpre(e, levels, layers))
-        goto counted;
+    uint64_t wb_h = 0, wb_size = 0;   // the cache missed: the texture's hash and BC bytes, for the write-back
+    int wb_try = agpu && e->f.astc_bc7 && !acheck && !linear && !drop && vk_texpre_on();
+    if (wb_try && upload_texpre(e, levels, layers, &wb_h, &wb_size)) goto counted;
     VkBufferImageCopy *rg = calloc(n, sizeof *rg);
     VkAstcRegion *ar = agpu ? calloc(n, sizeof *ar) : NULL;
     VkDeviceSize total = 0, decoded = 0;
@@ -243,22 +293,46 @@ static void upload(Tex *e) {
             total += (out + 15) & ~15ull;
             decoded += texels * 4;
         }
+    // In groups (up_group); MKW_ASTC=check in one.
+    uint64_t tf = tt_begin();
     vk_upload_flush_over(64ull << 20);   // as vk_tex_texel.c: the load of a capture sent its textures in one batch
+    tt_end(TT_FLUSH, tf);
     VkBuffer sb, rbuf = VK_NULL_HANDLE;
     VmaAllocation ralloc = NULL;
-    uint8_t *stg;
-    VkCommandBuffer cb = vk_upload_begin_staging(total, &sb, (void **)&stg);
+    uint8_t *stg, *raw_copy = NULL;
     uint8_t *rmap = acheck ? vk_staging(decoded, &rbuf, &ralloc) : NULL;
-    UpPart *pt = calloc(n, sizeof *pt);
-    uint32_t items = 0;
-    uint64_t raw_all = 0;
-    k = 0;
-    for (uint32_t lv = 0; lv < levels; lv++)
-        for (uint32_t ly = 0; ly < layers; ly++, k++) {
+    int checked = 0;
+    VkTexpreWb *wb = wb_try ? vk_texpre_wb_begin(wb_h, e->f.astc_bc7, wb_size) : NULL;   // MKW_TEXPRE_WRITEBACK
+    for (uint32_t g0 = 0, g1; g0 < n; g0 = g1) {
+        VkDeviceSize gtotal;
+        g1 = up_group(rg, g0, n, total, acheck, &gtotal);
+        tf = tt_begin();
+        if (g0) vk_upload_flush_over(UP_FLUSH);
+        tt_end(TT_FLUSH, tf);
+        uint64_t ts = tt_begin();
+        // The prefetch thread stages on its own and takes the upload lock only to record: the replay's uploads and
+        // its submissions' flushes wait for that lock, and the deswizzle below would hold it (vk_tex_prefetch.c)
+        VkCommandBuffer cb = VK_NULL_HANDLE;
+        VmaAllocation salloc = NULL;
+        if (tex_pf_thread) {
+            if (!(stg = vk_staging_try(gtotal, &sb, &salloc))) {
+                tex_pf_failed = 1;
+                free(ar), free(rg);
+                return;
+            }
+        } else {
+            cb = vk_upload_begin_staging(gtotal, &sb, (void **)&stg);
+        }
+        tt_end(TT_STAGE, ts);
+        UpPart *pt = calloc(g1 - g0, sizeof *pt);
+        uint32_t items = 0;
+        uint64_t raw_all = 0;
+        for (k = g0; k < g1; k++) {
+            uint32_t lv = k / layers, ly = k % layers;
             uint32_t w = rg[k].imageExtent.width, h = rg[k].imageExtent.height, sl = rg[k].imageExtent.depth;
             uint32_t rb = (w + bw - 1) / bw * (uint32_t)bpb, rows = (h + bh - 1) / bh, all = 0;
             size_t raw = (size_t)rb * rows * sl;
-            UpPart *q = &pt[k];
+            UpPart *q = &pt[k - g0];
             q->level = lv + drop, q->layer = ly, q->pitch = rb, q->first = items;
             q->tmp = (astc && !agpu) || rgb ? malloc(raw) : NULL;
             q->dst = q->tmp ? q->tmp : stg + rg[k].bufferOffset;
@@ -267,34 +341,34 @@ static void upload(Tex *e) {
             items += q->band ? (all + q->band - 1) / q->band : 1;
             raw_all += raw;
         }
-    UpJob job = {d, t->mem, pt, n};
-    uint64_t dz0 = plat_now_ns();
-    if (raw_all >= UP_PAR_MIN) tex_par_for(items, up_deswizzle, &job);
-    else for (uint32_t i = 0; i < items; i++) up_deswizzle(&job, i);
-    if (vk_pool_diag_on()) {   // MKW_MEM_POOL_LABELS: read from a CPU_NO_ACCESS pool's game pages?
-        const pool_t *p = nvn_pool_find(e->pub.addr, 1);
-        if (p) vk_pool_diag_note(p->flags, 1, raw_all);
-        if (p && astc) vk_pool_diag_note(p->flags, 3, raw_all);
-    }
-    if (rt_trace & RT_TRACE_PERF) {   // MKW_TRACE=perf: the deswizzle's wall time on this thread, split and not
-        static volatile int64_t dz_ns[2], dz_bytes[2];
-        static volatile int32_t dz_n;
-        int split = raw_all >= UP_PAR_MIN;
-        __atomic_add_fetch(&dz_ns[split], (int64_t)(plat_now_ns() - dz0), __ATOMIC_RELAXED);
-        __atomic_add_fetch(&dz_bytes[split], (int64_t)raw_all, __ATOMIC_RELAXED);
-        if (plat_inc32(&dz_n) % 256 == 0)
-            rt_log("perf: upload deswizzle: %d uploads; over the texture workers %.1f MiB in %.1f ms, on the caller "
-                   "(under %llu KiB) %.1f MiB in %.1f ms", dz_n, dz_bytes[1] / 1048576.0, dz_ns[1] / 1e6,
-                   UP_PAR_MIN >> 10, dz_bytes[0] / 1048576.0, dz_ns[0] / 1e6);
-    }
-    k = 0;
-    for (uint32_t lv = 0; lv < levels; lv++)
-        for (uint32_t ly = 0; ly < layers; ly++, k++) {
+        UpJob job = {d, t->mem, pt, g1 - g0};
+        uint64_t dz0 = plat_now_ns();
+        if (raw_all >= UP_PAR_MIN) tex_par_for(items, up_deswizzle, &job);
+        else for (uint32_t i = 0; i < items; i++) up_deswizzle(&job, i);
+        if (tex_tt_on) tt_end(TT_DESW, dz0);
+        if (vk_pool_diag_on()) {   // MKW_MEM_POOL_LABELS: read from a CPU_NO_ACCESS pool's game pages?
+            const pool_t *p = nvn_pool_find(e->pub.addr, 1);
+            if (p) vk_pool_diag_note(p->flags, 1, raw_all);
+            if (p && astc) vk_pool_diag_note(p->flags, 3, raw_all);
+        }
+        if (rt_trace & RT_TRACE_PERF) {   // MKW_TRACE=perf: the deswizzle's wall time on this thread, split and not
+            static volatile int64_t dz_ns[2], dz_bytes[2];
+            static volatile int32_t dz_n;
+            int split = raw_all >= UP_PAR_MIN;
+            __atomic_add_fetch(&dz_ns[split], (int64_t)(plat_now_ns() - dz0), __ATOMIC_RELAXED);
+            __atomic_add_fetch(&dz_bytes[split], (int64_t)raw_all, __ATOMIC_RELAXED);
+            if (plat_inc32(&dz_n) % 256 == 0)
+                rt_log("perf: upload deswizzle: %d uploads; over the texture workers %.1f MiB in %.1f ms, on the caller "
+                       "(under %llu KiB) %.1f MiB in %.1f ms", dz_n, dz_bytes[1] / 1048576.0, dz_ns[1] / 1e6,
+                       UP_PAR_MIN >> 10, dz_bytes[0] / 1048576.0, dz_ns[0] / 1e6);
+        }
+        for (k = g0; k < g1; k++) {
+            uint32_t lv = k / layers, ly = k % layers;
             uint32_t w = rg[k].imageExtent.width, h = rg[k].imageExtent.height, sl = rg[k].imageExtent.depth;
             uint32_t rb = (w + bw - 1) / bw * (uint32_t)bpb, rows = (h + bh - 1) / bh;
             size_t raw = (size_t)rb * rows * sl;
-            uint8_t *dst = stg + rg[k].bufferOffset, *tmp = pt[k].tmp;
-            if (pt[k].bad) {
+            uint8_t *dst = stg + rg[k].bufferOffset, *tmp = pt[k - g0].tmp;
+            if (pt[k - g0].bad) {
                 log_limited(&n_bad, "texture %#llx fmt %#x target %d: level %u layer %u has no CPU layout; uploaded as zeros",
                             (unsigned long long)e->pub.addr, d->format, d->target, lv, ly);
                 memset(tmp ? tmp : dst, 0, raw);
@@ -321,26 +395,73 @@ static void upload(Tex *e) {
             }
             free(tmp);
         }
-    free(pt);
-    uint8_t *raw_copy = acheck ? malloc(total) : NULL;
-    if (raw_copy) memcpy(raw_copy, stg, total);
-    barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-    int checked = 0;
-    if (agpu) {
-        uint64_t a0 = perf_begin();
-        checked = vk_astc_record(cb, sb, total, ar, (int)n, e->f.astc_bw, e->f.astc_bh, e->f.astc_srgb, e->pub.image,
-                                 e->pub.aspect, e->f.astc_bc7, rbuf);
-        perf_end(PERF_ASTC, a0);
-        if (!checked)
-            log_limited(&n_undecoded, "ASTC texture %#llx (fmt %#x %ux%u) not decoded on the GPU: left as it was",
-                        (unsigned long long)e->pub.addr, d->format, d->width, d->height);
-    } else {
-        vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, n, rg);
-        if (e->dtwin.image && !e->dtwin_drawn) tex_twin_copy(e, cb, stg, total, rg, n);   // its depth twin (vk_tex_twin.c)
+        free(pt);
+        if (tex_pf_thread) {   // its staging goes with the batch it is recorded in (the batch counts as its last user)
+            vmaFlushAllocation(vk_ctx()->vma, salloc, 0, VK_WHOLE_SIZE);
+            cb = vk_upload_begin();
+            vk_defer_buffer(sb, salloc);
+        }
+        if (acheck && (raw_copy = malloc(gtotal))) memcpy(raw_copy, stg, gtotal);   // one group
+        barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        if (agpu) {
+            uint64_t a0 = perf_begin(), tq = tt_begin();
+            struct timespec cpu0;
+            if (tq) clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu0);
+            VkBuffer wbp = VK_NULL_HANDLE;   // the group's BC blocks, read back for the write-back
+            if (wb) {
+                VkDeviceSize gbc = 0;
+                for (uint32_t i = g0; i < g1; i++)
+                    gbc += (VkDeviceSize)((rg[i].imageExtent.width + 3) / 4) * ((rg[i].imageExtent.height + 3) / 4) *
+                           rg[i].imageExtent.depth * (e->f.astc_bc7 == 2 ? 8 : 16);
+                if ((wbp = vk_texpre_wb_part(wb, gbc))) vk_astc_bc_readback(wbp);
+            }
+            // the layers of one level, one after the other in staging, go as one region (its slices): one
+            // dispatch each for the decode and the BC encode and one copy, not one per layer. A texture array of a
+            // race recorded ~400 regions a call, ~2 us each on the replay thread: 4-12 ms in the frames where new
+            // ones stream in (s281, 05/12/2026). Not with MKW_ASTC=check, whose compare walks the regions as made.
+            int na = (int)(g1 - g0);
+            if (!acheck && layers > 1) {
+                VkAstcRegion *q = ar + g0;
+                int m = 0;
+                for (int i = 0; i < na; i++) {
+                    VkAstcRegion *p = m ? &q[m - 1] : NULL;
+                    uint32_t pl = p ? (p->layers ? p->layers : 1) : 0;
+                    if (p && q[i].slices == 1 && p->level == q[i].level && p->w == q[i].w && p->h == q[i].h &&
+                        p->layer + pl == q[i].layer && (pl > 1 || p->slices == 1) &&
+                        p->src + region_in_bytes(p, e->f.astc_bw, e->f.astc_bh) == q[i].src) {
+                        p->layers = pl + 1, p->slices = pl + 1;
+                        continue;
+                    }
+                    q[m++] = q[i];
+                }
+                na = m;
+            }
+            if (e->pub.astc_store) vk_astc_store_next(mip(d->width, drop), one_d ? 1 : mip(d->height, drop));
+            checked = vk_astc_record(cb, sb, gtotal, ar + g0, na, e->f.astc_bw, e->f.astc_bh,
+                                     e->f.astc_srgb, e->pub.image, e->pub.aspect, e->f.astc_bc7, rbuf);
+            if (wbp) vk_texpre_wb_got(wb, vk_astc_bc_readback_take(), checked);
+            perf_end(PERF_ASTC, a0);
+            tt_end(TT_ASTC, tq);
+            if (tq) {   // the call's CPU time, regions and calls (MKW_TEX_TIMING)
+                struct timespec cpu1;
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu1);
+                __atomic_add_fetch(&tex_tt[TT_ASTC_CPU], (int64_t)(cpu1.tv_sec - cpu0.tv_sec) * 1000000000 +
+                                   (cpu1.tv_nsec - cpu0.tv_nsec), __ATOMIC_RELAXED);
+                __atomic_add_fetch(&tex_tt[TT_ASTC_REG], (int64_t)na, __ATOMIC_RELAXED);
+                __atomic_add_fetch(&tex_tt[TT_ASTC_CALLS], 1, __ATOMIC_RELAXED);
+            }
+            if (!checked)
+                log_limited(&n_undecoded, "ASTC texture %#llx (fmt %#x %ux%u) not decoded on the GPU: left as it was",
+                            (unsigned long long)e->pub.addr, d->format, d->width, d->height);
+        } else {
+            vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, g1 - g0, rg + g0);
+            if (e->dtwin.image && !e->dtwin_drawn) tex_twin_copy(e, cb, stg, gtotal, rg + g0, g1 - g0);   // its depth twin (vk_tex_twin.c)
+        }
+        barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
+        vk_upload_end();
     }
-    tex_twin_touched(e);   // a drawn twin is drawn again from the new texels (an ASTC upload included)
-    barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
-    vk_upload_end();
+    tex_twin_touched(e);   // mtf-recomp: a drawn twin is drawn again from the new texels (an ASTC upload included)
+    if (wb) vk_texpre_wb_end(wb);
     if (acheck) {   // waits for the GPU
         vk_upload_flush(1);
         if (checked) {
@@ -365,7 +486,7 @@ counted:;
                        (unsigned long long)e->pub.addr, d->format, d->width, d->height, t->L.size / 1024.0, dt / 1e6);
         }
     } else {
-        n_uploads++, perf_count(PERF_CNT_TEX_UP);
+        __atomic_add_fetch(&n_uploads, 1, __ATOMIC_RELAXED), perf_count(PERF_CNT_TEX_UP);   // the prefetch thread too
     }
     // MKW_TEX_UP_LOG=N (diagnosis): the first N uploads from frame MKW_TEX_UP_LOG_AT (2300) on, with how many submits
     // the game had made past the one being recorded: their storage is read now, from guest memory (Hookshot: MKW's
@@ -453,11 +574,17 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
     return ok;
 }
 
+// The write watch's page: the host's (plat_page_size; 16 KiB on Apple silicon under Linux), whose write marks all its
+// 4 KiB guest pages. BASE_MAX: the most bytes fills_no_page keeps and compares, two such pages up to 16 KiB ones.
+static uint64_t watch_page(void) { return plat_page_size(); }
+#define BASE_MAX 0x8000u
+
 // vk_mem_changed over the pages wholly inside e's storage (all of its pages when it fills none): a neighbour that shares
 // the first or last page does not count as a write to e. Storage that fills no page is judged by its bytes instead
 // (rewritten_since_gpu).
 int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now) {
-    uint64_t lo = (e->pub.addr + 0xfff) & ~0xfffull, hi = (e->pub.addr + e->t.L.size) & ~0xfffull;
+    const uint64_t m = watch_page() - 1;
+    uint64_t lo = (e->pub.addr + m) & ~m, hi = (e->pub.addr + e->t.L.size) & ~m;
     if (hi <= lo) lo = e->pub.addr, hi = e->pub.addr + e->t.L.size;
     return vk_mem_changed(lo, hi - lo, since, now);
 }
@@ -468,10 +595,12 @@ int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now) {
 // written back. In three Grand Prix races (drop2, RX 6700 XT, 21/11/2026) the page alone dropped 36 864 renders of two
 // such textures, ~0.6 a frame, and in every one the texture's own bytes were still those of the GPU write. For such
 // storage the bytes are kept at the GPU write and compared instead; under two pages, so at most 8 KiB copied on the
-// replay thread (128 bytes for those two).
+// replay thread (128 bytes for those two). With 16 KiB host pages storage up to 32 KiB can fill none: up to 32 KiB
+// then; past BASE_MAX (64 KiB host pages) the page decides, as before.
 static int fills_no_page(const Tex *e) {
-    uint64_t lo = (e->pub.addr + 0xfff) & ~0xfffull, hi = (e->pub.addr + e->t.L.size) & ~0xfffull;
-    return hi <= lo && e->t.L.size <= 0x2000;
+    const uint64_t m = watch_page() - 1;
+    uint64_t lo = (e->pub.addr + m) & ~m, hi = (e->pub.addr + e->t.L.size) & ~m;
+    return hi <= lo && e->t.L.size <= 2 * watch_page() && e->t.L.size <= BASE_MAX;
 }
 
 // MKW_TEX_WB_BYTES (default 1; 0: the page decides, as before 21/11/2026; --probe-vkexec's pitch page part fails then)
@@ -486,13 +615,14 @@ static int wb_bytes(void) {
 
 void gpu_base_note(Tex *e) {
     if (!fills_no_page(e)) return;
-    if (!e->gpu_base && !(e->gpu_base = malloc(0x2000))) rt_fatal("vk: out of memory for a texture's storage copy");
+    size_t cap = 2 * watch_page() < BASE_MAX ? 2 * watch_page() : BASE_MAX;   // 8 KiB with 4 KiB pages, as always
+    if (!e->gpu_base && !(e->gpu_base = malloc(cap))) rt_fatal("vk: out of memory for a texture's storage copy");
     mem_copy_out(e->gpu_base, e->pub.addr, e->t.L.size);
 }
 
 int gpu_base_kept(const Tex *e) {
     if (!fills_no_page(e) || !e->gpu_base) return -1;
-    uint8_t now[0x2000];
+    uint8_t now[BASE_MAX];
     mem_copy_out(now, e->pub.addr, e->t.L.size);
     return !memcmp(now, e->gpu_base, e->t.L.size);
 }
@@ -556,6 +686,7 @@ void make_fresh(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
     uint64_t size = e->t.L.size;
     if (!e->uploaded) {
+        tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
         vk_mem_changed(e->pub.addr, size, 0, &e->wgen);   // resets the write bits before the storage is read
         note_storage(e);
         upload(e);
@@ -565,9 +696,12 @@ void make_fresh(Tex *e) {
     int ch = vk_mem_changed(e->pub.addr, size, e->wgen, &now);
     e->wgen = now;
     e->last_ch = ch;
+    if (e->texpre_ticket && vk_texpre_failed(e->texpre_ticket)) e->texpre_ticket = 0, ch = 1;   // its cache read failed
     if (ch < 0 && e->t.mem && same_storage(e)) return;   // not tracked: the hash decides
     if (ch) upload(e);   // 1 written, -1 not tracked and rewritten: both upload again
 }
+
+void upload_first(Tex *e) { upload(e); }
 
 void upload_again(Tex *e) {
     if (e->pub.mirrored && !e->pub.gpu_owned) upload(e);
@@ -578,17 +712,20 @@ void upload_again(Tex *e) {
 // after it, during this replay) keeps its write-watch bit and is caught by the next submission's snapshot.
 void make_fresh_snap(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
+    uint64_t sd0 = vk_exec_sd_on > 0 ? kern_now_ns() : 0;   // MKW_SUBMIT_DATA
     uint32_t now;
     n_checks++;
     int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->uploaded ? e->wgen : 0, submit_epoch, &now);
     e->wgen = now;
     if (!e->uploaded) {
+        tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
         note_storage(e);
         upload(e);
         return;
     }
     e->last_ch = ch;
-    if (ch < 0 && e->t.mem && same_storage(e)) return;   // not tracked: the hash decides
-    if (ch) upload(e);
+    if (e->texpre_ticket && vk_texpre_failed(e->texpre_ticket)) e->texpre_ticket = 0, ch = 1;   // its cache read failed
+    if (!(ch < 0 && e->t.mem && same_storage(e)) && ch) upload(e);   // not tracked: the hash decides
+    if (sd0) __atomic_fetch_add(&vk_exec_sd_fresh_ns, kern_now_ns() - sd0, __ATOMIC_RELAXED);
 }
 

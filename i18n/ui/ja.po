@@ -62,6 +62,10 @@ msgid ""
 "change how the game behaves."
 msgstr "実験的な機能です。本体にはない近道で、より速く遊んだりテストしたりできます。ゲームの動作が変わることがあります。"
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Modがロックしている間はオフ。"
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "ターボ"
@@ -122,6 +126,27 @@ msgid ""
 "look at a moment closely."
 msgstr "F3で画面に出ているフレームでゲームを止め、もう一度押すと再開します。F4で1フレームずつ進みます。ある瞬間をじっくり見るためのものです。"
 
+msgctxt "UI_MENU_HACK_PAD"
+msgid "Controller shortcuts"
+msgstr "コントローラーのショートカット"
+
+msgctxt "UI_MENU_HACK_PAD_DESC"
+msgid ""
+"Turbo and the freeze keys without a keyboard: hold this button and press ZR (RT) for turbo, ZL "
+"(LT) to freeze, R (RB) for one more frame. The game does not see the pair. Only while those hacks "
+"are on."
+msgstr ""
+"キーボードなしでターボと停止キーを使えます。このボタンを押したまま、ZR (RT) でターボ、ZL (LT) で停止、R (RB) "
+"で1フレーム進めます。この組み合わせはゲームに伝わりません。これらのハックがオンのときだけ働きます。"
+
+msgctxt "UI_MENU_HACK_PAD_MINUS"
+msgid "Select + ZR, ZL, R"
+msgstr "Select + ZR, ZL, R"
+
+msgctxt "UI_MENU_HACK_PAD_LSTICK"
+msgid "Left stick click + ZR, ZL, R"
+msgstr "左スティック押し込み + ZR, ZL, R"
+
 msgctxt "UI_MENU_UNLOCK_ALL"
 msgid "Unlock everything"
 msgstr "すべて解放"
@@ -150,7 +175,7 @@ msgstr "タイムアタック"
 
 msgctxt "UI_MENU_QUICK_RACE_GP"
 msgid "Grand Prix"
-msgstr ""
+msgstr "グランプリ"
 
 msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
@@ -158,23 +183,23 @@ msgstr "フリーラン"
 
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
-msgstr ""
+msgstr "クラシックグランプリ"
 
 msgctxt "UI_MENU_CLASSIC_GP_DESC"
 msgid ""
 "Grand Prix races take place on each course instead of the road to it. Knockout Tour is unchanged. "
 "Changes take several seconds and affect races started afterward."
-msgstr ""
+msgstr "グランプリのレースは、コースへ向かう道ではなく各コースで行われます。Knockout Tour は変わりません。変更には数秒かかり、その後に始めたレースに反映されます。"
 
 msgctxt "UI_MENU_CLASSIC_VS"
 msgid "Classic VS races"
-msgstr ""
+msgstr "クラシックVSレース"
 
 msgctxt "UI_MENU_CLASSIC_VS_DESC"
 msgid ""
 "VS races after the first take place on the next course instead of the road to it, whatever the "
 "course rule. Changes take several seconds and affect races started afterward."
-msgstr ""
+msgstr "最初のレース以降のVSレースは、コースルールにかかわらず、コースへ向かう道ではなく次のコースで行われます。変更には数秒かかり、その後に始めたレースに反映されます。"
 
 msgctxt "UI_MENU_ANISO"
 msgid "Texture filtering"
@@ -259,6 +284,12 @@ msgstr "つづける"
 msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "ゲームをやめる"
+
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "ゲームを再起動"
 
 msgctxt "UI_MENU_ON"
 msgid "On"
@@ -374,6 +405,57 @@ msgctxt "UI_MENU_HUD_POSITION_EDGES"
 msgid "Screen edges"
 msgstr "画面の端"
 
+msgctxt "UI_MENU_FPCAM"
+msgid "First-Person Camera"
+msgstr "一人称カメラ"
+
+msgctxt "UI_MENU_FPCAM_DESC"
+msgid ""
+"In a race, see the course from the driver's seat instead of from behind the kart, for playing "
+"with a wheel. Not in the console's game. The First-Person Camera key (Controls tab, P by default) "
+"switches it in a race."
+msgstr ""
+"レース中、カートの後ろではなくドライバーの座席からコースを見ます（ハンドルコントローラー向け）。本体版のゲームにはありません。一人称カメラのキー（操作タブ、初期設定は "
+"P）でレース中に切り替えます。"
+
+msgctxt "UI_MENU_FPCAM_SHAKE"
+msgid "First-Person Camera Shake"
+msgstr "一人称カメラの揺れ"
+
+msgctxt "UI_MENU_FPCAM_SHAKE_DESC"
+msgid ""
+"Keep the game's camera shakes (bumps, landings, explosions) in the first-person camera. Off by "
+"default: from the driver's seat they shake the whole view."
+msgstr "ゲームのカメラの揺れ（衝突、着地、爆発）を一人称カメラでも残します。初期設定はオフ：ドライバーの座席からだと画面全体が揺れます。"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "一人称カメラの高さ"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "一人称カメラをカートからどれだけ高く置くか。レース中でもすぐに変わります。"
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "一人称カメラの前後位置"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr "一人称カメラをどれだけ前に置くか。前にするとドライバーの頭が後ろになり、後ろにするとカートがより多く見えます。レース中でもすぐに変わります。"
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "一人称カメラの傾き"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr "一人称カメラが下（マイナス）または上をどれだけ向くか。少し下を向くとハンドルとカートの前部が見えます。レース中でもすぐに変わります。"
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "表示方式"
@@ -460,6 +542,10 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "自動"
 
+msgctxt "UI_MENU_FPS_LOCKED"
+msgid "Automatic while a mod locks it."
+msgstr "Modがロックしている間は自動。"
+
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"
 msgstr "ロジックの更新頻度"
@@ -492,6 +578,12 @@ msgid ""
 "motion judders. Automatic avoids it."
 msgstr "現在のゲームのフレームレートでは、この倍率は画面のリフレッシュレートを均等に割り切れず、動きがカクつきます。「自動」なら避けられます。"
 
+msgctxt "UI_MENU_VRAM_FULL"
+msgid ""
+"Your graphics card's memory is full, so the game slows down. A lower internal resolution needs "
+"less."
+msgstr "グラフィックカードのメモリがいっぱいのため、ゲームが遅くなります。内部解像度を下げると使用量が減ります。"
+
 msgctxt "UI_MENU_VRR"
 msgid "Variable refresh screen"
 msgstr "可変リフレッシュレートの画面"
@@ -514,6 +606,16 @@ msgid ""
 msgstr ""
 "お使いのパソコンが対応できる限り遅いタイミングで各フレームを開始するため、押した操作が画面に早く反映されます。20 fpsや15 "
 "fpsのとき、またフレーム生成と併用するときに効果が大きくなります。映像がカクつく場合はオフにしてください。"
+
+msgctxt "UI_MENU_POWER_PROFILE"
+msgid "Performance power profile"
+msgstr "パフォーマンス電源プロファイル"
+
+msgctxt "UI_MENU_POWER_PROFILE_DESC"
+msgid ""
+"While the game runs, your system's power profile is set to Performance so the processor keeps its "
+"speed, and it goes back to yours when the game closes. Uses more battery on a laptop."
+msgstr "ゲームの実行中はシステムの電源プロファイルをパフォーマンスにしてプロセッサーの速度を保ち、ゲームを閉じると元に戻ります。ノートPCではバッテリーの消費が増えます。"
 
 msgctxt "UI_MENU_FG_ENGINE"
 msgid "Frame generation by"
@@ -542,6 +644,16 @@ msgctxt "UI_MENU_REFLEX_BOOST"
 msgid "On + Boost"
 msgstr "ON + Boost"
 
+msgctxt "UI_MENU_ANTILAG"
+msgid "AMD Anti-Lag 2"
+msgstr "AMD Anti-Lag 2"
+
+msgctxt "UI_MENU_ANTILAG_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
+"Radeon GPUs only."
+msgstr "GPUが許す限り遅く各フレームを開始し、入力をより早く画面に反映します。AMD Radeon GPUのみ。"
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "AIアップスケーリング"
@@ -562,14 +674,23 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr "%s をダウンロードしました。再起動後に有効になります。"
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named "
+"amd_fidelityfx_upscaler_vk.so goes in the game folder and is used from the next start; until then "
+"FSR 3.1 runs in its place."
+msgstr ""
+"AMDはLinux向けのFSR 4を公開していません。amd_fidelityfx_upscaler_vk.so "
+"という名前のVulkan版ライブラリをゲームフォルダに置くと次回の起動から使われます。それまではFSR 3.1が代わりに動作します。"
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
 "Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX "
-"GPUs) or AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD "
-"stays sharp."
+"GPUs), AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and "
+"steadier edges than the game's own scaling; the HUD stays sharp."
 msgstr ""
-"レースを低い解像度で描画し、複数のフレームから再構成します。NVIDIA DLSS（RTX GPU）または AMD FSR 3.1（すべての "
-"GPU）。ゲーム自身の拡大よりも輪郭がシャープで安定し、HUDはシャープなままです。"
+"レースを低い解像度で描画し、複数のフレームから再構成します。NVIDIA DLSS（RTX GPU）、AMD FSR 3.1（すべての GPU）、または AMD FSR 4（ライブラリが対応する "
+"Radeon GPU）。ゲーム自身の拡大よりも輪郭がシャープで安定し、HUDはシャープなままです。"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
 msgid "Upscaling quality"
@@ -577,10 +698,10 @@ msgstr "アップスケーリングの品質"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, "
-"Balanced 58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced 58 "
+"%, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
-"画面の解像度に対するレースの描画解像度の割合です：ネイティブ（DLAA） 100 %、クオリティ 67 %、バランス 58 %、パフォーマンス 50 %、ウルトラパフォーマンス 33 "
+"画面の解像度に対するレースの描画解像度の割合です：ネイティブ 100 %、クオリティ 67 %、バランス 58 %、パフォーマンス 50 %、ウルトラパフォーマンス 33 "
 "%。次回の起動から適用されます。"
 
 msgctxt "UI_MENU_TQ_NATIVE"
@@ -602,6 +723,10 @@ msgstr "パフォーマンス"
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
 msgstr "ウルトラパフォーマンス"
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
+msgstr "ネイティブAA"
 
 msgctxt "UI_MENU_DLSS_PRESET"
 msgid "DLSS model"
@@ -852,6 +977,30 @@ msgctxt "UI_MENU_VOLUME_DESC"
 msgid "Master volume of the game."
 msgstr "ゲーム全体の音量。"
 
+msgctxt "UI_MENU_MUSIC_VOLUME"
+msgid "Music"
+msgstr "BGM"
+
+msgctxt "UI_MENU_MUSIC_VOLUME_DESC"
+msgid "Volume of the music, on top of the master volume."
+msgstr "BGMの音量（全体の音量に対して）。"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME"
+msgid "Sound effects"
+msgstr "効果音"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME_DESC"
+msgid "Volume of the sound effects (engines, items, menus), on top of the master volume."
+msgstr "効果音（エンジン、アイテム、メニュー）の音量（全体の音量に対して）。"
+
+msgctxt "UI_MENU_VOICE_VOLUME"
+msgid "Voices"
+msgstr "ボイス"
+
+msgctxt "UI_MENU_VOICE_VOLUME_DESC"
+msgid "Volume of the characters' voices, on top of the master volume."
+msgstr "キャラクターボイスの音量（全体の音量に対して）。"
+
 msgctxt "UI_MENU_SPEAKERS"
 msgid "Speakers"
 msgstr "スピーカー"
@@ -864,6 +1013,26 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "5.1サラウンド"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "タイトル画面の音楽"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"オリジナルはゲームのタイトル曲を流します。ランダムは起動するたびにメニューの曲(タイトル曲、金管のイントロなしの同曲、コース選択、観戦、リプレイ)から1つを選びます。次回の起動から適用されます。"
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "オリジナル"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "ランダム"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "バックグラウンドで消音"
@@ -871,6 +1040,16 @@ msgstr "バックグラウンドで消音"
 msgctxt "UI_MENU_BACKGROUND_MUTE_DESC"
 msgid "No sound while the game window is not in front."
 msgstr "ゲームのウィンドウが前面にない間は音を出しません。"
+
+msgctxt "UI_MENU_MUTE"
+msgid "Mute"
+msgstr "消音"
+
+msgctxt "UI_MENU_MUTE_DESC"
+msgid ""
+"No sound. The Mute Toggle key (\\ by default, in the Controls tab) turns it on and off at any "
+"time."
+msgstr "音を出しません。消音の切り替えキー（初期設定は \\、操作タブ）でいつでも切り替えられます。"
 
 msgctxt "UI_MENU_SPEAKERS_DESC"
 msgid ""
@@ -962,6 +1141,26 @@ msgid ""
 "free. Esc still opens this menu."
 msgstr "オフ：ゲームはキーボードとマウスを無視し（コントローラーのみ）、マウスカーソルは自由になります。Escでこのメニューは開けます。"
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "タッチスクリーン"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "タッチスクリーン(Steam Deck、ノートPC)が本体の画面と同じように使えます。ゲームは画面上の指を認識します。"
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "マウスをタッチスクリーンに"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "マウスの左ボタンでカーソルの位置をタッチします。オンの間はマウスカメラが無効になります。"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "マウスのカメラ感度"
@@ -982,13 +1181,36 @@ msgstr "Bluetooth接続のJoy-Con 2とProコントローラー2を使います�
 
 msgctxt "UI_MENU_DSU"
 msgid "Motion from a DSU server"
+msgstr "DSUサーバーからのモーション"
+
+msgctxt "UI_MENU_JOYCON_COMBINE"
+msgid "Join left and right Joy-Con"
+msgstr "左右のJoy-Conを1つにまとめる"
+
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "キーボード + コントローラー1台"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr "オン：キーボードがプレイヤー1、最初のコントローラーがプレイヤー2になり、2人でもコントローラーは1台で足ります。オフ：最初のコントローラーもプレイヤー1です。"
+
+msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
+msgid ""
+"On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
+"own small controller, so two players can share the pair. Applies at the next start."
 msgstr ""
+"オン：ペアリングした左右のJoy-Conを1つのコントローラーとして扱います。オフ：Joy-Conを1本ずつ別のコントローラーとして扱い、2人でペアを分け合えます。次回の起動から反映されます。"
 
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
 "Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
 msgstr ""
+"XInputモードなど、ゲームにジャイロを渡さないコントローラーのジャイロを、127.0.0.1:26760 の Cemuhook / DSU サーバー（DS4Windows、BetterJoy "
+"など）から読み取ります（mkw.ini の dsu_server）。"
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -1063,6 +1285,384 @@ msgstr ""
 "詳細設定)をオフにしてください。\n\nWindows では 'Allow your controller to open Game Bar'(設定 -> ゲーム -> Game "
 "Bar)もオフにしてください。"
 
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "タッチパッドでメニューを開く"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr "オン：DualShock 4またはDualSenseのタッチパッドを押すと、このメニューを開閉します。オフ：タッチパッドは何もしません。"
+
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Escでメニューを開く"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"オン：F1と同じくEscでこのメニューを開きます。オフ：F1でのみ開きます。Escでゲームを終了するLaunchBoxなどのフロントエンド向けです。メニューを開いている間は、Escで引き続き戻れます。"
+
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "レーシングホイール"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr "このプレイヤーのハンドル：回転量、ゲームに渡るステアリング、各ペダルの踏み込み量。"
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "アクセル %s、ブレーキ %s、クラッチ %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "未調整"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "フォースフィードバックあり"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "フォースフィードバックなし"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"フォースフィードバックなし：ステアリングに重さ、抵抗、路面の感触がありません。多くはハンドルのPC用ドライバーが未導入です（44F B696 "
+"のような数字の名前のハンドルは汎用コントローラーとして認識されます）。Thrustmaster：support.thrustmaster.com から PC - DRIVERS FORCE "
+"FEEDBACK を導入。Logitech：G HUB。Fanatec、MOZA：各社専用のドライバー。その後ゲームを再起動してください。"
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "ハンドルで操作"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr "ハンドルの角度を最大切れ角に対して読み取り、ペダルとパドルも使います。オフ：ハンドルはコントローラー割り当てのまま、スティックとボタンとして動作します。"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "ペダル・パドル・ボタンを調整"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr "各ペダルがどの軸か、どこまで動くか、各パドルがどのボタンかを検出します。それまでペダルは動作しないので、誤検出でアクセルが踏みっぱなしになることはありません。"
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "ハンドルを中央に戻し、ペダルから足を離して「次へ」を選んでください。"
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr "アクセルを底まで踏み込んで戻してください。調整が終わるまで、ハンドルのボタンはメニューで反応しません。「スキップ」と「キャンセル」はマウス、キーボード、十字キーで操作します。"
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "ブレーキを底まで踏み込んで戻してください。"
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "クラッチを底まで踏み込んで戻してください。クラッチがない場合は「スキップ」。"
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "右のパドルを引いて離してください。"
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "左のパドルを引いて離してください。"
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr "メニューで決定に使うハンドルのボタンを押してください（PlayStation 用は×、Xbox 用は A）。"
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "戻るに使うボタンを押してください（○ または B）。"
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "ポーズに使うボタンを押してください（OPTIONS または メニュー）。"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "押しているボタン"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr "いま押しているハンドルの各ボタンの番号です。調整では、ゲームに必要なボタンを順に聞かれます。"
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "軸"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr "ハンドルの各軸の現在値です（-32768〜32767）。ペダルを踏むと、どの軸が動くか確認できます。"
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"アクセルとブレーキ：ペダル。ドリフト：右パドル（ボタン %s）。アイテム：左パドル（ボタン %s）。十字キーの下を押しながらで後ろへ、上で前へ投げます。決定：ボタン %s。戻る：ボタン "
+"%s。ステアリング：ハンドル。メニューでは十字キーも使えます。"
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "調整完了：ペダル・パドル・ボタンを保存しました。"
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr "まだ十分に動いた軸がありません。踏みながら「軸」の行を見てください。「スキップ」でこのペダルは使いません。"
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "軸 %d、可動域の %.0f %%"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "ボタン %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "次へ"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "スキップ"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "ハンドルのステアリング"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "ハンドルの回転角"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"お使いのハンドルのドライバーに設定された回転角（端から端まで）です（Thrustmaster Control Panel、Logitech G HUB、Fanatec や MOZA "
+"のソフトウェア）。角度を正しく読み取るため、ここにも同じ値を設定してください。"
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "最大切れ角"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr "ゲームの最大ステアリングに必要なハンドルの回転量（端から端まで）です。小さいほど素早く曲がり、それを超えるとソフトロックが押し返します。"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "ステアリングの内側デッドゾーン"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "中央付近で何も反応しない回転量です（最大切れ角の半分に対する割合）。"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "ステアリングの直線性"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr "1 が直線的です。大きいほど中央付近は繊細に、端に向かうほど素早くなります。小さいほどその逆です。"
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "ステアリングを反転"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "左を右として読み取るハンドル用です。"
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "ペダルとパドル"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "アクセルのしきい値"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr "カートが加速し始めるまでにアクセルを踏み込む量です。Mario Kart のアクセルはオンかオフだけです。"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "部分アクセル"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr "部分アクセルは、その割合の時間だけアクセルを押すため、踏み込みが半分なら加速も約半分になります。オフ：しきい値でオンかオフだけです。"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "ブレーキのしきい値"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "カートがブレーキをかける、またはバックするまでにブレーキを踏み込む量です。"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "クラッチペダル"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "ゲーム内でクラッチが行う操作です。ドリフトにすると、クラッチを蹴るとドリフトが始まります。"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "右パドル"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "左パドル"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "ゲーム内でパドルが行う操作です。先に調整して、どのボタンかをゲームに認識させてください。"
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "なし"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "ドリフト／ホップ"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "アイテム"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "ブレーキ"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "アクセル"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "ハンドルのフォースフィードバック"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "フォースフィードバック"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "路面、ソフトロック、ゲーム自体の振動を、ハンドルのモーターで再現します。"
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "全体の強さ"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr "すべての力を拡大縮小します。ハンドルが飽和する（最も強い力が同じに感じられる）場合は下げてください。"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "センタリング"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr "中央に戻そうとする力：低速では弱く、高速では強く、空中ではほぼなくなります。"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "路面の感触"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr "カーブやドリフトでの横滑りの引っ張り。カートの速度と旋回から、ゲームのカメラを読み取って算出します。"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "衝撃とヒット"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "着地や、壁・カート・アイテムへの衝突時のドスンという衝撃です。"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "ゲームの振動"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr "ゲーム自体の振動（アイテム、ブースト、衝突、悪路）をハンドルで再現します。"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "ソフトロック"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr "最大切れ角に壁を作り、回転角を広く設定したハンドルでも、ゲームのステアリングが止まる位置で止まるようにします。"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "フォースを反転"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr "ゲームは接続後にメニューで軽く動かして、ハンドルが押す向きを自動で判定します。ソフトロックが止めずに限界を越えて押してしまう場合だけ、オンにしてください。"
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -1121,8 +1721,12 @@ msgstr "%sと%sを入れ替えました"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
-msgstr "%d人のプレイヤーにはそれぞれコントローラーが必要です。接続数は%dです。キーボードはプレイヤー1のみ使えます。"
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
+msgstr ""
+"%d人のプレイヤーにそれぞれコントローラーが必要です：接続数 %d。キーボードはプレイヤー1のみです。キーボードとコントローラー1台で遊ぶには「キーボード + "
+"コントローラー1台」をオンにしてください（F1、操作）。"
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -1293,6 +1897,18 @@ msgctxt "UI_BIND_RSTICK_DOWN"
 msgid "Camera down"
 msgstr "カメラ下"
 
+msgctxt "UI_BIND_MUTE"
+msgid "Mute Toggle"
+msgstr "消音の切り替え"
+
+msgctxt "UI_BIND_FPCAM"
+msgid "First-Person Camera"
+msgstr "一人称カメラ"
+
+msgctxt "UI_BIND_SHAKE"
+msgid "Shake Controller"
+msgstr "コントローラーを振る"
+
 msgctxt "UI_BIND_DESC_A"
 msgid "Accelerate; confirm in menus."
 msgstr "アクセル。メニューでは決定。"
@@ -1353,6 +1969,32 @@ msgctxt "UI_BIND_DESC_CAMERA"
 msgid ""
 "Turns the camera like the right stick. The mouse and the controller's right stick always work too."
 msgstr "右スティックと同じようにカメラを回します。マウスとコントローラーの右スティックも常に使えます。"
+
+msgctxt "UI_BIND_DESC_MUTE"
+msgid ""
+"Turns the sound on and off at any time, as the Sound tab's Mute. A key or a controller button, "
+"which then no longer reaches the game; the mouse buttons and F2 to F5 cannot be used."
+msgstr ""
+"サウンドタブの消音と同じく、いつでも音のオン/オフを切り替えます。キーまたはコントローラーのボタンを使え、割り当てたボタンはゲームに届かなくなります。マウスボタンとF2～F5は使えません。"
+
+msgctxt "UI_BIND_DESC_FPCAM"
+msgid ""
+"Switches the race camera between behind the kart and the driver's seat, as the Screen tab's "
+"First-Person Camera. A key or a controller or wheel button, which then no longer reaches the "
+"game; the mouse buttons and F2 to F5 cannot be used."
+msgstr ""
+"レースのカメラをカートの後ろとドライバーの座席で切り替えます（画面タブの一人称カメラと同じ）。キー、コントローラーまたはレーシングホイールのボタンを使え、割り当てたボタンはゲームに届かなくなります。マウスボタンと "
+"F2〜F5 は使えません。"
+
+msgctxt "UI_BIND_DESC_SHAKE"
+msgid ""
+"While held, the game reads your controller as being shaken, for controllers without motion "
+"sensors. Controllers with them (DualSense, DualShock 4, Switch controllers) can also just be "
+"shaken. A key, a mouse button or a controller button, which then no longer reaches the game; F2 "
+"to F5 cannot be used."
+msgstr ""
+"押している間、モーションセンサーのないコントローラーでも、ゲームはコントローラーが振られているものとして読み取ります。センサーのあるもの(DualSense、DualShock "
+"4、Switchのコントローラー)はそのまま振ることもできます。キー、マウスボタン、コントローラーのボタンを割り当てられ、そのボタンはゲームに届かなくなります。F2〜F5は使えません。"
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
@@ -1719,9 +2361,11 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "インポート"
 
-msgctxt "UI_MENU_MEMORY_MIRROR"
-msgid "Mirror"
-msgstr "ミラー"
+#, fuzzy
+#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgctxt "UI_LAUNCH_FILES_READY"
+msgid "Game files ready"
+msgstr "ゲームファイルの準備完了（バージョン 1.0.0/1.8.0）"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1750,9 +2394,19 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "新しいGPUメモリをゼロ埋め"
 
-msgctxt "UI_MENU_FIX_ZERO_DESC"
-msgid "New GPU memory pools start zero-filled, as Switch memory does."
-msgstr "Switchのメモリと同じく、新しいGPUメモリプールをゼロで埋めた状態から始めます。"
+#, fuzzy
+#| msgid ""
+#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
+#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
+#| "game code on this computer and translates the shaders."
+msgctxt "UI_LAUNCH_FILES_HELP"
+msgid ""
+"The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
+"or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
+"version, builds the game code on this computer and translates the shaders."
+msgstr ""
+"このポートにゲーム本体は含まれていません。お持ちのSwitch 2からダンプしたMario Kart World "
+"1.0.0/1.8.0/1.9.0（exefsとromfsフォルダー）が必要です。準備では、バージョンの確認、このコンピューター上でのゲームコードのビルド、シェーダーの変換を行います。"
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2071,6 +2725,26 @@ msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "バイリニア"
 
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "AIアップスケーリング"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "初期値"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "要求"
+
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"
 msgstr "PC向け静的リコンパイル"
@@ -2094,12 +2768,6 @@ msgstr "終了"
 msgctxt "UI_LAUNCH_BACK"
 msgid "Back"
 msgstr "もどる"
-
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
-msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready"
-msgstr "ゲームファイルの準備完了（バージョン 1.0.0/1.8.0）"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"
 msgid "Game files not set up"
@@ -2132,20 +2800,6 @@ msgid ""
 "This game folder could not be selected. On Windows, choose a folder without line breaks whose "
 "full path is at most %d UTF-16 units to leave room for the game's files."
 msgstr "このゲームフォルダーは選択できませんでした。Windowsでは、ゲームのファイル用の余裕を残すため、改行を含まず、フルパスがUTF-16で%d単位以内のフォルダーを選んでください。"
-
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-#| "game code on this computer and translates the shaders."
-msgctxt "UI_LAUNCH_FILES_HELP"
-msgid ""
-"The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
-"or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
-"version, builds the game code on this computer and translates the shaders."
-msgstr ""
-"このポートにゲーム本体は含まれていません。お持ちのSwitch 2からダンプしたMario Kart World "
-"1.0.0/1.8.0（exefsとromfsフォルダー）が必要です。準備では、バージョンの確認、このコンピューター上でのゲームコードのビルド、シェーダーの変換を行います。"
 
 msgctxt "UI_LAUNCH_NO_TOOLS"
 msgid "The setup tools are missing: the setup/ folder that comes with the program."
@@ -2703,7 +3357,7 @@ msgctxt "UI_LAUNCH_INFO_VERSION"
 msgid "Game version"
 msgstr "ゲームのバージョン"
 
-#. What a setup installed: label; the value is MTF Recomp and its version.
+#. What a setup installed: label; the value is MKW Recomp and its version.
 msgctxt "UI_LAUNCH_INFO_PORT"
 msgid "Set up by"
 msgstr "準備したバージョン"
@@ -2765,6 +3419,41 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "バックアップする"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "セーブデータを取り込む"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr "%s のセーブデータを、エミュレーターやバックアップツールのものに置き換えます。中に Play があるフォルダーを選んでください。今のセーブデータは先にバックアップされます"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "フォルダーを選ぶ"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "取り込みました。前のセーブデータはバックアップにあります: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "取り込みました"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "%s にセーブデータがありません。中に Play フォルダーがあるフォルダーを選んでください"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"
@@ -2805,22 +3494,16 @@ msgctxt "UI_TOOLS_STEAM_DONE"
 msgid "Added to Steam"
 msgstr "Steam に追加しました"
 
-#. After Add to Steam while Steam runs.
-msgctxt "UI_TOOLS_STEAM_RESTART"
-msgid "Added: restart Steam to see it"
-msgstr "追加しました。Steam を再起動すると表示されます"
+#. Why Add to Steam did nothing: Steam writes its own list of games over the file while it runs.
+msgctxt "UI_TOOLS_STEAM_RUNNING"
+msgid "Steam is open: close it, then add the game again"
+msgstr "Steam が開いています。Steam を閉じてから、もう一度ゲームを追加してください"
 
 #. After Add to Steam, when only some profiles could be updated.
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_TOOLS_STEAM_PARTIAL"
 msgid "Updated %d of %d Steam profiles"
 msgstr "Steam プロフィールを %d/%d 件更新しました"
-
-#. After Add to Steam, when only some profiles could be updated and Steam is running.
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_TOOLS_STEAM_PARTIAL_RESTART"
-msgid "Updated %d of %d Steam profiles. Restart Steam to see the shortcut."
-msgstr "Steam プロフィールを %d/%d 件更新しました。ショートカットを表示するには Steam を再起動してください。"
 
 #. Why Add to Steam failed.
 msgctxt "UI_TOOLS_STEAM_NONE"
@@ -2956,13 +3639,13 @@ msgstr "起動時にGitHubへ問い合わせ、ポートの新しいリリース
 
 msgctxt "UI_MENU_DISCORD"
 msgid "Discord status"
-msgstr ""
+msgstr "Discordのステータス"
 
 msgctxt "UI_MENU_DISCORD_DESC"
 msgid ""
 "While the game runs, your Discord profile shows that you are playing, for how long, and whether "
 "you are racing or in the menus. Your Discord friends see it too."
-msgstr ""
+msgstr "ゲームの実行中、Discordのプロフィールに、プレイ中であること、プレイ時間、レース中かメニュー中かが表示されます。Discordのフレンドにも表示されます。"
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
@@ -3008,11 +3691,11 @@ msgctxt "UI_SETUP_ERR_SPACE"
 msgid ""
 "not enough free space: the setup needs %s. Free some space, or choose \"Use it where it is\" for "
 "the RomFS, which needs no copy"
-msgstr ""
+msgstr "空き容量が足りません：セットアップには %s が必要です。空きを作るか、コピー不要の RomFS では「いまの場所のまま使う」を選んでください"
 
 msgctxt "UI_MENU_START_SCREEN"
 msgid "Start screen"
-msgstr ""
+msgstr "スタート画面"
 
 msgctxt "UI_MENU_START_SCREEN_DESC"
 msgid ""
@@ -3020,18 +3703,20 @@ msgid ""
 "It still opens when the game files need setting up, after an error, or when you hold View / "
 "Select (Minus) at start."
 msgstr ""
+"「自動」にすると、ゲームをSteamのBig Pictureやゲームモードから起動したとき、コンソールのようにスキップします。ゲームファイルの設定が必要なとき、エラーの後、または起動時に "
+"View / Select（マイナス）を押し続けたときは、それでも開きます。"
 
 msgctxt "UI_MENU_START_ALWAYS"
 msgid "Always"
-msgstr ""
+msgstr "常に表示"
 
 msgctxt "UI_MENU_START_SKIP"
 msgid "Skip"
-msgstr ""
+msgstr "スキップ"
 
 msgctxt "UI_LAUNCH_FILES_GONE"
 msgid "Game files not found"
-msgstr ""
+msgstr "ゲームファイルが見つかりません"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_LAUNCH_FILES_GONE_HELP"
@@ -3039,18 +3724,20 @@ msgid ""
 "The setup left the game files at %s and they are not there now. If they are on a card or a drive, "
 "connect it; if you moved them, set the game up again below and pick where they are now."
 msgstr ""
+"セットアップはゲームファイルを %s "
+"に置きましたが、今はそこにありません。カードやドライブにある場合は接続してください。移動した場合は、下でゲームをもう一度セットアップし、現在の場所を選んでください。"
 
 msgctxt "UI_LAUNCH_FOUND"
 msgid "Found on this device"
-msgstr ""
+msgstr "この端末で見つかりました"
 
 msgctxt "UI_LAUNCH_FOUND_SEARCHING"
 msgid "Looking for your copy in the usual places..."
-msgstr ""
+msgstr "いつもの場所からコピーを探しています..."
 
 msgctxt "UI_LAUNCH_FOUND_FOLDER"
 msgid "folder"
-msgstr ""
+msgstr "フォルダー"
 
 msgctxt "UI_LAUNCH_GPU_NONE"
 msgid "No graphics card here can run the game"
@@ -3103,3 +3790,671 @@ msgid ""
 msgstr ""
 "ゲームには Vulkan 1.3 が必要です。グラフィックカードのメーカー (AMD、Intel、NVIDIA) の最新ドライバーをインストールしてください (NVIDIA は 510 "
 "以降)。古いグラフィックカードの中には対応できないものもあります。準備は今すぐ進められます。ドライバーを更新すればゲームが起動します。"
+
+msgctxt "UI_BROWSE_USE"
+msgid "Use this folder"
+msgstr "このフォルダーを使う"
+
+msgctxt "UI_BROWSE_EMPTY"
+msgid "Nothing to choose in this folder"
+msgstr "このフォルダーには選べるものがありません"
+
+msgctxt "UI_BROWSE_UNREADABLE"
+msgid "This folder cannot be read"
+msgstr "このフォルダーを読み込めません"
+
+#. The native start screen: the About page's title, in the header and where a page links to it
+msgctxt "UI_PAGE_ABOUT"
+msgid "About"
+msgstr "このアプリについて"
+
+#. A button that ends a page's work and goes back (the game files setup, once it has finished)
+msgctxt "UI_PAGE_DONE"
+msgid "Done"
+msgstr "完了"
+
+#. The first start's heading on the game files page, over the words that say what the setup needs
+msgctxt "UI_SETUP_WELCOME"
+msgid "Welcome"
+msgstr "ようこそ"
+
+#. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
+msgctxt "UI_PLAYER_RENAME"
+msgid "Rename"
+msgstr "名前を変更"
+
+#. The About page: this is a fan project and has none of the game's files
+msgctxt "UI_ABOUT_NOT_AFFILIATED"
+msgid ""
+"A fan project, not affiliated with or endorsed by the makers of the game. It contains none of the "
+"game's files."
+msgstr "ファンによるプロジェクトであり、ゲームの制作者とは提携しておらず、その承認も受けていません。ゲームのファイルは一切含まれていません。"
+
+#. The About page: the heading over the list of the licences of what the program is made of
+msgctxt "UI_ABOUT_LICENCES"
+msgid "Licences"
+msgstr "ライセンス"
+
+#. The About page: the button that opens the folder with the licence texts that come with the program
+msgctxt "UI_ABOUT_LICENCE_FILES"
+msgid "Open the licence texts"
+msgstr "ライセンス文書を開く"
+
+#. The About page: the heading over who made what
+msgctxt "UI_ABOUT_CREDITS"
+msgid "Credits"
+msgstr "クレジット"
+
+#. The About page: who made the recompilation this program is built on (the repository's own name stays as it is)
+msgctxt "UI_ABOUT_CREDIT_RECOMP"
+msgid ""
+"Built on mkw-recomp, the static recompilation of Mario Kart World by Adria and its contributors "
+"(MIT)"
+msgstr "Adria と協力者による Mario Kart World の静的リコンパイル mkw-recomp をベースにしています (MIT)"
+
+#. The About page: where the look of this start screen comes from
+msgctxt "UI_ABOUT_CREDIT_UI"
+msgid "The look of this screen: UI ported from MKWMP (MIT)"
+msgstr "この画面の見た目: MKWMP から移植した UI (MIT)"
+
+#. The What's new page: opens the list of every release on the project's web page
+msgctxt "UI_WHATS_NEW_ALL"
+msgid "All releases"
+msgstr "すべてのリリース"
+
+#. The What's new page: the mark on the card of the version in use (a small pill, keep it short)
+msgctxt "UI_WHATS_NEW_THIS"
+msgid "This version"
+msgstr "このバージョン"
+
+#. The What's new page: in place of a release's date, for a version that was never published (a build in testing)
+msgctxt "UI_WHATS_NEW_UNRELEASED"
+msgid "Not released"
+msgstr "未リリース"
+
+#. The What's new page: the mark on a release published as a test version (a small pill, keep it short)
+msgctxt "UI_WHATS_NEW_PRERELEASE"
+msgid "Pre-release"
+msgstr "プレリリース"
+
+#. The What's new page: beside a spinner while the release notes are fetched for the first time
+msgctxt "UI_WHATS_NEW_LOADING"
+msgid "Getting the release notes…"
+msgstr "リリースノートを取得しています…"
+
+#. The What's new page: no release notes could be read (offline, and none were kept from an earlier visit)
+msgctxt "UI_WHATS_NEW_EMPTY"
+msgid ""
+"No release notes yet. They are fetched from the project's releases the next time this computer is "
+"online."
+msgstr "リリースノートはまだありません。次にこのコンピューターがオンラインになったときに、プロジェクトのリリースから取得されます。"
+
+#. The native Mods page: the filter that shows every installed mod (a small button, keep it short)
+msgctxt "UI_MODS_FILTER_ALL"
+msgid "All"
+msgstr "すべて"
+
+#. The native Mods page: the filter that shows the mods with a newer file (a small button)
+msgctxt "UI_MODS_FILTER_UPDATES"
+msgid "Updates"
+msgstr "アップデート"
+
+#. The native Mods page: the list when the chosen filter shows no mod
+msgctxt "UI_MODS_FILTER_NONE"
+msgid "No mods here."
+msgstr "ここにModはありません。"
+
+#. The native Mods page: under the list and under a mod's switch
+msgctxt "UI_MODS_RESTART"
+msgid "Changes count the next time the game starts."
+msgstr "変更は次回のゲーム起動時に反映されます。"
+
+#. The native Mods page: the mark of a mod that is a theme of the new interface (beside "Code")
+msgctxt "UI_MODS_THEME"
+msgid "Theme"
+msgstr "テーマ"
+
+#. The native Mods page: under a theme mod's switch (on: it is the theme in use, applied at once)
+msgctxt "UI_MODS_THEME_NOW"
+msgid "Turned on, it is the interface's theme, at once."
+msgstr "オンにするとすぐにインターフェースのテーマになります。"
+
+#. The native Mods page: the button on a mod's line that installs its newer file
+msgctxt "UI_MODS_UPDATE"
+msgid "Update"
+msgstr "更新"
+
+#. The native Mods page: the mark of a mod that runs code or changes the game's code (a small pill)
+msgctxt "UI_MODS_CODE"
+msgid "Code"
+msgstr "コード"
+
+#. The native Mods page: the hint of the button that turns the focused mod on or off
+msgctxt "UI_MODS_HINT_TOGGLE"
+msgid "On / Off"
+msgstr "ON / OFF"
+
+#. The native Mods page: the hint of the button that turns every mod off
+msgctxt "UI_MODS_ALL_OFF"
+msgid "Turn All Off"
+msgstr "すべてオフ"
+
+#. The native Mods page: the hint of the button that turns back on the mods Turn All Off turned off
+msgctxt "UI_MODS_ALL_ON"
+msgid "Turn All Back On"
+msgstr "すべて元に戻す"
+
+#. A mod's details: the label of its switch
+msgctxt "UI_MODS_ENABLED"
+msgid "Turned On"
+msgstr "オンにする"
+
+#. A mod's details: the heading over what it ships
+msgctxt "UI_MODS_ABOUT"
+msgid "About This Mod"
+msgstr "このModについて"
+
+#. A mod's details: the row that says what the mod ships (game files, code)
+msgctxt "UI_MODS_CONTENTS"
+msgid "Contents"
+msgstr "内容"
+
+#. The home's tile that opens the Mods page to find and install mods
+msgctxt "UI_HOME_GET_MODS"
+msgid "Get Mods"
+msgstr "Modを探す"
+
+#. The home: a mark on the Play and Game files tiles when the game can start (keep it short)
+msgctxt "UI_HOME_READY"
+msgid "Ready"
+msgstr "準備完了"
+
+#. The home: the Game files tile's mark when the files are missing or gone (keep it short)
+msgctxt "UI_HOME_ATTENTION"
+msgid "Needs attention"
+msgstr "要確認"
+
+#. The home: the mark on the update's tile (keep it short)
+msgctxt "UI_HOME_NEW"
+msgid "New"
+msgstr "新着"
+
+#. The home's dock: leaves fullscreen (the other state of Fullscreen)
+msgctxt "UI_HOME_WINDOW"
+msgid "Window"
+msgstr "ウィンドウ"
+
+#. A notice under a mod's name when its code crashed in the start screen
+msgctxt "UI_SHELL_MOD_FAULT"
+msgid "This mod stopped working, so its pages were closed."
+msgstr "このモッドが動作しなくなったため、そのページを閉じました。"
+
+#. The Get Mods page's mod page: the heading over a mod's files
+msgctxt "UI_GB_FILES"
+msgid "Files"
+msgstr "ファイル"
+
+#. The Get Mods page's mod page: the heading over a mod's description
+msgctxt "UI_GB_DESCRIPTION"
+msgid "Description"
+msgstr "説明"
+
+#. The Get Mods page: the button to the previous page of mods, and the enlarged picture's
+msgctxt "UI_GB_PREV"
+msgid "Previous"
+msgstr "前へ"
+
+#. The Get Mods page: the button to the next page of mods, and the enlarged picture's
+msgctxt "UI_GB_NEXT"
+msgid "Next"
+msgstr "次へ"
+
+#. The Get Mods page: under a mature mod's pictures when they are blurred
+msgctxt "UI_GB_BLURRED"
+msgid "The pictures are blurred: GameBanana marks this mod as mature."
+msgstr "画像はぼかされています：GameBananaがこのModを成人向けとしています。"
+
+#. The Get Mods page: the label of the order the mods are listed in
+msgctxt "UI_GB_SORT"
+msgid "Sort By"
+msgstr "並べ替え"
+
+#. The Get Mods page: the title of the card shown while a mod's file downloads
+msgctxt "UI_GB_DOWNLOADING"
+msgid "Downloading"
+msgstr "ダウンロード中"
+
+#. The Get Mods page: the title of the card shown while a downloaded mod is put in the game
+msgctxt "UI_GB_INSTALLING"
+msgid "Installing the Mod"
+msgstr "Modをインストール中"
+
+#. The Get Mods page: the notice when a mod was installed
+msgctxt "UI_GB_INSTALLED"
+msgid "Mod installed"
+msgstr "Modをインストールしました"
+
+#. The Get Mods page: the notice when a mod was not installed
+msgctxt "UI_GB_FAILED"
+msgid "The mod was not installed"
+msgstr "Modはインストールされませんでした"
+
+#. The Get Mods page: the category that shows only GameBanana's sounds (music and voices), listed with its mods and heard before installing
+msgctxt "UI_GB_KIND_SOUNDS"
+msgid "Sounds"
+msgstr "サウンド"
+
+#. The Get Mods page: a sound's audio preview, the label of its line in the sound's page
+msgctxt "UI_GB_PREVIEW"
+msgid "Preview"
+msgstr "プレビュー"
+
+#. The Get Mods page: the hint of the button that plays a sound's preview
+msgctxt "UI_GB_PREVIEW_PLAY"
+msgid "Play"
+msgstr "再生"
+
+#. The Get Mods page: the hint of the button that pauses a sound's preview
+msgctxt "UI_GB_PREVIEW_PAUSE"
+msgid "Pause"
+msgstr "一時停止"
+
+#. The Get Mods page: a sound's preview is being heard (a card's pill)
+msgctxt "UI_GB_PREVIEW_PLAYING"
+msgid "Playing"
+msgstr "再生中"
+
+#. The Get Mods page: a sound's preview is paused (a card's pill)
+msgctxt "UI_GB_PREVIEW_PAUSED"
+msgid "Paused"
+msgstr "一時停止中"
+
+#. The Get Mods page: a sound's preview could not be downloaded or read
+msgctxt "UI_GB_PREVIEW_FAILED"
+msgid "The preview could not be played"
+msgstr "プレビューを再生できませんでした"
+
+#. The in-game overlay: the first tab, with the game's picture, Continue and Quit game
+msgctxt "UI_OVERLAY_GAME"
+msgid "Game"
+msgstr "ゲーム"
+
+#. The in-game overlay's Game tab: the title on the tile that shows the game's picture; pressing it closes the overlay
+msgctxt "UI_OVERLAY_BACK_TO_GAME"
+msgid "Back to the Game"
+msgstr "ゲームに戻る"
+
+#. The in-game overlay's Game tab: the small mark on the tile with the game's picture (the game is running)
+msgctxt "UI_OVERLAY_IN_GAME"
+msgid "In game"
+msgstr "ゲーム中"
+
+#. The in-game overlay: the line under the question "Quit game", before the game closes
+msgctxt "UI_OVERLAY_QUIT_BODY"
+msgid "Progress since the last save is lost."
+msgstr "最後にセーブしてからの進行は失われます。"
+
+#. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
+msgctxt "UI_OVERLAY_MODS_NOTE"
+msgid "Mods are turned on and off on the start screen."
+msgstr "モッドはスタート画面でオン・オフを切り替えます。"
+
+#. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
+msgctxt "UI_OVERLAY_CLOSE_GAME"
+msgid "Close game"
+msgstr "ゲームを閉じる"
+
+#. The same question: the button that ends everything, the game and the start screen (the whole program)
+msgctxt "UI_OVERLAY_QUIT_APP"
+msgid "Quit application"
+msgstr "アプリを終了"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr "最後のセーブ以降の進行状況は失われます。再起動後に反映される設定が適用されます。"
+
+#. A card over the page when a mod's link could not be opened in the browser: its title, over the address
+msgctxt "UI_SHELL_URL_TITLE"
+msgid "Open this address in a browser"
+msgstr "このアドレスをブラウザで開いてください"
+
+#. The same card: the button that copies the address
+msgctxt "UI_SHELL_URL_COPY"
+msgid "Copy the address"
+msgstr "アドレスをコピー"
+
+#. The file explorer: the button that opens the folder above
+msgctxt "UI_EXPL_UP"
+msgid "Up"
+msgstr "上へ"
+
+#. The file explorer: the button that opens the path typed in the box beside it
+msgctxt "UI_EXPL_GO"
+msgid "Go"
+msgstr "移動"
+
+#. The file explorer: the on-screen keyboard's title when a path is typed
+msgctxt "UI_EXPL_PATH_TITLE"
+msgid "Go to a folder"
+msgstr "フォルダーへ移動"
+
+#. The file explorer: the heading of the quick places at the left (home, Downloads, drives)
+msgctxt "UI_EXPL_PLACES"
+msgid "Places"
+msgstr "場所"
+
+#. The file explorer: the list's column of names
+msgctxt "UI_EXPL_COL_NAME"
+msgid "Name"
+msgstr "名前"
+
+#. The file explorer: the list's column of the date a file last changed
+msgctxt "UI_EXPL_COL_MODIFIED"
+msgid "Modified"
+msgstr "更新日"
+
+#. The file explorer: the list's column of sizes
+msgctxt "UI_EXPL_COL_SIZE"
+msgid "Size"
+msgstr "サイズ"
+
+#. The file explorer: the button that shows the open folder in the system's own file manager (Windows Explorer, Dolphin, Files...)
+msgctxt "UI_EXPL_OPEN_SYSTEM"
+msgid "Open in file manager"
+msgstr "ファイルマネージャーで開く"
+
+#. The file explorer, a mod's files: a folder with nothing in it
+msgctxt "UI_EXPL_EMPTY_FOLDER"
+msgid "This folder is empty"
+msgstr "このフォルダーは空です"
+
+#. The file explorer: nothing listed, %d hidden entries or files that cannot be picked here; Y is the controller button
+msgctxt "UI_EXPL_EMPTY_HIDDEN"
+msgid "%d items are hidden: Y shows them"
+msgstr "%d 件が非表示です: Y で表示"
+
+#. The file explorer: a folder the system does not let the program list
+msgctxt "UI_EXPL_DENIED"
+msgid "You do not have permission to open this folder"
+msgstr "このフォルダーを開く権限がありません"
+
+#. The file explorer: the open folder was deleted or its drive taken out
+msgctxt "UI_EXPL_MISSING"
+msgid "This folder is not there any more"
+msgstr "このフォルダーはもうありません"
+
+#. The file explorer: a typed path that does not exist (%s: the path)
+msgctxt "UI_EXPL_NOT_FOUND"
+msgid "Not found: %s"
+msgstr "見つかりません: %s"
+
+#. The file explorer: a folder with too many entries (%d: how many are listed)
+msgctxt "UI_EXPL_TRUNCATED"
+msgid "Only the first %d items are shown"
+msgstr "最初の %d 件だけを表示しています"
+
+#. The file explorer, when a folder is asked for and a file was pressed
+msgctxt "UI_EXPL_FOLDER_ONLY"
+msgid "Pick a folder: open it, then use this folder"
+msgstr "フォルダーを選んでください: 開いてから「このフォルダーを使う」を押します"
+
+#. The file explorer's places: the user's home folder
+msgctxt "UI_EXPL_HOME"
+msgid "Home"
+msgstr "ホーム"
+
+#. The file explorer's places: the Downloads folder
+msgctxt "UI_EXPL_DOWNLOADS"
+msgid "Downloads"
+msgstr "ダウンロード"
+
+#. The file explorer's places: the Desktop folder
+msgctxt "UI_EXPL_DESKTOP"
+msgid "Desktop"
+msgstr "デスクトップ"
+
+#. The file explorer's places: the Documents folder
+msgctxt "UI_EXPL_DOCUMENTS"
+msgid "Documents"
+msgstr "ドキュメント"
+
+#. The file explorer's places: a Steam library's games folder
+msgctxt "UI_EXPL_STEAM"
+msgid "Steam library"
+msgstr "Steam ライブラリ"
+
+#. The file explorer's places: the root of a Linux file system (/)
+msgctxt "UI_EXPL_ROOT"
+msgid "File system"
+msgstr "ファイルシステム"
+
+#. The file explorer's places: every drive and card of the machine
+msgctxt "UI_EXPL_COMPUTER"
+msgid "This computer"
+msgstr "このコンピューター"
+
+#. The file explorer's places: a drive without a name (%s: its letter, C:)
+msgctxt "UI_EXPL_DRIVE"
+msgid "Drive %s"
+msgstr "ドライブ %s"
+
+#. The file explorer's places: an SD card or a USB drive without a name
+msgctxt "UI_EXPL_REMOVABLE"
+msgid "Removable drive"
+msgstr "リムーバブルドライブ"
+
+#. The file explorer's places: a network drive (%s: its letter)
+msgctxt "UI_EXPL_NETWORK"
+msgid "Network drive %s"
+msgstr "ネットワークドライブ %s"
+
+#. The file explorer's places: a drive's free space (%s: 187.4 GB)
+msgctxt "UI_EXPL_FREE"
+msgid "%s free"
+msgstr "空き %s"
+
+#. The file explorer's hint bar: LB jumps to the places
+msgctxt "UI_EXPL_HINT_PLACES"
+msgid "Places"
+msgstr "場所"
+
+#. The file explorer's hint bar: RB jumps to the list
+msgctxt "UI_EXPL_HINT_LIST"
+msgid "List"
+msgstr "リスト"
+
+#. The file explorer's hint bar: Y lists hidden files and files that cannot be picked
+msgctxt "UI_EXPL_HINT_ALL"
+msgid "Show all"
+msgstr "すべて表示"
+
+#. The file explorer's hint bar: Y hides them again
+msgctxt "UI_EXPL_HINT_FEWER"
+msgid "Show fewer"
+msgstr "表示を減らす"
+
+#. The file explorer's hint bar: X picks the open folder
+msgctxt "UI_EXPL_HINT_USE"
+msgid "Use folder"
+msgstr "フォルダーを使う"
+
+#. The file explorer's hint bar: Start opens the folder in the system's file manager
+msgctxt "UI_EXPL_HINT_SYSTEM"
+msgid "File manager"
+msgstr "ファイルマネージャー"
+
+#. The file explorer's footer when a mod archive is picked
+msgctxt "UI_EXPL_NOTE_ZIP"
+msgid "A mod archive: a .zip, .rar or .7z file."
+msgstr "MOD のアーカイブ: .zip、.rar、.7z ファイル。"
+
+#. The file explorer's footer when a mod folder is picked (romfs, exefs, plugin are folder names: not translated)
+msgctxt "UI_EXPL_NOTE_FOLDER"
+msgid "A mod's folder: the one with romfs, exefs or plugin inside."
+msgstr "MOD のフォルダー: 中に romfs、exefs、plugin があるもの。"
+
+#. The file explorer's footer when the player's copy of the game is picked (exefs, romfs: folder names)
+msgctxt "UI_EXPL_NOTE_GAME"
+msgid ""
+"A .nup or .nx file, or the folder that holds exefs and romfs. It is read where it is and sent "
+"nowhere."
+msgstr ".nup か .nx ファイル、または exefs と romfs を含むフォルダー。その場で読み込まれ、どこにも送信されません。"
+
+#. The file explorer's footer when a mod's files are shown
+msgctxt "UI_EXPL_NOTE_CONTENT"
+msgid "This mod's files, as they are on your disk."
+msgstr "この MOD のファイル (ディスク上のまま)。"
+
+#. A mod's details: its version, as GameBanana gives it
+msgctxt "UI_MODS_VERSION"
+msgid "Version"
+msgstr "バージョン"
+
+#. A mod's details: its GameBanana category (Tracks, Karts...)
+msgctxt "UI_MODS_CATEGORY"
+msgid "Category"
+msgstr "カテゴリー"
+
+#. A mod's details: the GameBanana file that was installed
+msgctxt "UI_MODS_INSTALLED_FILE"
+msgid "Installed file"
+msgstr "インストールしたファイル"
+
+#. A mod's details: the date it was installed
+msgctxt "UI_MODS_INSTALLED_ON"
+msgid "Installed on"
+msgstr "インストール日"
+
+#. A mod's details: how many people liked it on GameBanana
+msgctxt "UI_MODS_LIKES"
+msgid "Likes"
+msgstr "いいね"
+
+#. A mod's details: how many times it was downloaded from GameBanana
+msgctxt "UI_MODS_DOWNLOADS"
+msgid "Downloads"
+msgstr "ダウンロード数"
+
+#. A mod's details: how many times its GameBanana page was seen
+msgctxt "UI_MODS_VIEWS"
+msgid "Views"
+msgstr "閲覧数"
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr "インターフェース"
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: "
+"try it and tell us what you think. Changes at once."
+msgstr "クラシックはおなじみのスタート画面とメニューです。新しいものはコントローラー向けのデザインで、まだプレビュー版です。ぜひ試して感想を聞かせてください。すぐに適用されます。"
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr "クラシック"
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr "新しい（プレビュー）"
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr "テーマ"
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid ""
+"The colours and shapes of the new interface. A mod can bring its own theme (theme.ini, or a "
+"Base16 theme.yaml)."
+msgstr "新しいインターフェースの色と形。MODで独自のテーマを追加できます（theme.ini、またはBase16のtheme.yaml）。"
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr "ライト"
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr "ダーク"
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr "コントラスト"
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr "新しいインターフェースで文字や縁を背景からどれだけ際立たせるか。"
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr "低"
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr "標準"
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr "高"
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr "より高い"
+
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "メニューのフレームレート"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr "新しいゲーム内メニューを開いている間のリフレッシュレート。ゲームのフレームレートとは独立しています。「ゲームと同じ」はゲームがフレームを表示したときだけメニューを描画します。"
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "ゲームと同じ"
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr "新しいインターフェースを試す"
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to "
+"this one at any time."
+msgstr "コントローラー向けの新しいスタート画面とゲーム内メニューです。プレビュー版なので、いつでもこちらに戻せます。"
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr "試す"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "シェーダーを準備しています"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "シェーダーを読み込んでいます..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "シェーダーライブラリを構築しています (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "パイプラインを構築しています (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr "初回起動時およびドライバー更新後の初回起動時にグラフィックスを構築します。次回以降は速くなります。ウィンドウを閉じても安全です。"

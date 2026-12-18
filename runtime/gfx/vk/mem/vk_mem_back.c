@@ -21,7 +21,7 @@ VkBufferUsageFlags pool_usage(const VkCtx *c) {
     if (c->has_transform_feedback)
         u |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT;
     if (c->has_conditional_rendering) u |= VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT;
-    return u;
+    return u | vk_bda_usage();   // MKW_BINDLESS: banks and storage buffers by address
 }
 
 static int memory_type(const VkCtx *c, uint32_t bits, VkMemoryPropertyFlags want) {
@@ -69,7 +69,8 @@ static int placed_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     }
     if (!why) {
         VkMemoryDedicatedAllocateInfo ded = {.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, .buffer = buf};
-        VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &ded, .allocationSize = n,
+        VkMemoryAllocateFlagsInfo fl;
+        VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = vk_bda_chain(&ded, &fl), .allocationSize = n,
                                    .memoryTypeIndex = (uint32_t)type};
         if (vkAllocateMemory(c->device, &ai, NULL, &mem) != VK_SUCCESS) why = "no memory";
         else if (vkBindBufferMemory(c->device, buf, mem, 0) != VK_SUCCESS) why = "bind failed";
@@ -120,6 +121,7 @@ static void placed_release(VkCtx *c, PoolRec *r) {
     if (p_unmap2(c->device, &ui) != VK_SUCCESS || !plat_mem_replace_anon(r->import_lo, n))
         rt_fatal("vk: pool %#llx: placed map could not be undone", (unsigned long long)r->import_lo);
     memcpy((void *)(uintptr_t)r->import_lo, keep, n);
+    mem_mark(r->import_lo, n);   // fresh pages written by the host: the OS's write watch sees them (memory_marks.c)
     free(keep);
     __atomic_sub_fetch(&placed_n, 1, __ATOMIC_RELAXED), __atomic_sub_fetch(&placed_bytes, (int64_t)n, __ATOMIC_RELAXED);
 }
@@ -182,7 +184,8 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     if (shadow_on) rt_log("vk: pool %#llx+%#llx: imported instead", (unsigned long long)addr, (unsigned long long)size);
     if (!p_host_props)
         p_host_props = (PFN_vkGetMemoryHostPointerPropertiesEXT)vkGetDeviceProcAddr(c->device, "vkGetMemoryHostPointerPropertiesEXT");
-    uint64_t al = c->min_imported_host_alignment ? c->min_imported_host_alignment : 0x1000;
+    // never below the host page (16 KiB on Apple silicon under Linux), whatever the driver says
+    uint64_t al = c->min_imported_host_alignment > plat_page_size() ? c->min_imported_host_alignment : plat_page_size();
     r->import_lo = addr & ~(al - 1);
     r->import_hi = (addr + size + al - 1) & ~(al - 1);
     uint64_t n = r->import_hi - r->import_lo;
@@ -218,7 +221,8 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     VkImportMemoryHostPointerInfoEXT im = {.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
                                            .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,
                                            .pHostPointer = (void *)(uintptr_t)r->import_lo};
-    VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &im, .allocationSize = n,
+    VkMemoryAllocateFlagsInfo fl;
+    VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = vk_bda_chain(&im, &fl), .allocationSize = n,
                                .memoryTypeIndex = (uint32_t)type};
     if ((res = import_refused() ? VK_ERROR_INVALID_EXTERNAL_HANDLE : vkAllocateMemory(c->device, &ai, NULL, &r->mem)) != VK_SUCCESS ||
         (res = vkBindBufferMemory(c->device, r->buf, r->mem, 0)) != VK_SUCCESS) {
@@ -303,6 +307,19 @@ static int alloc_chunk(VkCtx *c, uint64_t size, PhysChunk *out, int quiet, int a
                                    .requiredFlags = anywhere ? 0 : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                    .preferredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
     res = vmaAllocateMemory(c->vma, &req, &aci, &out->alloc, NULL);
+    // NVIDIA gives a buffer and an optimal image no common type outside VRAM (GTX 1050 Ti: buffer and image types of
+    // heap 1 differ), so with VRAM full the chunk failed anywhere and its range stayed unbacked (wmem0/wmem1: 52 chunks
+    // in a 25 min Grand Prix; --probe-vkmem with heap 0 capped, 29/11/2026). A chunk of the buffer's types alone still
+    // backs the pool; an image over it gets memory of its own (bind_pool_memory checks the type).
+    if (res != VK_SUCCESS && anywhere && bits != rb.memoryTypeBits) {
+        static volatile int32_t n_buffer_only;
+        if (plat_inc32(&n_buffer_only) <= 4)
+            rt_log("vk: physical pool chunk of %#llx bytes: no memory a buffer and an image share (types %#x of buffer %#x, "
+                   "image %#x); buffer types only, images over it get their own", (unsigned long long)size, bits,
+                   rb.memoryTypeBits, ri.memoryRequirements.memoryTypeBits);
+        req.memoryTypeBits = rb.memoryTypeBits;
+        res = vmaAllocateMemory(c->vma, &req, &aci, &out->alloc, NULL);
+    }
     if (res != VK_SUCCESS ||
         (res = vmaBindBufferMemory(c->vma, out->alloc, out->buf)) != VK_SUCCESS) {
         if (quiet && res == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
@@ -364,7 +381,7 @@ void phys_back(PoolRec *r, uint32_t first, uint32_t last) {
                        (unsigned long long)chunk_len(r, i));
         }
         if (got <= 0) {
-            if (++phys_failed_n <= 8) vram_log(0);
+            if (++phys_failed_n <= 8) vram_log_later();
             continue;
         }
         plat_mutex_lock(&pool_lock);   // resolves read the chunk under the shared lock
@@ -396,6 +413,7 @@ void destroy_rec(VkCtx *c, PoolRec *r) {
             if (r->chunks[i].alloc) vk_guard_dead("physical pool chunk", (uint64_t)(uintptr_t)r->chunks[i].buf,
                                                   r->lo + i * phys_chunk(), r->chunks[i].use);
     }
+    if (r->mheld) vk_mem_prio_hold(r->mheld, 0), r->mheld = VK_NULL_HANDLE;   // before its block can go
     if (r->mbuf) vmaDestroyBuffer(c->vma, r->mbuf, r->malloc_);
     if (r->smap) mem_untrap(r->import_lo, r->import_hi - r->import_lo);   // trapped pages take their bytes from it
     if (r->salloc) vmaDestroyBuffer(c->vma, r->buf, r->salloc), r->buf = VK_NULL_HANDLE;

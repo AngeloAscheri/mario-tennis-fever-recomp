@@ -15,12 +15,41 @@
 // ---------------------------------------------------------------- census
 static volatile int64_t traffic[VK_MCLS_N][VK_MUSE_N];
 
-// Every caller is the replay (vk_exec*, under vk_sync_submit's lock), about ten adds per draw: one writer at a time, so
-// a plain add, not a locked one. An add racing the census's reset may be lost.
+// MKW_COUNT_LOCAL (default 1; 0: as before; "ab"): what every draw counts (this census, the uniform snapshot's hits
+// in vk_usnap.c, the ring of the last programs drawn in vk_exec_dstat.c) is kept by the thread that records and added
+// up when its chunk or its submission ends. The callers were the replay alone, one writer at a time; with
+// MKW_REPLAY_PAR every chunk thread makes these adds, about ten per draw here, to the same few cache lines, which then
+// move between the cores at every draw. Four-player race, 5 chunk threads, MKW_TRACE=draw's stage times on the chunk
+// threads (MKW_REPLAY_PAR_DRAW_TIMES): 7.06 -> 6.89 us a draw, uniform blocks 0.77 -> 0.57, pipeline bind and state
+// 0.92 -> 0.83 (#600, Ryzen 7 3700X, cl-s4-0 and cl-s4-1, 26/11/2026).
+int vk_count_local(void) {
+    static int m = -1;
+    if (m < 0) m = rt_knob("COUNT_LOCAL", "1");
+    return RT_KNOB_ON(m);
+}
+
+static _Thread_local int64_t traffic_t[VK_MCLS_N][VK_MUSE_N];
+static _Thread_local int traffic_any;
+
+// About ten adds per draw. Without MKW_COUNT_LOCAL: a plain add, not a locked one (an add racing another thread's or
+// the census's reset may be lost).
 void vk_mem_count(int cls, int use, uint64_t bytes) {
-    if ((unsigned)cls < VK_MCLS_N && (unsigned)use < VK_MUSE_N)
-        __atomic_store_n(&traffic[cls][use], __atomic_load_n(&traffic[cls][use], __ATOMIC_RELAXED) + (int64_t)bytes,
-                         __ATOMIC_RELAXED);
+    if ((unsigned)cls >= VK_MCLS_N || (unsigned)use >= VK_MUSE_N) return;
+    if (vk_count_local()) {
+        traffic_t[cls][use] += (int64_t)bytes, traffic_any = 1;
+        return;
+    }
+    __atomic_store_n(&traffic[cls][use], __atomic_load_n(&traffic[cls][use], __ATOMIC_RELAXED) + (int64_t)bytes,
+                     __ATOMIC_RELAXED);
+}
+
+// This thread's counts into the census: a recording thread, when its chunk or its submission ends.
+void vk_mem_count_flush(void) {
+    if (!traffic_any) return;
+    traffic_any = 0;
+    for (int c = 0; c < VK_MCLS_N; c++)
+        for (int u = 0; u < VK_MUSE_N; u++)
+            if (traffic_t[c][u]) plat_add64(&traffic[c][u], traffic_t[c][u]), traffic_t[c][u] = 0;
 }
 
 void flag_names(uint32_t f, char *buf, size_t n) {
@@ -62,12 +91,20 @@ void vk_mem_replay_log(uint64_t frames) {
     zc_log(frames);
 }
 
+// Asked for where pool_lock is held (lazy_back's failed shadow or chunk): vram_log takes tex_lock, and an image's
+// creation holds tex_lock while it resolves pools under pool_lock, so the report waits for the next present (mir2,
+// 24/11/2026: the game froze at frame 1188 right after a failed shadow allocation).
+static int vram_log_wanted;
+void vram_log_later(void) { __atomic_store_n(&vram_log_wanted, 1, __ATOMIC_RELAXED); }
+
 void vk_mem_census(uint64_t frame) {
     static uint64_t window_start;
     mem_early_log(frame);   // MKW_EARLY_READ
     if (frame % 300 == 0) vk_pool_diag_log(frame);   // MKW_MEM_POOL_LABELS
     uint64_t every = vram_every();
-    if (((rt_trace & RT_TRACE_PERF) && frame % 150 == 0) || (every && frame % every == 0)) vram_log(frame);
+    if (((rt_trace & RT_TRACE_PERF) && frame % 150 == 0) || (every && frame % every == 0) ||
+        __atomic_exchange_n(&vram_log_wanted, 0, __ATOMIC_RELAXED))
+        vram_log(frame);
     if (vk_dirty_census && !vk_mirror_on) dirty_frame(frame);
     if ((rt_trace & RT_TRACE_PERF) ? frame % 60 == 0 : frame == 600 || frame == 1800)
         mirror_log(frame), shadow_log(frame), zc_log(frame);   // mirror_log also logs the write-watch line
@@ -212,6 +249,7 @@ void vram_log(uint64_t frame) {
     vk_tex_pool_stats(&pool_blocks, &pool_allocs);
     rt_log("mem: vram texture pool: blocks %.0f MiB, allocated %.0f MiB, empty %.0f MiB", pool_blocks / M, pool_allocs / M,
            (pool_blocks - pool_allocs) / M);
+    vk_pool_census_log();
     // The OS's count for this process (Windows) against VMA's blocks: the difference is memory the runtime does not
     // see (driver pipelines, swapchain, its own overhead). 0 where the OS gives no per-process figure.
     uint64_t os_mib = plat_gpu_process_vram_mib();
@@ -220,29 +258,44 @@ void vram_log(uint64_t frame) {
            (unsigned long long)os_mib, block_bytes / M, os_mib ? os_mib - block_bytes / M : 0.0,
            (unsigned long long)t.size_n[0], t.size_bytes[0] / M, (unsigned long long)t.size_n[1], t.size_bytes[1] / M,
            (unsigned long long)t.size_n[2], t.size_bytes[2] / M);
+    vk_memreport_log();
+    int64_t dp_made;
+    int dp_spare;
+    vk_exec_cb_pools(&dp_made, &dp_spare);
+    rt_log("mem: replay objects: command buffers for submissions %d, for chunks %d; descriptor pools made %lld (spare %d)",
+           vk_sync_cb_count(), vk_exec_par_cb_count(), (long long)dp_made, dp_spare);
     // VMA by memory type (only those holding blocks), and the textures outside device-local memory: what the host heap's
     // blocks are, against the driver's heap usage above (a 4 GB card: VMA's host heap at 2.3 GB while the driver counted
     // 2.2 GB more in heap 0 than VMA's blocks there, prsA 23/11/2026).
+    // Each type's free space inside its blocks as its largest free range and how many there are: with the heap at its
+    // cap, a request larger than that range fails although the blocks hold free bytes (mem6d, 24/11/2026: 364 MiB free in
+    // heap0's blocks at its cap; a PS5 port of this code, discussion #944, saw its free memory split into 905 pieces).
     VmaTotalStatistics ts;
     vmaCalculateStatistics(c->vma, &ts);
-    char types[400] = "";
-    for (uint32_t i = 0, o = 0; i < c->mem_props.memoryTypeCount && i < VK_MAX_MEMORY_TYPES && o < sizeof types - 60; i++) {
+    char types[640] = "";
+    for (uint32_t i = 0, o = 0; i < c->mem_props.memoryTypeCount && i < VK_MAX_MEMORY_TYPES && o < sizeof types - 90; i++) {
         const VmaDetailedStatistics *d = &ts.memoryType[i];
         if (!d->statistics.blockCount) continue;
         VkMemoryPropertyFlags f = c->mem_props.memoryTypes[i].propertyFlags;
-        o += (uint32_t)snprintf(types + o, sizeof types - o, " type%u heap%u %s%s%s %.0f/%.0f MiB", i,
-                                c->mem_props.memoryTypes[i].heapIndex, f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? "D" : "-",
+        o += (uint32_t)snprintf(types + o, sizeof types - o, " type%u heap%u %s%s%s %.0f/%.0f MiB (free largest %.1f MiB of %u)",
+                                i, c->mem_props.memoryTypes[i].heapIndex, f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? "D" : "-",
                                 f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ? "V" : "-", f & VK_MEMORY_PROPERTY_HOST_CACHED_BIT ? "C" : "-",
-                                d->statistics.blockBytes / M, d->statistics.allocationBytes / M);
+                                d->statistics.blockBytes / M, d->statistics.allocationBytes / M,
+                                d->unusedRangeCount ? d->unusedRangeSizeMax / M : 0.0, d->unusedRangeCount);
     }
-    rt_log("mem: vram by type (blocks/allocated):%s; textures outside device-local memory %llu %.0f MiB", types,
+    rt_log("mem: vram by type (blocks/allocated, free ranges):%s; textures outside device-local memory %llu %.0f MiB", types,
            (unsigned long long)t.host_n, t.host_bytes / M);
+    int64_t failed, failed_rt;
+    vk_tex_failed_counts(&failed, &failed_rt);
     rt_log("mem: vram textures frame %llu epoch %u: BC1 %llu %.0f MiB, BC7 %llu %.0f MiB, other block %llu %.0f MiB, "
-           "uncompressed %llu %.0f MiB; not looked up for >64 submits %llu %.0f MiB, >512 %llu %.0f MiB, >4096 %llu %.0f MiB",
+           "uncompressed %llu %.0f MiB; not looked up for >64 submits %llu %.0f MiB, >512 %llu %.0f MiB, >4096 %llu %.0f MiB; "
+           "GPU-pool targets in own memory %llu %.0f MiB; images not made %lld (GPU-pool targets %lld)",
            (unsigned long long)frame, t.epoch, (unsigned long long)t.cls_n[0], t.cls_bytes[0] / M,
            (unsigned long long)t.cls_n[1], t.cls_bytes[1] / M, (unsigned long long)t.cls_n[2], t.cls_bytes[2] / M,
            (unsigned long long)t.cls_n[3], t.cls_bytes[3] / M, (unsigned long long)t.idle_n[0], t.idle_bytes[0] / M,
-           (unsigned long long)t.idle_n[1], t.idle_bytes[1] / M, (unsigned long long)t.idle_n[2], t.idle_bytes[2] / M);
+           (unsigned long long)t.idle_n[1], t.idle_bytes[1] / M, (unsigned long long)t.idle_n[2], t.idle_bytes[2] / M,
+           (unsigned long long)t.gpu_target_n, t.gpu_target_bytes / M, (long long)failed, (long long)failed_rt);
+    vk_tex_dup_log();
 }
 
 // MKW_MEMORY and the knobs of every part of the memory layer, once the device class is known.
@@ -261,6 +314,11 @@ static void mirror_mode(int discrete) {
     const char *g = cfg_get("MKW_MIRROR_GAP");
     mirror_gap = g && *g ? atoi(g) : 2;
     if (mirror_gap < 0) mirror_gap = 0;
+    presnap_period_mode = rt_knob("PRESNAP_PERIOD", "1");
+    if (presnap_period_mode != 1)
+        rt_log("mem: mirror pre-snap: the pools synced in the submission before%s (MKW_PRESNAP_PERIOD)",
+               presnap_period_mode == 2 ? " in the A blocks, each pool's own sync period in the B blocks" :
+               presnap_period_mode == 3 ? " in the B blocks, each pool's own sync period in the A blocks" : "");
     mirror_cpu_gen = rt_knob("MIRROR_CPU_GEN", "1");
     shadow_cpu_gen = rt_knob("SHADOW_CPU_GEN", "1");
     // Submissions a region stays unwritten before it is frozen. 60 rather than 300: in a fight 100 of the 257 MiB
@@ -268,11 +326,47 @@ static void mirror_mode(int discrete) {
     const char *fi = cfg_get("MKW_FREEZE_IDLE");
     freeze_idle = fi && *fi ? atoi(fi) : 60;
     if (freeze_idle < 0) freeze_idle = 0;
+    // Volatile write-watch regions (vk_mem_gen.c): on by default on Windows, where they were measured; elsewhere the
+    // write watch is userfaultfd's, with costs of its own, and MKW_WW_VOLATILE=1 turns them on.
+#ifdef _WIN32
+    const char *vol_def = "1";
+#else
+    const char *vol_def = "0";
+#endif
+    ww_vol_mode = rt_knob("WW_VOLATILE", vol_def);
+    const char *vr = cfg_get("MKW_WW_VOLATILE_RUN"), *vt = cfg_get("MKW_WW_VOLATILE_RESET");
+    ww_vol_run = vr && *vr ? atoi(vr) : 4;
+    if (ww_vol_run < 1 || ww_vol_run > 255) {
+        rt_log("mem: MKW_WW_VOLATILE_RUN=%s is not 1-255: 4", vr);
+        ww_vol_run = 4;
+    }
+    ww_vol_reset = vt && *vt ? atoi(vt) : 30;
+    if (ww_vol_reset < 1) {
+        rt_log("mem: MKW_WW_VOLATILE_RESET=%s is not 1 or more: 30", vt);
+        ww_vol_reset = 30;
+    }
+    if (ww_vol_mode != (*vol_def == '1') || ww_vol_run != 4 || ww_vol_reset != 30) {   // the defaults write nothing
+        if (ww_vol_mode)
+            rt_log("mem: volatile write-watch regions%s: peeked after %d snapshots in a row that found pages, a reset "
+                   "every %d submissions (MKW_WW_VOLATILE)",
+                   ww_vol_mode == 2 ? " in the B blocks" : ww_vol_mode == 3 ? " in the A blocks" : "", ww_vol_run,
+                   ww_vol_reset);
+        else
+            rt_log("mem: volatile write-watch regions off (MKW_WW_VOLATILE)");
+    }
     const char *sh = cfg_get("MKW_SHADOW");
 #ifdef _WIN32
     shadow_on = sh && *sh && strcmp(sh, "0");
 #else
-    shadow_on = !sh || !*sh || strcmp(sh, "0");
+    // On by default on Linux, where importing host memory fails or costs (RADV rejected the pools on an RX 9070 XT,
+    // -14; a Meteor Lake iGPU lost the device without it, #283), except NVIDIA's own driver on a discrete GPU: its
+    // imports hold (#641: 20 min of 3-player split screen, 4 271 pools, 0 failures, driver 595.91) and the shadow's
+    // syncs cost there (#641, RTX 3090, 4 players: 30.7 ms a frame, 23.4-24.9 without, Windows 27-28; #893).
+    int nv_blob = discrete && vk_caps.driver_id == VK_DRIVER_ID_NVIDIA_PROPRIETARY;
+    shadow_on = sh && *sh ? strcmp(sh, "0") != 0 : !nv_blob;
+    if (!shadow_on && !(sh && *sh))
+        rt_log("mem: shadow storage off: NVIDIA's driver on a discrete GPU imports the CPU-visible pools (MKW_SHADOW=1 "
+               "turns it on)");
 #endif
     shadow_live = shadow_on;
     if (shadow_on) rt_log("mem: shadow storage: CPU-visible pools are host-visible copies of guest memory, not imports%s",

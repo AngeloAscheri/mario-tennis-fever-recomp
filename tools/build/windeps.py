@@ -19,15 +19,15 @@ C:/msys64/ucrt64/bin or MSYS2_UCRT64_BIN, as build.py does)
 """
 
 import argparse
-import hashlib
 import os
 import shutil
 import subprocess
 import sys
 import tarfile
-import urllib.request
 import zipfile
 from pathlib import Path
+
+import dist  # same folder: build/dist/dl's fetch, here into build/win/dl
 
 ROOT = Path(__file__).resolve().parents[2]
 WIN = ROOT / "build/win"
@@ -96,27 +96,9 @@ PINS = {
 SKIP_DLLS = {"vulkan-1.dll"}
 
 
-def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
 def fetch(name: str) -> Path:
     url, want = PINS[name]
-    path = DL / url.rsplit("/", 1)[1].replace("%7E", "~")
-    if not path.is_file():
-        print(f"get {url}")
-        part = path.with_suffix(path.suffix + ".part")
-        with urllib.request.urlopen(url) as r, part.open("wb") as f:
-            shutil.copyfileobj(r, f)
-        part.rename(path)
-    got = sha256(path)
-    if got != want:
-        sys.exit(f"{path.name}: sha256 {got}, expected {want}")
-    return path
+    return dist.fetch(url, want, dl=DL)
 
 
 def unpack_llvm(archive: Path) -> None:
@@ -156,6 +138,8 @@ def unpack_deps(archives: dict[str, Path]) -> None:
                 if top == "bin" and (not rel.endswith(".dll") or Path(rel).name in SKIP_DLLS):
                     continue
                 out = dst / rel
+                if not out.resolve().is_relative_to(dst.resolve()):
+                    sys.exit(f"{m.name} would be written outside {dst}: refusing that package")
                 out.parent.mkdir(parents=True, exist_ok=True)
                 with t.extractfile(m) as src, out.open("wb") as f:
                     shutil.copyfileobj(src, f)

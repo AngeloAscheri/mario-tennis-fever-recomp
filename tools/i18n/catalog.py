@@ -15,6 +15,7 @@ Usage:
                                            kept as "#| msgid") until a translator checks it
   uv run tools/i18n/catalog.py status      translated, fuzzy and empty entries per language
   uv run tools/i18n/catalog.py gen DIR     the C files build.py compiles (ui_text_<lang>.c)
+  uv run tools/i18n/catalog.py fill LANG TSV   a translator's "UI_ID<TAB>text" lines into LANG's .po
 """
 
 import argparse
@@ -23,13 +24,19 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import arabic  # the letters of a right-to-left language joined, as ImGui draws one glyph at a time
+import devanagari  # Hindi's syllables as one character each, for the same reason
+
 ROOT = Path(__file__).resolve().parents[2]
 I18N = ROOT / "i18n" / "ui"
 POT = I18N / "mkw.pot"
 # The catalog languages after English, as ui_text.c's rows name them (Switch language codes: ui_text_lang): the game's,
 # then menu languages it does not ship
 LANGS = ["ja", "fr", "de", "it", "es", "nl", "pt", "pt-BR", "ru", "zh-Hans", "zh-Hant", "ko"]
-LANGS += ["es-419", "ca", "gl", "eu", "pl", "tr", "uk", "th"]
+LANGS += ["es-419", "ca", "gl", "eu", "pl", "tr", "uk", "th", "vi", "id", "ar", "hi"]
+RTL = {"ar"}  # stored joined, in reading order; ImGui puts each line in visual order (runtime/ui/menu/ui_bidi.cpp)
+SYLLABIC = {"hi"}  # stored as private-use syllables (devanagari.py) drawn from NotoSansDevanagari-Syllables-Medium.ttf
+DEVANAGARI_NAMES = {"hi": "हिन्दी"}
 WRAP = 100
 
 
@@ -131,6 +138,28 @@ def update() -> None:
         write(path, header_for(lang), merged)
 
 
+def fill(lang: str, tsv: Path) -> None:
+    """A translator's lines "UI_ID<TAB>text" (plain text, no C escapes) into <lang>.po: each sets that entry and
+    clears its fuzzy mark; an id the template lacks or a text without the English's printf conversions is refused."""
+    header, entries = parse(po_path(lang))
+    by_ctx = {e.ctx: e for e in entries}
+    bad = 0
+    for n, line in enumerate(tsv.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        ctx, _, text = line.partition("\t")
+        e = by_ctx.get(ctx.strip())
+        text = text.strip().replace("\\", "\\\\").replace('"', '\\"')
+        if not e or not text or not same_format(e.msgid, text):
+            print(f"{tsv}:{n}: {ctx}: {'no such id' if not e else 'empty' if not text else 'printf differs'}")
+            bad += 1
+            continue
+        e.msgstr, e.fuzzy, e.prev = text, False, None
+    write(po_path(lang), header or header_for(lang), entries)
+    if bad:
+        sys.exit(1)
+
+
 def status() -> None:
     _, pot = parse(POT)
     for lang in LANGS:
@@ -138,6 +167,15 @@ def status() -> None:
         done = sum(1 for t in pot if (e := entries.get(t.ctx)) and e.msgstr and not e.fuzzy)
         fuzzy = sum(1 for t in pot if (e := entries.get(t.ctx)) and e.msgstr and e.fuzzy)
         print(f"{lang:8} {done:4}/{len(pot)} translated, {fuzzy} fuzzy, {len(pot) - done - fuzzy} empty")
+
+
+FORMAT = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z|j|t)?[diouxXeEfgGcspn%]")
+
+
+def same_format(english: str, text: str) -> bool:
+    """Whether a translation has the English's printf conversions in the same order (fill refuses it otherwise, as
+    tests/tools/i18n/test_catalog_ui_text.py checks every .po)."""
+    return FORMAT.findall(english) == FORMAT.findall(text)
 
 
 def c_array(symbol: str, comment: str, texts: dict[str, str]) -> str:
@@ -161,7 +199,14 @@ def generate(out: Path) -> list[Path]:
     for lang in LANGS:
         entries = parse(po_path(lang))[1] if po_path(lang).exists() else []
         texts = {e.ctx: e.msgstr for e in entries if e.msgstr and not e.fuzzy and english.get(e.ctx) == e.msgid}
+        if lang in RTL:
+            texts = {k: arabic.shape(v) for k, v in texts.items()}
+        if lang in SYLLABIC:
+            texts = {k: devanagari.encode(v) for k, v in texts.items()}
         files[lang] = c_array(symbol(lang), f"{lang}.", texts)
+        if lang in SYLLABIC:  # the language's own name, which every catalog's language list shows (ui_text_cat.h)
+            name = devanagari.encode(DEVANAGARI_NAMES[lang])
+            files[lang] += f'const char {symbol(lang)}_name[] = "{name}";\n'
     out.mkdir(parents=True, exist_ok=True)
     paths = []
     for lang, text in files.items():
@@ -178,11 +223,16 @@ def main() -> None:
     sub.add_parser("update")
     sub.add_parser("status")
     sub.add_parser("gen").add_argument("dir", type=Path)
+    p = sub.add_parser("fill")
+    p.add_argument("lang")
+    p.add_argument("tsv", type=Path, help='lines "UI_ID<TAB>text"')
     args = ap.parse_args()
     if args.cmd == "update":
         update()
     elif args.cmd == "status":
         status()
+    elif args.cmd == "fill":
+        fill(args.lang, args.tsv)
     else:
         for p in generate(args.dir):
             print(p)

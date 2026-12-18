@@ -25,9 +25,12 @@ int seed_random(uint64_t sub, uint64_t *out);   // svc.c GetInfo 11: 1 and *out 
 int seed_time(int64_t *out);                    // ov_system.c: the clock with MKW_SEED; 0 without it
 uint64_t seed_tick(uint64_t lr);                // patches.c set seed: the clock value the game seeds with at lr
 
-// ---- freeze (freeze.c): F3 / F4 with MKW_FREEZE_KEYS=1, or ctl pause | step [N] | resume
+// ---- freeze (freeze.c): F3 / F4 with MKW_FREEZE_KEYS=1 (or Minus + ZL / R, MKW_HACK_PAD), or ctl pause | step [N] | resume
 void freeze_set(int on, int64_t steps);  // on: stop after `steps` more frames
 void freeze_present(void);               // the game's present: waits while frozen
+
+// ---- pause (pause.c): F5 stops the game and starts it again, as the console's HOME button does (always on)
+void pause_poll(void);                   // freeze.c, once per present and while frozen: the key
 
 // ---- unlock everything (unlock.c): MKW_UNLOCK_ALL=1 edits Play/account.sav when the game opens it
 int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a save of another layout
@@ -36,3 +39,10 @@ int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a sav
 // VS is laps on one course
 void classic_seen(void *p, size_t n);      // ov_zstd.c: n bytes the host zstd decoder wrote (the archive, when it is)
 void classic_poll(void);                   // menu.cpp, each frame: a setting changed, the game's copies follow
+
+// ---- the lock (lock.c, plugin API 6 hacks_lock): a plugin holds it; turbo, freeze and the input
+// script's playback are ignored while it holds, and the frame rate is automatic (API 7, game.c fps_setting). hacks_lock returns the MKW_HACK_* on since the start that no lock
+// takes back (the seed, the logic rate, mods' code changes built into the game's code).
+int hacks_locked(void);
+int hacks_lock(int on);
+int seed_used(void);        // seed.c: a seed came from MKW_SEED this run

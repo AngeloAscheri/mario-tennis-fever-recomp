@@ -358,6 +358,29 @@ static int test_formats(void) {
     return 0;
 }
 
+// The memory priority rules (vk_mem_prio.c): the switch's modes, each kind of block's priority, the render target
+// reserve's cap. Pure functions, so no GPU.
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        if (!(cond)) { printf("probe-vkmem: FAIL %s (line %d)\n", #cond, __LINE__); return 1; }                       \
+    } while (0)
+static int test_mem_prio_rules(void) {
+    CHECK(vk_mem_prio_parse("0", 1, 1) == VK_MEM_PRIO_OFF && vk_mem_prio_parse("1", 1, 1) == VK_MEM_PRIO_ON);
+    CHECK(vk_mem_prio_parse("ab", 1, 1) == VK_MEM_PRIO_AB && vk_mem_prio_parse("ab", 1, 0) == VK_MEM_PRIO_ON);
+    CHECK(vk_mem_prio_parse("1", 0, 0) == VK_MEM_PRIO_OFF && vk_mem_prio_parse("x", 1, 1) == vk_mem_prio_parse(NULL, 1, 1));
+    CHECK(vk_mem_prio_block(TEX_PLACE_RT, 1, 1) == 0.9f && vk_mem_prio_block(TEX_PLACE_RT, 1, 0) == 0.5f);
+    CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 1) == 0.2f && vk_mem_prio_block(TEX_PLACE_POOL, 1, 1) == 0.5f);
+    CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 0) == 0.5f && vk_mem_prio_block(TEX_PLACE_DEFAULT, 0, 1) == 0.5f);
+    CHECK(vk_rt_reserve_max_blocks(1, 0, 5) == 0 && vk_rt_reserve_max_blocks(1, 1, 5) == 5 &&
+          vk_rt_reserve_max_blocks(0, 0, 5) == 0);
+    // Taken first: a discrete GPU's only when the user set the size (its resolution-sized part is room the texture
+    // pool leaves, not blocks taken); an integrated GPU's whole reserve (vk_tex_image.c rt_pool).
+    CHECK(vk_rt_reserve_min_blocks(1, 0, 5) == 0 && vk_rt_reserve_min_blocks(1, 1, 5) == 5 &&
+          vk_rt_reserve_min_blocks(0, 0, 5) == 5 && vk_rt_reserve_min_blocks(0, 0, 0) == 0);
+    return 0;
+}
+#undef CHECK
+
 // ---- GPU part ----
 #define GCHECK(cond, ...)                                                                                              \
     do {                                                                                                               \
@@ -697,6 +720,59 @@ static int test_textures(pool_t *tpool, pool_t *phys) {
 // by MKW_GPU_MEM_LIMIT_HEAP<n> (heap 0 on a discrete GPU, heap 1 on the Radeon 660M: the log's "mem: types" line),
 // fill what device-local memory is left, then back a physical pool; its chunk has to land outside device-local memory
 // and the GPU write through a virtual page has to read back. Skipped without a cap: it would fill a real GPU's VRAM.
+// The same for a sparse texture's tile (#63: RX 580 and Ryzen 7 5700G, "no memory for a tile slot" and black terrain):
+// a 128x128 RGBA8 sparse texture (one 64 KiB tile) in a virtual pool mapped to a physical one; its tile block has to land
+// outside device-local memory (alloc_local_or_any) and WriteTexels has to read back. Skipped where sparse images are off
+// or the driver's sparse types are device-local only (the hypothesis for NVIDIA, w63). full 0: the same with room in
+// device-local memory, where the tile has to stay.
+static int test_sparse_full(uint8_t *h, int full) {
+    const char *where = full ? "with device-local memory full" : "in device-local memory";
+    pool_t phys = {.magic = NVN_POOL_MAGIC, .flags = 0x189, .mem = (uint8_t *)(uintptr_t)(RT_GPU_VA_BASE + 0x500000000ull),
+                   .size = 0x40000, .game_mem = h + 0xb00000, .span = 0x40000};
+    pool_t virt = {.magic = NVN_POOL_MAGIC, .flags = 0x2a1, .mem = (uint8_t *)(uintptr_t)(RT_GPU_VA_BASE + 0x600000000ull),
+                   .size = 0x40000, .span = 0x40000};
+    GCHECK(vk_pool_init(&phys) && vk_pool_init(&virt), "vk_pool_init of the sparse test's pools");
+    nvn_mapping_t rq = {(const NVNmemoryPool *)(const void *)&phys, 0, 0, 0x10000, 0, 0};
+    GCHECK(vk_pool_map_virtual(&virt, 1, &rq), "MapVirtual of the sparse texture's page");
+    int64_t s0, f0, hb0, s1, f1, hb1;
+    vk_sparse_counts(&s0, &f0, &hb0);
+    tex_t t = make_tex(&virt, 0, 0x25, 128, 128, 1, 6);
+    t.d.flags = NVN_TEXTURE_FLAGS_SPARSE;
+    nvn_tex_layout(&t.d, &t.L);
+    const VkTexImage *img = vk_texture_get(&t);
+    GCHECK(img, "sparse texture image");
+    if (!vk_sparse_is(img->image)) {
+        vk_texture_release(&t), vk_pool_fini(&virt), vk_pool_fini(&phys);
+        printf("probe-vkmem: sparse tile %s: skipped (not a sparse image here)\n", where);
+        return 0;
+    }
+    vk_sparse_counts(&s1, &f1, &hb1);
+    enum { N = 128 * 128 * 4 };
+    uint8_t *want = malloc(N), *got = calloc(1, N);
+    for (int i = 0; i < N; i++) want[i] = rnd8();
+    NVNcopyRegion all = {0, 0, 0, 128, 128, 1};
+    vk_write_texels(&t, NULL, &all, want, 128 * 4, N);
+    view_t v;
+    memset(&v, 0, sizeof v);
+    v.set_levels = 1, v.nlevels = 1;
+    int ok = vk_texture_read_image(&t, &v, &all, got, 128 * 4, N);
+    int diff = 0, zero = 0, first = -1;
+    for (int i = 0; i < N; i++) {
+        if (got[i] != want[i] && !diff++) first = i;
+        zero += !got[i];
+    }
+    free(want), free(got);
+    vk_texture_release(&t), vk_pool_fini(&virt), vk_pool_fini(&phys);
+    GCHECK(ok && !diff, "sparse tile %s read back %s: %d of %d bytes differ (first at %d), %d zero", where,
+           ok ? "done" : "failed", diff, N, first, zero);
+    GCHECK(s1 > s0 && f1 == f0 && (hb1 > hb0) == full, "tile slots %lld -> %lld, failed %lld -> %lld, blocks outside "
+           "device-local %lld -> %lld", (long long)s0, (long long)s1, (long long)f0, (long long)f1, (long long)hb0,
+           (long long)hb1);
+    printf("probe-vkmem: sparse tile %s: backed %s and read back right\n", where, full ? "outside it" : "there");
+    g_gpu_checks += 3;
+    return 0;
+}
+
 static int test_phys_full(uint8_t *h) {
     int capped = 0;
     for (int i = 0; i < 16 && !capped; i++) {
@@ -707,7 +783,7 @@ static int test_phys_full(uint8_t *h) {
     if (!capped) {
         printf("probe-vkmem: physical pool with device-local memory full: skipped (needs MKW_GPU_MEM_LIMIT_HEAP<n>=1 on "
                "the device-local heap)\n");
-        return 0;
+        return test_sparse_full(h, 0);
     }
     VkCtx *c = vk_ctx();
     enum { MAX_FILL = 16384 };
@@ -724,6 +800,7 @@ static int test_phys_full(uint8_t *h) {
                    .size = 0x80000, .span = 0x80000};
     int bad = n == MAX_FILL || test_virtual(&phys, &virt);
     vk_mem_stats(&after);
+    if (!bad && test_sparse_full(h, 1)) return 1;
     vk_pool_fini(&virt), vk_pool_fini(&phys);
     for (int i = 0; i < n; i++) vmaFreeMemory(c->vma, fill[i]);
     free(fill);
@@ -738,9 +815,293 @@ static int test_phys_full(uint8_t *h) {
     return 0;
 }
 
+// An upload over UP_CHUNK goes in groups of levels, each with its own staging (vk_tex_upload.c; tr1 and m587 died on
+// one 47-186 MB staging buffer): RGBA8 2048x2048 with 3 levels is 16 + 4 + 1 MiB, so two groups, the second one's
+// offsets rebased. Every level has to read back equal.
+static int test_big_upload(uint8_t *h) {
+    pool_t pool = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = h + 0x1000000, .size = 0x1800000, .game_mem = h + 0x1000000};
+    GCHECK(vk_pool_init(&pool), "vk_pool_init of the 24 MiB texture pool");
+    uint8_t *lin[3] = {0};
+    tex_t t = make_tex(&pool, 0, 0x25, 2048, 2048, 3, 7);
+    int bad = fill_storage(&t, lin);
+    const VkTexImage *img = bad ? NULL : vk_texture_get(&t);
+    if (!bad && !img) printf("probe-vkmem: FAIL RGBA8 2048x2048 texture image\n");
+    for (unsigned lv = 0; img && !bad && lv < 3; lv++) bad = read_back(&t, lv, lin, 1, "RGBA8 2048x2048 in groups");
+    vk_texture_release(&t);
+    vk_pool_fini(&pool);
+    for (int i = 0; i < 3; i++) free(lin[i]);
+    if (bad || !img) return 1;
+    printf("probe-vkmem: 21 MiB upload staged in groups of levels, all 3 levels read back right\n");
+    return 0;
+}
+
+// ---- A frozen imported region: the GPU reads and writes a region of guest memory, imported into Vulkan, that
+// mem_freeze made read-only, also when the freeze lands while the GPU works on it. MKW_FREEZE_IDLE (default 60) freezes
+// idle regions of imported pools at the start of a submission, while earlier ones may still be on the GPU, and a region
+// only the GPU writes looks idle: in a 9-minute race the GPU wrote into an already frozen region about 32 times a frame
+// (RTX 3080 Ti, 30/11/2026). Three projects advise against protecting imported pages: LASRecomp never does on Windows
+// (7685039, exec.c: on NVIDIA the GPU read wrong data), totk-pc-recomp ties "write invalid" device faults on NVIDIA to
+// GPU-written regions frozen read-only (vk_memory.c), and Xenia Edge's VirtualProtect fails on a view D3D12 imported.
+#define FI_SIZE 0x200000ull   // one freeze region (memory.c FRZ_SIZE)
+#define FI_REPS 32            // copies per batch in case D: 64 MiB, ~5 ms over PCIe 3.0 against the µs of a freeze
+
+// copy_wait's copy recorded reps times (a transfer barrier between them), sent without waiting: the batch's sequence.
+static uint64_t copy_start(VkBuffer src, VkDeviceSize so, VkBuffer dst, VkDeviceSize doff, VkDeviceSize n, int reps) {
+    VkCommandBuffer cb = vk_upload_begin();
+    VkBufferCopy rg = {so, doff, n};
+    VkMemoryBarrier2 tb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT};
+    VkDependencyInfo td = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &tb};
+    for (int i = 0; i < reps; i++) {
+        if (i) vkCmdPipelineBarrier2(cb, &td);
+        vkCmdCopyBuffer(cb, src, dst, 1, &rg);
+    }
+    VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+                           .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT};
+    VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
+    vkCmdPipelineBarrier2(cb, &di);
+    vk_upload_end();
+    return vk_upload_flush(0);
+}
+
+// 1 once upload batch seq is done on the GPU, 0 after ms without it.
+static int wait_seq(uint64_t seq, uint32_t ms) {
+    for (uint64_t t0 = plat_now_ms(); !vk_upload_done(seq);) {
+        if (plat_now_ms() - t0 > ms) return 0;
+        plat_sleep_ms(1);
+    }
+    return 1;
+}
+
+static void fill64(void *p, uint64_t n, uint64_t seed) {
+    uint64_t *w = p;
+    for (uint64_t k = 0; k < n / 8; k++) w[k] = seed * 0x9E3779B97F4A7C15ull + k;
+}
+
+typedef struct {
+    uint8_t *m;           // the region, 2 MiB aligned in the probe's heap, and its address
+    uint64_t a;
+    VkMemSpan sp;         // its imported span
+    uint8_t *s;           // 2 MiB staging, NULL until created
+    VkBuffer sb;
+    VmaAllocation sa;
+    uint32_t inflight;    // case D: freezes that landed while the GPU's copies ran
+    uint64_t hold_ms;     // case A: how long mem_freeze refused the new pool's region
+} FrozenImport;
+
+// A: the GPU reads a frozen region; B: it writes one (the freeze stays: DMA does not go through the page protection)
+// and a CPU write thaws it by a fault; C: 1000 cycles of freeze, GPU read and GPU write, each thawed by the CPU's next
+// write (LAS changed the protection at every upload); D: 200 freezes that land while 32 copies write (even cycles) or
+// read (odd ones) the region. Thaws come from faults (thaw_fault): mem_thaw would hold the region for FRZ_HOLD_MS.
+// Returns 1 at the first failure; test_freeze_import cleans up either way.
+static int fi_run(FrozenImport *d) {
+    VkCtx *c = vk_ctx();
+    uint8_t *m = d->m;
+    uint64_t a = d->a;
+    GCHECK(vk_mem_resolve(a, FI_SIZE, &d->sp) && d->sp.buffer && d->sp.avail >= FI_SIZE, "frozen import: resolve of the region");
+    GCHECK(vk_mem_shadow_state(a) == 1, "frozen import: the region is not imported (backing %d): the GPU would not touch its pages",
+           vk_mem_shadow_state(a));
+    VkBuffer rb = d->sp.buffer;
+    VkDeviceSize ro = d->sp.offset;
+    uint8_t *s = d->s = vk_staging(FI_SIZE, &d->sb, &d->sa);
+    GCHECK(s, "frozen import: staging buffer");
+
+    // vk_pool_init and the lazy backing at the resolve thawed the region with mem_thaw, which holds it writable for
+    // FRZ_HOLD_MS (5 s, memory.c) against file reads still in flight; in the game MKW_FREEZE_IDLE freezes it once that
+    // is over, so the probe waits as well (refused at once without the wait, 30/11/2026).
+    fill64(m, FI_SIZE, 1);
+    uint64_t t0 = plat_now_ms();
+    while (!mem_freeze(a) && plat_now_ms() - t0 < 6000) plat_sleep_ms(20);
+    d->hold_ms = plat_now_ms() - t0;
+    GCHECK(mem_frozen(a), "frozen import A: mem_freeze of the imported region at %#llx refused for %llu ms", (unsigned long long)a,
+           (unsigned long long)d->hold_ms);
+    copy_wait(rb, ro, d->sb, 0, FI_SIZE);
+    vmaInvalidateAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
+    GCHECK(!memcmp(s, m, FI_SIZE), "frozen import A: the GPU's read of a frozen imported region differs");
+
+    fill64(s, FI_SIZE, 2);
+    vmaFlushAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
+    vk_mem_gpu_pending(a, FI_SIZE);
+    copy_wait(d->sb, 0, rb, ro, FI_SIZE);
+    vk_gpu_written(a, FI_SIZE);
+    GCHECK(!memcmp(m, s, FI_SIZE), "frozen import B: the GPU's write into a frozen imported region differs");
+    GCHECK(mem_frozen(a), "frozen import B: the GPU's write thawed the region");
+    uint64_t fz, ff, ft, fo;
+    mem_freeze_stats(&fz, &ff, &ft, &fo);   // the counts since the last call: start from zero
+    m[0x1234] ^= 1;                         // faults: thaw_fault makes the region writable and the store retries
+    mem_freeze_stats(&fz, &ff, &ft, &fo);
+    GCHECK(!mem_frozen(a) && ft >= 1, "frozen import B: a CPU write did not thaw the region by a fault (%llu fault thaws)",
+           (unsigned long long)ft);
+
+    for (uint32_t i = 0; i < 1000; i++) {
+        fill64(m, FI_SIZE, 100 + i);   // the first store thaws the region frozen by the previous cycle
+        GCHECK(mem_freeze(a), "frozen import C: mem_freeze refused at cycle %u", i);
+        copy_wait(rb, ro, d->sb, 0, FI_SIZE);
+        vmaInvalidateAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
+        GCHECK(!memcmp(s, m, FI_SIZE), "frozen import C: the GPU's read differs at cycle %u", i);
+        fill64(s, FI_SIZE, 5000 + i);
+        vmaFlushAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
+        vk_mem_gpu_pending(a, FI_SIZE);
+        copy_wait(d->sb, 0, rb, ro, FI_SIZE);
+        vk_gpu_written(a, FI_SIZE);
+        GCHECK(!memcmp(m, s, FI_SIZE), "frozen import C: the GPU's write differs at cycle %u", i);
+    }
+
+    for (uint32_t i = 0; i < 200; i++) {
+        uint64_t seq;
+        if (!(i & 1)) {
+            m[0] ^= 1;   // thaws by a fault; the GPU's copies overwrite the byte
+            fill64(s, FI_SIZE, 9000 + i);
+            vmaFlushAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
+            vk_mem_gpu_pending(a, FI_SIZE);
+            seq = copy_start(d->sb, 0, rb, ro, FI_SIZE, FI_REPS);
+        } else {
+            fill64(m, FI_SIZE, 9000 + i);
+            seq = copy_start(rb, ro, d->sb, 0, FI_SIZE, FI_REPS);
+        }
+        d->inflight += !vk_upload_done(seq);
+        GCHECK(mem_freeze(a), "frozen import D: mem_freeze refused at cycle %u", i);
+        GCHECK(wait_seq(seq, 5000), "frozen import D: the GPU's copies of cycle %u did not finish in 5 s", i);
+        if (!(i & 1)) {
+            vk_gpu_written(a, FI_SIZE);
+            GCHECK(!memcmp(m, s, FI_SIZE), "frozen import D: the GPU's write under a freeze differs at cycle %u", i);
+        } else {
+            vmaInvalidateAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
+            GCHECK(!memcmp(s, m, FI_SIZE), "frozen import D: the GPU's read under a freeze differs at cycle %u", i);
+        }
+    }
+    GCHECK(d->inflight >= 180, "frozen import D: the freeze landed during GPU work in %u of 200 cycles", d->inflight);
+    return 0;
+}
+
+// On a pool of its own at h + 48 MiB. A failed check still takes the pool and the staging buffer down: left alive,
+// probe_vkmem's shutdown after the failure hung, idle, until killed (30/11/2026).
+static int test_freeze_import(uint8_t *h) {
+    VkCtx *c = vk_ctx();
+    FrozenImport d = {.a = ((uintptr_t)h + 0x3000000 + FI_SIZE - 1) & ~(FI_SIZE - 1)};   // the tests above use up to h + 0x2800000
+    GCHECK(d.a + FI_SIZE <= (uintptr_t)h + (64ull << 20), "frozen import: no 2 MiB region left in the 64 MiB heap (%#llx)",
+           (unsigned long long)d.a);
+    d.m = (uint8_t *)(uintptr_t)d.a;
+    memset(d.m, 0, FI_SIZE);   // commits the region read-write, as freeze_locked wants every committed page
+    pool_t fp = {.magic = NVN_POOL_MAGIC, .flags = 0x24, .mem = d.m, .size = FI_SIZE, .game_mem = d.m};
+    GCHECK(vk_pool_init(&fp), "frozen import: vk_pool_init of the region at %#llx", (unsigned long long)d.a);
+    int bad = fi_run(&d);
+    vk_upload_flush(1);   // no copy of case D still reads or writes the staging buffer
+    if (d.s) vmaDestroyBuffer(c->vma, d.sb, d.sa);
+    vk_pool_fini(&fp);    // thaws the region too (vk_memory.c)
+    if (bad) return 1;
+    g_gpu_checks += 8;
+    printf("probe-vkmem: frozen import region: GPU read and write while read-only equal, 1000 freeze cycles equal, "
+           "%u of 200 freezes during GPU work, all equal (the new pool's thaw hold lasted %llu ms)\n", d.inflight,
+           (unsigned long long)d.hold_ms);
+    return 0;
+}
+
+// Memory priorities (vk_mem_prio.c): a device that offers VK_EXT_memory_priority has it on unless
+// MKW_VK_MEM_PRIORITY=0; a VMA pool asks for its priority, and with pageable memory a block's priority changes.
+static int test_priority(void) {
+    VkCtx *c = vk_ctx();
+    uint32_t n = 0;
+    vkEnumerateDeviceExtensionProperties(c->phys, NULL, &n, NULL);
+    VkExtensionProperties *ep = calloc(n ? n : 1, sizeof *ep);
+    GCHECK(ep, "out of memory");
+    vkEnumerateDeviceExtensionProperties(c->phys, NULL, &n, ep);
+    int offered = 0;
+    for (uint32_t i = 0; i < n; i++) offered |= !strcmp(ep[i].extensionName, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
+    free(ep);
+    const char *e = cfg_get("MKW_VK_MEM_PRIORITY");
+    int off = e && !strcmp(e, "0");
+    GCHECK(c->has_memory_priority == (offered && !off), "VK_EXT_memory_priority offered %d, MKW_VK_MEM_PRIORITY %s, on %d",
+           offered, e ? e : "(unset)", c->has_memory_priority);
+    GCHECK(off ? vk_mem_prio_mode() == VK_MEM_PRIO_OFF : vk_mem_prio_mode() != VK_MEM_PRIO_OFF || !offered,
+           "mode %d with MKW_VK_MEM_PRIORITY %s", vk_mem_prio_mode(), e ? e : "(unset)");
+    g_gpu_checks += 2;
+    if (!c->has_memory_priority) {
+        printf("probe-vkmem: memory priority off (%s)\n", offered ? "MKW_VK_MEM_PRIORITY=0" : "not offered");
+        return 0;
+    }
+    VmaAllocationCreateInfo fa = {.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+    uint32_t type;
+    GCHECK(vmaFindMemoryTypeIndex(c->vma, UINT32_MAX, &fa, &type) == VK_SUCCESS, "no device-local memory type");
+    VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = 4u << 20, .maxBlockCount = 1, .priority = 0.9f};
+    VmaPool pool;
+    GCHECK(vmaCreatePool(c->vma, &pi, &pool) == VK_SUCCESS, "a pool at priority 0.9");
+    VkMemoryRequirements req = {.size = 64u << 10, .alignment = 64u << 10, .memoryTypeBits = 1u << type};
+    VmaAllocationCreateInfo ai = {.pool = pool};
+    VmaAllocation a = NULL;
+    VmaAllocationInfo info = {0};
+    VkResult r = vmaAllocateMemory(c->vma, &req, &ai, &a, &info);
+    int ok = r == VK_SUCCESS && info.deviceMemory != VK_NULL_HANDLE;
+    if (ok && c->set_memory_priority) {   // pageable memory: down and back up, as the priority thread does
+        c->set_memory_priority(c->device, info.deviceMemory, 0.2f);
+        c->set_memory_priority(c->device, info.deviceMemory, 0.9f);
+    }
+    if (a) vmaFreeMemory(c->vma, a);
+    vmaDestroyPool(c->vma, pool);
+    GCHECK(ok, "an allocation in the 0.9 pool (%d)", (int)r);
+    printf("probe-vkmem: memory priority on, pageable %s: a 0.9 pool's block%s\n", c->set_memory_priority ? "on" : "off",
+           c->set_memory_priority ? " set to 0.2 and back" : "");
+    g_gpu_checks++;
+    return 0;
+}
+
+typedef struct { uint32_t n, rt, rt_hot, no_mem; } BlockCount;
+static void count_blocks(VkMemBlock *b, uint32_t n, void *arg) {
+    BlockCount *k = arg;
+    for (uint32_t i = 0; i < n; i++) {
+        k->n++;
+        k->rt += b[i].place == TEX_PLACE_RT, k->rt_hot += b[i].place == TEX_PLACE_RT && b[i].hot;
+        k->no_mem += b[i].mem == VK_NULL_HANDLE;
+    }
+}
+
+// The priority thread (vk_mem_prio.c, pageable memory only): the block walk finds a GPU-only pool's render target in a
+// block of the reserve, hot as it was just made; the thread sets priorities, and the textures go while it walks them.
+static int test_prio_blocks(uint8_t *h) {
+    VkCtx *c = vk_ctx();
+    if (!c->set_memory_priority) { printf("probe-vkmem: priority thread skipped (no pageable memory)\n"); return 0; }
+    pool_t tp = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = h + 0xc00000, .size = 0x200000, .game_mem = h + 0xc00000};
+    pool_t ph = {.magic = NVN_POOL_MAGIC, .flags = 0x189, .mem = (uint8_t *)(uintptr_t)(RT_GPU_VA_BASE + 0x700000000ull),
+                 .size = 0x40000, .game_mem = h + 0xe00000, .span = 0x40000};
+    GCHECK(vk_pool_init(&tp) && vk_pool_init(&ph), "vk_pool_init of the priority test's pools");
+    tex_t t[8];
+    for (int i = 0; i < 8; i++) {
+        t[i] = make_tex(&tp, (uint64_t)i * 0x40000, 0x25, 256, 256, 1, 100 + (uint64_t)i);
+        GCHECK(vk_texture_get(&t[i]), "texture %d of the priority test", i);
+    }
+    // 256x256 RGBA8 in the physical pool's last 64 KiB: its 256 KiB run past the pool, so it cannot alias the pool's
+    // memory and takes its own, as a render target of a GPU-only pool: in the reserve (vk_tex_image.c vma_image)
+    tex_t rt = make_tex(&ph, 0x30000, 0x25, 256, 256, 1, 110);
+    GCHECK(vk_texture_get(&rt), "render target in a physical pool");
+    BlockCount k = {0};
+    vk_texture_mem_blocks(count_blocks, &k, 4096);
+    GCHECK(k.n >= 1 && k.rt >= 1 && k.rt_hot >= 1 && !k.no_mem, "blocks %u, of the reserve %u (%u hot), %u without memory",
+           k.n, k.rt, k.rt_hot, k.no_mem);
+    uint64_t rounds0, calls0, rounds, calls;
+    vk_mem_prio_stop();   // the device's own, every 5 s: this one every 10 ms
+    vk_mem_prio_counts(&rounds0, &calls0);
+    vk_mem_prio_start_ms(10);
+    plat_sleep_ms(50);
+    for (int i = 0; i < 8; i++) vk_texture_release(&t[i]);
+    vk_texture_release(&rt);
+    vk_pool_fini(&ph), vk_pool_fini(&tp);   // the images go while the thread walks them
+    plat_sleep_ms(50);
+    vk_mem_prio_stop();
+    vk_mem_prio_counts(&rounds, &calls);
+    GCHECK(rounds - rounds0 >= 2 && calls - calls0 >= 1, "the priority thread ran %llu rounds and set %llu priorities",
+           (unsigned long long)(rounds - rounds0), (unsigned long long)(calls - calls0));
+    printf("probe-vkmem: priority thread: %u blocks (%u of the reserve), %llu rounds, %llu priorities set, textures freed "
+           "while it ran\n", k.n, k.rt, (unsigned long long)(rounds - rounds0), (unsigned long long)(calls - calls0));
+    g_gpu_checks += 2;
+    return 0;
+}
+
 static int test_gpu(void) {
+    if (test_priority()) return 1;
     uint64_t heap = 0;
-    GCHECK(mem_set_heap_size(16ull << 20, &heap) == 0 && heap, "SetHeapSize 16 MiB");
+    GCHECK(mem_set_heap_size(64ull << 20, &heap) == 0 && heap, "SetHeapSize 64 MiB");
     uint8_t *h = (uint8_t *)(uintptr_t)heap;
     pool_t pool = {.magic = NVN_POOL_MAGIC, .flags = 0x24, .mem = h + 0x100000, .size = 0x40000, .game_mem = h + 0x100000};
     pool_t tpool = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = h + 0x400000, .size = 0x100000, .game_mem = h + 0x400000};
@@ -752,7 +1113,10 @@ static int test_gpu(void) {
     if (vk_mem_shadow_on() && test_merge(&pool)) return 1;
     GCHECK(vk_pool_init(&tpool), "vk_pool_init of the texture pool");
     if (test_textures(&tpool, &phys)) return 1;
+    if (test_big_upload(h)) return 1;
     if (test_phys_full(h)) return 1;
+    if (test_freeze_import(h)) return 1;
+    if (test_prio_blocks(h)) return 1;
     const char *cap = cfg_get("MKW_SHADOW_SUBMIT");   // a measurement, off by default
     if (vk_mem_shadow_on() && cap && !strcmp(cap, "1") && test_capture(&pool)) return 1;
     VkMemStats st;
@@ -768,7 +1132,7 @@ static int test_gpu(void) {
 }
 
 int probe_vkmem(void) {
-    if (test_deswizzle() || test_box() || test_astc() || test_formats()) return 1;
+    if (test_deswizzle() || test_box() || test_astc() || test_formats() || test_mem_prio_rules()) return 1;
     printf("probe-vkmem: cpu part passed (%u deswizzle cases, %u astc blocks, formats: %u mapped, %u supported by the GPU, "
            "%u unsupported by the GPU, %u unmapped, %u with a fallback)\n",
            g_cases, g_astc_blocks, n_mapped, n_supported, n_unsupported, n_unmapped, n_fallback);

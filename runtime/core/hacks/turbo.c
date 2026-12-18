@@ -29,6 +29,8 @@ static int toggled, key_was;
 static struct { _Atomic uint32_t seq; _Atomic uint64_t r0, v0, mul; } clk = {0, 0, 0, 1};
 
 uint64_t turbo_clock(uint64_t real) {
+    // Fast path when turbo has never been activated: seq == 0 guarantees r0=0, v0=0, mul=1.
+    if (__builtin_expect(atomic_load_explicit(&clk.seq, memory_order_acquire) == 0, 1)) return real;
     for (;;) {
         uint32_t s = atomic_load_explicit(&clk.seq, memory_order_acquire);
         uint64_t r0 = atomic_load_explicit(&clk.r0, memory_order_relaxed);
@@ -53,7 +55,8 @@ static void clock_rate(int mul) {
 int turbo_speed(void) { return atomic_load_explicit(&speed, memory_order_relaxed); }
 
 void turbo_poll(void) {
-    const char *mode = cfg_value("MKW_TURBO");
+    const char *mode = hacks_locked() ? "off" : cfg_value("MKW_TURBO");   // a plugin's lock (lock.c): speed 1
+    if (hacks_locked()) toggled = 0;
     int key = 0;
     if (!strcmp(mode, "hold") || !strcmp(mode, "toggle")) {
         int down = input_hack_key(HACK_KEY_TURBO);

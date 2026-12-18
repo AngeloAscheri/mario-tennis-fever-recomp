@@ -52,6 +52,7 @@ void prof_start(void) {
 void prof_write(void) {   // everything a run writes at exit for its diagnostics
     perf_summary_flush();
     impcensus_write();
+    fncensus_write();
     prof_sampler_write();
 }
 
@@ -64,11 +65,16 @@ uint64_t perf_begin(void) { return kern_now_ns(); }
 void perf_replay_thread(void) { prof_replay_tid = plat_thread_id(); }
 void perf_main_thread(void) { prof_main_tid = plat_thread_id(); }
 
+static volatile int64_t fence_total_ns;   // PERF_FENCE since the start, never reset (perf_fence_total)
+
+uint64_t perf_fence_total(void) { return (uint64_t)__atomic_load_n(&fence_total_ns, __ATOMIC_RELAXED); }
+
 void perf_end(int kind, uint64_t t0) {
     if (!t0) return;
     uint32_t tid = plat_thread_id();
     if (tid != prof_render_tid && tid != prof_replay_tid) return;
     uint64_t d = kern_now_ns() - t0;
+    if (kind == PERF_FENCE) plat_add64(&fence_total_ns, (int64_t)d);
     if (tid == prof_render_tid && !prof_replay_tid) {   // one thread adds: no atomics on the synchronous path
         wait_ns[kind] += d;
         frame_ns[kind] += d;
@@ -144,6 +150,8 @@ static void ft_report(uint64_t now, const char *tag) {
 __attribute__((weak)) void gfx_exit_log(void) {}
 
 void perf_summary_flush(void) {   // at exit (prof_write)
+    frames_flush();
+    simtrace_flush();
     if (summary_t0) {
         ft_report(kern_now_ns(), "exit");
         gfx_exit_log();
@@ -185,6 +193,7 @@ static uint64_t ft_frame(uint64_t frame, uint64_t now, uint64_t d) {
 // process memory, and which side holds the frame back. pace: the frame waited for pacing (vsync, the frame limiter) at
 // least 15% of the window; gpu: the GPU was busy for 80% of the frame interval or more (without timestamps: threads
 // waited for fences for half the interval or more); cpu otherwise.
+__attribute__((weak)) size_t nvn_cmd_census(char *out, size_t cap);   // nvn_api_cmd.c, absent in the tools
 static void perf_gpu_line(uint64_t frame, double interval_ms, double pace_share, uint64_t n) {
     PerfGpu g;
     memset(&g, 0, sizeof g);
@@ -207,12 +216,22 @@ static void perf_gpu_line(uint64_t frame, double interval_ms, double pace_share,
     rt_log("perf: frame %llu: %s; fence wait per frame: render thread %.2f ms, other threads %.2f ms; %s; ram working set "
            "%.0f MiB, private %.0f MiB; bound: %s",
            (unsigned long long)frame, gs, rw, ow, vs, ws, priv, bound);
+    // MKW_PRIV_LOG=N: every N frames, the private memory by allocation and what grew (win32_census.c; #961's leak)
+    static int every = -1;
+    static uint64_t last;
+    if (every < 0) every = cfg_get("MKW_PRIV_LOG") ? atoi(cfg_get("MKW_PRIV_LOG")) : 0;
+    char cb[2048];
+    if (every > 0 && frame >= last + (uint64_t)every) {
+        last = frame;
+        if (plat_private_census(cb, sizeof cb)) rt_log("mem: private census frame %llu: %s", (unsigned long long)frame, cb);
+        if (nvn_cmd_census && nvn_cmd_census(cb, sizeof cb)) rt_log("mem: private census frame %llu: %s", (unsigned long long)frame, cb);
+    }
 }
 
 // MKW_AB_INVERT=1 swaps the blocks (B A A B): a race's stretches are not equally heavy (sl-ab1, 06/11/2026: texture
 // queries, which no switch changed, 8 % more in B), so a run and its inverted twin put each stretch once on each side.
 int rt_ab(void) {
-    static int64_t period = -1;   // us of world clock; 0: off
+    static int64_t period = -1;   // us of the A/B clock (frame_ab_clock_us); 0: off
     static int invert;
     if (period < 0) {
         const char *e = cfg_get("MKW_AB"), *i = cfg_get("MKW_AB_INVERT");
@@ -220,8 +239,8 @@ int rt_ab(void) {
         invert = i && *i && strcmp(i, "0");
         if (period && invert) rt_log("perf: A/B blocks in the order B A A B (MKW_AB_INVERT)");
     }
-    int64_t w = period ? frame_step_world_us() : -1;
-    if (w < 0) return 0;   // before the world clock: A
+    int64_t w = period ? frame_ab_clock_us() : -1;
+    if (w < 0) return 0;   // before the A/B clock: A
     int64_t k = w / period % 4;
     return (k == 1 || k == 2) != invert;
 }
@@ -231,7 +250,7 @@ int rt_knob(const char *name, const char *def) {
     snprintf(key, sizeof key, "MKW_%s", name);
     const char *e = cfg_get(key);
     if (!e || !*e) e = def;
-    return !strcmp(e, "ab") ? 2 : strcmp(e, "0") != 0;
+    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : strcmp(e, "0") != 0;
 }
 
 // MKW_ONE_PER_CORE=1: the process keeps the first logical processor of each physical core, so busy threads (the
@@ -261,11 +280,14 @@ void perf_present(uint64_t frame) {
     static int64_t win_prev[PERF_CNT_N];
     prof_render_tid = plat_thread_id();
     if (rt_trace & RT_TRACE_SCHED) kern_sched_report(frame);
+    kern_prio_frame(frame);
     seqwatch_frame(frame);
     if (!seqwatch_window()) hostfn_time_report(frame);
     uint64_t now = kern_now_ns(), d = last ? now - last : 0;
     prof_sampler_frame(frame, now, last ? d : 0);
     uint64_t rep = ft_frame(frame, now, d);   // d is 0 on the first present: it only starts the period
+    frames_row(frame, d, frame_ns, rep);
+    simtrace("pr", frame, 0, 0);
     ab_b += rt_ab();
     cpu_placement();
     if (__atomic_load_n(&overlay, __ATOMIC_RELAXED))   // the overlay's only cost while it is off: this branch

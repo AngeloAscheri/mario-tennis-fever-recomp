@@ -36,9 +36,19 @@ void input_menu(int open);
 // sticks are lx, ly, rx, ry. Returns 1 in the poll where the shortcut goes down (toggle the menu once).
 int input_menu_gate(int *held, int menu_open, uint64_t *buttons, int32_t sticks[4], int guide);
 int input_overlay_gate(int *held, uint64_t *buttons);   // L3+R3: 1 in the poll both go down
+// The hacks' pairs on the controller (MKW_HACK_PAD: Minus or L3 with ZR, ZL, R; input_map.c): consumed while latched,
+// on[HACK_KEY_*] the hacks that listen; returns the HACK_KEY_* bits down. input_pad_hack: that key on player 1's
+// controller now, read here when the game has stopped polling (frozen in its present).
+uint32_t input_hack_gate(int latch[3], uint64_t *buttons, const int on[3]);
+int input_pad_hack(int which);
 int input_script_inject(const char *line);   // MKW_CTL: "<ticks from now> <button> [hold]", 1 when queued
 void input_script_phase(const char *node);   // seqwatch.c: a phase started (script lines "<node>+<ticks> ...")
 int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly);
+// A plugin's overlay took (1) or gave back (0) the input (MkwPluginApi.overlay_capture): as input_menu, and the pad's
+// menu shortcuts are off meanwhile. input_pad_state: the gamepad alone for that overlay, both sticks (lx, ly, rx, ry)
+// and the Guide button; 0 without a connected gamepad.
+void input_plugin(int on);
+int input_pad_state(uint64_t *buttons, int32_t sticks[4], int *guide);
 // The device the player used last (a press, or a stick moved): the button icons follow it (ui/glyphs/glyphs.c). Before any
 // input, the gamepad when one is connected. Any thread.
 enum { INPUT_DEVICE_KEYBOARD = 1, INPUT_DEVICE_PAD = 2 };
@@ -65,8 +75,9 @@ int input_capture(int reset, int *id);
 uint32_t input_key_char(int key);
 // F8, the flight recorder's key (no KEY_ id), held while the game window is in front.
 int input_flight_key(void);
-// The hacks' keys (core/hacks/), held while the game window is in front: F2 turbo, F3 freeze, F4 one frame on.
-enum { HACK_KEY_TURBO, HACK_KEY_FREEZE, HACK_KEY_STEP };
+// The hacks' keys (core/hacks/), held while the game window is in front: F2 turbo, F3 freeze, F4 one frame on, F5
+// pause; or the pairs of the first three on player 1's controller (input_pad_hack).
+enum { HACK_KEY_TURBO, HACK_KEY_FREEZE, HACK_KEY_STEP, HACK_KEY_PAUSE };
 int input_hack_key(int which);
 
 // Mouse camera and cursor (input_sdl.c, window thread). input_cursor_suspend(1) releases the cursor around an F11
@@ -99,6 +110,9 @@ int input_gamepads_running(void);
 // A gamepad arrived or left (SDL_EVENT_GAMEPAD_ADDED/REMOVED): the start screen calls this from its event loop so the
 // settings follow hotplug the same way; a no-op unless the gamepads are running (hotplug alone never starts them).
 void input_hotplug(void);
+// Before the start screen's SDL_Quit: the pads' thread (MKW_INPUT_THREAD) stopped and joined; the game's next poll
+// starts it again.
+void input_pads_stop(void);
 // input.c, for input_power.c: SDL's SDL_PowerState of the player's gamepad (-2 none), its name, joystick id and percent.
 int input_pad_power_sdl(int player, char *name, size_t name_size, uint32_t *id, int *percent);
 
@@ -116,6 +130,9 @@ int input_rumble_triggers_enabled(void);
 void input_motion_start(void);
 // MKW_MOTION is not "0" (a live setting: read again when cfg_version changes). Off: the sensor reads at rest.
 int input_motion_enabled(void);
+// The shake action (MKW_BIND_SHAKE, discussion #1203): how long player 0-7's shake key or button has been held, in ns,
+// or -1 when it is up (or the menu, a text entry or a plugin's overlay has the input). Any thread.
+int64_t input_shake_ns(int player);
 // SDL sensor values (accelerometer m/s^2, gyro rad/s, SDL gamepad axes) to the Switch controller frame motion_feed
 // takes (acceleration in G as gravity reads, rotation rad/s).
 void input_motion_axes(const float sdl_acc[3], const float sdl_gyro[3], double acc_g[3], double gyro[3]);
@@ -133,3 +150,9 @@ MotionFusion *motion_player(int player);   // player 0-7's gamepad's, fed by inp
 void motion_feed(MotionFusion *m, const double acc_g[3], const double gyro_rad_s[3], uint64_t now_ns);
 int motion_read(MotionFusion *m, MotionState *out, int max, uint64_t now_ns);   // newest first; 0 = none in 200 ms
 void motion_restart(MotionFusion *m);   // angle and direction start over at the next sample
+// The shake action over n states read newest first (motion_read, or a controller at rest): the states from held_ns
+// back to the press get a shake of SHAKE_HZ (acceleration and a flick about the x axis) on top of what they read, so
+// a pad without a gyro and a DualSense or Switch controller held still both shake. A state at rest (delta_ns 0) gets
+// a sample time, a number from now_ns (rising from one read to the next) and the connected bit, so the game takes it
+// as a live sensor. Pure.
+void motion_shake(MotionState *s, int n, int64_t held_ns, uint64_t now_ns);

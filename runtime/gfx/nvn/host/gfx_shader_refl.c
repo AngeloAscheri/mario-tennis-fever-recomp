@@ -1,5 +1,6 @@
 // Reflection of a prepared shader: its .res.json (tools/shaders/translate.py) parsed into GfxShaderRes arrays, its
-// specialization words and flags, and its SPIR-V scanned for interface Locations and the workgroup size.
+// specialization words and flags, and its SPIR-V scanned for interface Locations, Binding decorations and the workgroup
+// size.
 //
 // Provenance: the c2 handle ranges of handle_slot are those of MacNativeGames' mkw_xlate Service.cs (MIT).
 #include <ctype.h>
@@ -107,6 +108,7 @@ static void add_res(GfxShader *s, int kind, const char *o, const char *e) {
         r->slot = (int16_t)json_int(o, e, "slot", -1);
         r->count = 1;
         r->flags = (uint8_t)json_int(o, e, "flags", 0);   // UBO: 2, the bank's bounded word view (head.py cbNw)
+        if (kind == GFX_RES_UBO) r->handle = (uint16_t)json_int(o, e, "reads", 0);   // SM86_BINDLESS literal reads
         if (kind == GFX_RES_SSBO) {
             r->cbuf_slot = (int8_t)json_int(o, e, "cb_slot", -1);
             r->handle = (uint16_t)json_int(o, e, "cb_offset", 0);
@@ -135,20 +137,41 @@ static void add_res(GfxShader *s, int kind, const char *o, const char *e) {
 // SPIR-V opcodes and enumerants used below (SPIR-V 1.6 specification, section 3).
 enum { OP_EXECUTION_MODE = 16, OP_TYPE_INT = 21, OP_TYPE_FLOAT = 22, OP_TYPE_VECTOR = 23,
        OP_TYPE_ARRAY = 28, OP_TYPE_POINTER = 32, OP_VARIABLE = 59, OP_DECORATE = 71,
-       DEC_LOCATION = 30, DEC_COMPONENT = 31, SC_INPUT = 1, SC_OUTPUT = 3, EM_LOCAL_SIZE = 17 };
+       DEC_LOCATION = 30, DEC_COMPONENT = 31, DEC_BINDING = 33, SC_INPUT = 1, SC_OUTPUT = 3, EM_LOCAL_SIZE = 17 };
 
-// Interface Locations and the compute workgroup size from the module. Ids beyond 2^20 are ignored (Ryujinx modules stay
-// far below).
+// Interface Locations, Binding decorations and the compute workgroup size from the module. Ids beyond 2^20 are ignored
+// (Ryujinx modules stay far below).
+int gfx_spirv_global_ids(const uint32_t *w, uint64_t n, uint32_t *ids, int cap) {
+    int k = 0;
+    for (uint64_t i = 5; i < n;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if (op == OP_DECORATE && len >= 4 && w[i + 2] == 34 && w[i + 3] == GFX_SPV_GLOBAL_SET && k < cap) ids[k++] = w[i + 1];   // 34: DescriptorSet
+        i += len;
+    }
+    return k;
+}
+
+static int is_global(const uint32_t *g, int ng, uint32_t id) {
+    for (int k = 0; k < ng; k++)
+        if (g[k] == id) return 1;
+    return 0;
+}
+
 static void reflect_spirv(GfxShader *s) {
     const uint32_t *w = s->spirv;
     uint64_t n = s->words;
     s->local[0] = s->local[1] = s->local[2] = 1;
+    s->binding_mask = 0, s->binding_known = 0;   // until the scan below runs: layout checks read the SPIR-V
     if (n < 5) return;
     uint32_t bound = w[3] < (1u << 20) ? w[3] : (1u << 20);
     // per id: location + 1 (0 = none), component flag, scalar/vector description of types, pointee of pointers
     int32_t *loc = calloc(bound, sizeof *loc);
     uint8_t *packed = calloc(bound, 1), *ttype = calloc(bound, 1), *tcomps = calloc(bound, 1);
     uint32_t *pointee = calloc(bound, sizeof *pointee);
+    int big = 0;   // a binding of 64 or more: the mask cannot hold it
+    uint32_t glob[16];
+    int nglob = gfx_spirv_global_ids(w, n, glob, 16);
     if (!loc || !packed || !ttype || !tcomps || !pointee) goto out;
     for (uint64_t i = 5; i < n;) {
         uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
@@ -157,6 +180,11 @@ static void reflect_spirv(GfxShader *s) {
         uint32_t id = len > 1 ? a[0] : 0;
         if (op == OP_EXECUTION_MODE && len >= 6 && a[1] == EM_LOCAL_SIZE) {
             s->local[0] = a[2], s->local[1] = a[3], s->local[2] = a[4];
+        } else if (op == OP_DECORATE && len >= 4 && a[1] == DEC_BINDING) {   // what vk_pipe_layout.c checks layouts by
+            if (!is_global(glob, nglob, id)) {   // the global set's bindings are not the shader's own
+                if (a[2] < 64) s->binding_mask |= 1ull << a[2];
+                else big = 1;
+            }
         } else if (op == OP_DECORATE && len >= 4 && id < bound) {
             if (a[1] == DEC_LOCATION) loc[id] = (int32_t)a[2] + 1;
             else if (a[1] == DEC_COMPONENT) packed[id] = 1;
@@ -182,6 +210,7 @@ static void reflect_spirv(GfxShader *s) {
         }
         i += len;
     }
+    s->binding_known = !big;   // the same decorations module_binding_missing's scan stops at (a malformed instruction)
 out:
     free(loc), free(packed), free(ttype), free(tcomps), free(pointee);
 }
@@ -229,6 +258,14 @@ void gfx_shader_reflect(GfxShader *s) {
              : !strcmp(stage, "tes") ? GFX_STAGE_TES : GFX_STAGE_VS;   // gs, tcs, tes: mtf-recomp
     s->mesh_kind = !strcmp(stage, "task") ? GFX_MESH_TASK : !strcmp(stage, "mesh") ? GFX_MESH_MESH : GFX_MESH_NONE;
     char t[32];
+    if (s->mesh_kind == GFX_MESH_MESH) {
+        GfxMeshOutput m = {.version = 1};
+        json_str(js, js + strlen(js), "mesh_output", t, sizeof t);
+        if (sscanf(t, "%u,%u,%u", &m.vertices, &m.primitives, &m.vertex_words) == 3 &&
+            m.vertices && m.vertices <= 768 && m.primitives && m.primitives <= 256 &&
+            m.vertex_words >= 4 && m.vertex_words <= MESH_CS_VWORDS && !(m.vertex_words % 4))
+            s->mesh_output = m;
+    }
     unsigned c[5];
     json_str(js, js + strlen(js), "cs_table", t, sizeof t);   // translate.py: the control's counts, for a load by key
     if (s->stage == GFX_STAGE_CS && !s->cs_known && sscanf(t, "%u,%u,%u,%u,%u", &c[0], &c[1], &c[2], &c[3], &c[4]) == 5) {
@@ -242,6 +279,8 @@ void gfx_shader_reflect(GfxShader *s) {
     }
     reflect_spec(s);
     s->first_store = s->stage == GFX_STAGE_CS ? (int)json_int(js, js + strlen(js), "first_store", 0) : 0;
+    s->first_store_indirect = s->first_store && json_int(js, js + strlen(js), "first_store_indirect", 0) == 1;
+    s->bindless = (int)json_int(js, js + strlen(js), "bindless", 0);
     s->int_inputs = (uint32_t)json_int(js, js + strlen(js), "int_inputs", 0);
     s->raw_outputs = (uint32_t)json_int(js, js + strlen(js), "raw_outputs", 0);
     long clip = json_int(js, js + strlen(js), "clip", 0);   // the clip distances a vertex shader writes (head.py)

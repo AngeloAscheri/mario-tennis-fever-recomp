@@ -64,6 +64,10 @@ msgstr ""
 "Experimental: dreceres que la consola no té, per jugar i provar més de pressa. Poden canviar el "
 "comportament del joc."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Desactivat mentre un mod el bloqueja."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"
@@ -130,6 +134,28 @@ msgstr ""
 "F3 atura el joc en el fotograma que es veu i el torna a engegar; F4 l'avança un fotograma. Per "
 "mirar un moment amb calma."
 
+msgctxt "UI_MENU_HACK_PAD"
+msgid "Controller shortcuts"
+msgstr "Dreceres del comandament"
+
+msgctxt "UI_MENU_HACK_PAD_DESC"
+msgid ""
+"Turbo and the freeze keys without a keyboard: hold this button and press ZR (RT) for turbo, ZL "
+"(LT) to freeze, R (RB) for one more frame. The game does not see the pair. Only while those hacks "
+"are on."
+msgstr ""
+"El turbo i les tecles de congelar sense teclat: mantén aquest botó i prem ZR (RT) per al turbo, "
+"ZL (LT) per congelar i R (RB) per avançar una imatge. El joc no rep la parella. Només amb aquests "
+"hacks activats."
+
+msgctxt "UI_MENU_HACK_PAD_MINUS"
+msgid "Select + ZR, ZL, R"
+msgstr "Select + ZR, ZL, R"
+
+msgctxt "UI_MENU_HACK_PAD_LSTICK"
+msgid "Left stick click + ZR, ZL, R"
+msgstr "Prémer palanca esquerra + ZR, ZL, R"
+
 msgctxt "UI_MENU_UNLOCK_ALL"
 msgid "Unlock everything"
 msgstr "Desbloquejar tot"
@@ -162,7 +188,7 @@ msgstr "Contrarellotge"
 
 msgctxt "UI_MENU_QUICK_RACE_GP"
 msgid "Grand Prix"
-msgstr ""
+msgstr "Gran Premi"
 
 msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
@@ -170,23 +196,28 @@ msgstr "Mode lliure"
 
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
-msgstr ""
+msgstr "Gran Premi clàssic"
 
 msgctxt "UI_MENU_CLASSIC_GP_DESC"
 msgid ""
 "Grand Prix races take place on each course instead of the road to it. Knockout Tour is unchanged. "
 "Changes take several seconds and affect races started afterward."
 msgstr ""
+"Les curses del Gran Premi es disputen a cada circuit en lloc de al camí fins a ell. El Knockout "
+"Tour no canvia. El canvi triga uns segons i afecta les curses iniciades després."
 
 msgctxt "UI_MENU_CLASSIC_VS"
 msgid "Classic VS races"
-msgstr ""
+msgstr "Curses VS clàssiques"
 
 msgctxt "UI_MENU_CLASSIC_VS_DESC"
 msgid ""
 "VS races after the first take place on the next course instead of the road to it, whatever the "
 "course rule. Changes take several seconds and affect races started afterward."
 msgstr ""
+"Les curses VS posteriors a la primera es disputen al circuit següent en lloc de al camí fins a "
+"ell, sigui quina sigui la regla de circuits. El canvi triga uns segons i afecta les curses "
+"iniciades després."
 
 msgctxt "UI_MENU_ANISO"
 msgid "Texture filtering"
@@ -280,6 +311,12 @@ msgstr "Continuar"
 msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "Sortir del joc"
+
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "Reinicia el joc"
 
 msgctxt "UI_MENU_ON"
 msgid "On"
@@ -400,6 +437,65 @@ msgctxt "UI_MENU_HUD_POSITION_EDGES"
 msgid "Screen edges"
 msgstr "Vores de la pantalla"
 
+msgctxt "UI_MENU_FPCAM"
+msgid "First-Person Camera"
+msgstr "Càmera en primera persona"
+
+msgctxt "UI_MENU_FPCAM_DESC"
+msgid ""
+"In a race, see the course from the driver's seat instead of from behind the kart, for playing "
+"with a wheel. Not in the console's game. The First-Person Camera key (Controls tab, P by default) "
+"switches it in a race."
+msgstr ""
+"En una cursa, mira el circuit des del seient del pilot en lloc de darrere del kart, per jugar amb "
+"volant. No és al joc de la consola. La tecla Càmera en primera persona (pestanya Controls, P per "
+"defecte) la canvia durant la cursa."
+
+msgctxt "UI_MENU_FPCAM_SHAKE"
+msgid "First-Person Camera Shake"
+msgstr "Sacsejades de la càmera en primera persona"
+
+msgctxt "UI_MENU_FPCAM_SHAKE_DESC"
+msgid ""
+"Keep the game's camera shakes (bumps, landings, explosions) in the first-person camera. Off by "
+"default: from the driver's seat they shake the whole view."
+msgstr ""
+"Manté les sacsejades de càmera del joc (sotragades, aterratges, explosions) a la càmera en "
+"primera persona. Desactivat per defecte: des del seient del pilot sacsegen tota la imatge."
+
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "Alçada de la càmera en primera persona"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr ""
+"A quina alçada sobre el kart va la càmera en primera persona. Canvia a l'instant, també en cursa."
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "Avanç de la càmera en primera persona"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"Quant endavant va la càmera en primera persona: més endavant deixa el cap del pilot al darrere, "
+"més enrere mostra més kart. Canvia a l'instant, també en cursa."
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "Inclinació de la càmera en primera persona"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"Quant mira avall (negatiu) o amunt la càmera en primera persona: mirar una mica avall mostra el "
+"volant i el morro del kart. Canvia a l'instant, també en cursa."
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "Presentació"
@@ -492,6 +588,10 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "Automàtic"
 
+msgctxt "UI_MENU_FPS_LOCKED"
+msgid "Automatic while a mod locks it."
+msgstr "Automàtic mentre un mod el bloqueja."
+
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"
 msgstr "Freqüència de la lògica"
@@ -528,6 +628,14 @@ msgstr ""
 "Amb els fps del joc ara, aquest factor no divideix la freqüència de la pantalla en parts iguals: "
 "el moviment fa salts. «Automàtic» ho evita."
 
+msgctxt "UI_MENU_VRAM_FULL"
+msgid ""
+"Your graphics card's memory is full, so the game slows down. A lower internal resolution needs "
+"less."
+msgstr ""
+"La memòria de la targeta gràfica és plena i el joc s'alenteix. Una resolució interna més baixa en "
+"necessita menys."
+
 msgctxt "UI_MENU_VRR"
 msgid "Variable refresh screen"
 msgstr "Pantalla amb refresc variable"
@@ -553,6 +661,18 @@ msgstr ""
 "Inicia cada fotograma tan tard com permeti l'ordinador, perquè el que prems arribi abans a la "
 "pantalla. Importa sobretot a 20 o 15 fps i amb Generació de fotogrames. Desactiva-la si la imatge "
 "fa salts."
+
+msgctxt "UI_MENU_POWER_PROFILE"
+msgid "Performance power profile"
+msgstr "Perfil d'energia de rendiment"
+
+msgctxt "UI_MENU_POWER_PROFILE_DESC"
+msgid ""
+"While the game runs, your system's power profile is set to Performance so the processor keeps its "
+"speed, and it goes back to yours when the game closes. Uses more battery on a laptop."
+msgstr ""
+"Mentre el joc s'executa, el perfil d'energia del sistema passa a Rendiment perquè el processador "
+"mantingui la velocitat, i torna al vostre quan es tanca el joc. Gasta més bateria en un portàtil."
 
 msgctxt "UI_MENU_FG_ENGINE"
 msgid "Frame generation by"
@@ -584,6 +704,18 @@ msgctxt "UI_MENU_REFLEX_BOOST"
 msgid "On + Boost"
 msgstr "Sí + Boost"
 
+msgctxt "UI_MENU_ANTILAG"
+msgid "AMD Anti-Lag 2"
+msgstr "AMD Anti-Lag 2"
+
+msgctxt "UI_MENU_ANTILAG_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
+"Radeon GPUs only."
+msgstr ""
+"Comença cada fotograma tan tard com la GPU ho permet, perquè el que prems arribi abans a la "
+"pantalla. Només GPU AMD Radeon."
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "Escalat amb IA"
@@ -604,15 +736,25 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr "%s baixat: funciona després de reiniciar."
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named "
+"amd_fidelityfx_upscaler_vk.so goes in the game folder and is used from the next start; until then "
+"FSR 3.1 runs in its place."
+msgstr ""
+"AMD no publica FSR 4 per a Linux. Una versió Vulkan de la seva biblioteca anomenada "
+"amd_fidelityfx_upscaler_vk.so va a la carpeta del joc i s'usa des del proper inici; fins llavors "
+"FSR 3.1 funciona en el seu lloc."
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
 "Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX "
-"GPUs) or AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD "
-"stays sharp."
+"GPUs), AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and "
+"steadier edges than the game's own scaling; the HUD stays sharp."
 msgstr ""
 "Renderitza la cursa a una resolució més baixa i la reconstrueix a partir de diversos fotogrames: "
-"NVIDIA DLSS (GPU RTX) o AMD FSR 3.1 (qualsevol GPU). Vores més nítides i estables que amb "
-"l'escalat del joc; el HUD es manté nítid."
+"NVIDIA DLSS (GPU RTX), AMD FSR 3.1 (qualsevol GPU) o AMD FSR 4 (les GPU Radeon que admet la seva "
+"biblioteca). Vores més nítides i estables que amb l'escalat del joc; el HUD es manté nítid."
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
 msgid "Upscaling quality"
@@ -620,11 +762,11 @@ msgstr "Qualitat de l'escalat"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, "
-"Balanced 58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced 58 "
+"%, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
-"La part de la resolució de la pantalla a què es renderitza la cursa: Natiu (DLAA) 100 %, Qualitat "
-"67 %, Equilibrat 58 %, Rendiment 50 %, Rendiment ultra 33 %. S'aplica en el pròxim inici."
+"La part de la resolució de la pantalla a què es renderitza la cursa: Natiu 100 %, Qualitat 67 %, "
+"Equilibrat 58 %, Rendiment 50 %, Rendiment ultra 33 %. S'aplica en el pròxim inici."
 
 msgctxt "UI_MENU_TQ_NATIVE"
 msgid "Native (DLAA)"
@@ -645,6 +787,10 @@ msgstr "Rendiment"
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
 msgstr "Rendiment ultra"
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
+msgstr "AA nadiu"
 
 msgctxt "UI_MENU_DLSS_PRESET"
 msgid "DLSS model"
@@ -920,6 +1066,30 @@ msgctxt "UI_MENU_VOLUME_DESC"
 msgid "Master volume of the game."
 msgstr "Volum general del joc."
 
+msgctxt "UI_MENU_MUSIC_VOLUME"
+msgid "Music"
+msgstr "Música"
+
+msgctxt "UI_MENU_MUSIC_VOLUME_DESC"
+msgid "Volume of the music, on top of the master volume."
+msgstr "Volum de la música, sobre el volum general."
+
+msgctxt "UI_MENU_EFFECTS_VOLUME"
+msgid "Sound effects"
+msgstr "Efectes de so"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME_DESC"
+msgid "Volume of the sound effects (engines, items, menus), on top of the master volume."
+msgstr "Volum dels efectes de so (motors, objectes, menús), sobre el volum general."
+
+msgctxt "UI_MENU_VOICE_VOLUME"
+msgid "Voices"
+msgstr "Veus"
+
+msgctxt "UI_MENU_VOICE_VOLUME_DESC"
+msgid "Volume of the characters' voices, on top of the master volume."
+msgstr "Volum de les veus dels personatges, sobre el volum general."
+
 msgctxt "UI_MENU_SPEAKERS"
 msgid "Speakers"
 msgstr "Altaveus"
@@ -932,6 +1102,28 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "Envoltant 5.1"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "Música de la pantalla de títol"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"Original fa sonar el tema del títol del joc. Aleatòria tria a cada inici un dels temes dels menús "
+"(el del títol, el mateix sense l'obertura de metalls, la selecció de circuit, l'observació i la "
+"repetició). S'aplica al proper inici."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "Original"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "Aleatòria"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "Silencia en segon pla"
@@ -939,6 +1131,18 @@ msgstr "Silencia en segon pla"
 msgctxt "UI_MENU_BACKGROUND_MUTE_DESC"
 msgid "No sound while the game window is not in front."
 msgstr "Sense so mentre la finestra del joc no és al davant."
+
+msgctxt "UI_MENU_MUTE"
+msgid "Mute"
+msgstr "Silencia"
+
+msgctxt "UI_MENU_MUTE_DESC"
+msgid ""
+"No sound. The Mute Toggle key (\\ by default, in the Controls tab) turns it on and off at any "
+"time."
+msgstr ""
+"Sense so. La tecla Activa/desactiva el so (\\ per defecte, a la pestanya Controls) el commuta en "
+"qualsevol moment."
 
 msgctxt "UI_MENU_SPEAKERS_DESC"
 msgid ""
@@ -1037,6 +1241,30 @@ msgstr ""
 "Desactivat: el joc ignora el teclat i el ratolí (només comandaments) i el cursor queda lliure. "
 "Esc encara obre aquest menú."
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "Pantalla tàctil"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr ""
+"Una pantalla tàctil (Steam Deck, portàtils) funciona com la de la consola: el joc veu els teus "
+"dits sobre la seva imatge."
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "Ratolí com a pantalla tàctil"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr ""
+"El botó esquerre del ratolí toca la pantalla on és el cursor. La càmera amb el ratolí s'apaga "
+"mentre això estigui activat."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensibilitat de la càmera amb ratolí"
@@ -1059,13 +1287,40 @@ msgstr ""
 
 msgctxt "UI_MENU_DSU"
 msgid "Motion from a DSU server"
+msgstr "Moviment des d'un servidor DSU"
+
+msgctxt "UI_MENU_JOYCON_COMBINE"
+msgid "Join left and right Joy-Con"
+msgstr "Unir els Joy-Con esquerre i dret"
+
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "Teclat + un comandament"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
 msgstr ""
+"Activat: el teclat és el jugador 1 i el primer comandament el jugador 2, així que dos jugadors "
+"només necessiten un comandament. Desactivat: el primer comandament també és el jugador 1."
+
+msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
+msgid ""
+"On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
+"own small controller, so two players can share the pair. Applies at the next start."
+msgstr ""
+"Activat: un Joy-Con esquerre i un de dret emparellats funcionen com un sol comandament. "
+"Desactivat: cada Joy-Con és el seu propi comandament petit i dos jugadors poden compartir el "
+"parell. S'aplica a l'inici següent."
 
 msgctxt "UI_MENU_DSU_DESC"
 msgid ""
 "The gyro of a controller that gives none to the game, such as one in XInput mode, read from a "
 "Cemuhook / DSU server (DS4Windows, BetterJoy...) at 127.0.0.1:26760 (dsu_server in mkw.ini)."
 msgstr ""
+"El giroscopi d'un comandament que no en dona al joc, com un en mode XInput, llegit d'un servidor "
+"Cemuhook / DSU (DS4Windows, BetterJoy...) a 127.0.0.1:26760 (dsu_server a mkw.ini)."
 
 msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
@@ -1146,6 +1401,423 @@ msgstr ""
 "Comandament -> Paràmetres avançats).\n\nAl Windows, desactiva també 'Allow your controller to "
 "open Game Bar' (Paràmetres -> Jocs -> Game Bar)."
 
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "El touchpad obre el menú"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr ""
+"Activat: prémer el touchpad d'un DualShock 4 o DualSense obre o tanca aquest menú. Desactivat: el "
+"touchpad no fa res."
+
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc obre el menú"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"Activat: Esc obre aquest menú, com F1. Desactivat: només F1 l'obre, per a llançadors com "
+"LaunchBox que tanquen el joc amb Esc. Amb el menú obert, Esc continua servint per tornar enrere."
+
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "Volant de cursa"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr ""
+"El volant d'aquest jugador: quant està girat, la direcció que rep el joc i el recorregut de cada "
+"pedal."
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "Accelerador %s, fre %s, embragatge %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "sense calibrar"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "force feedback activat"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "sense force feedback"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"Sense force feedback: la direcció no té pes, resistència ni tacte de la carretera. Normalment "
+"falta el controlador del volant al PC (un volant amb nom de números, com 44F B696, es veu com un "
+"comandament genèric). Thrustmaster: instal·la PC - DRIVERS FORCE FEEDBACK de "
+"support.thrustmaster.com. Logitech: G HUB. Fanatec, MOZA: el seu propi controlador. Després "
+"reinicia el joc."
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "Dirigeix amb el volant"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+"Llegeix l'angle del volant respecte al gir màxim, amb els pedals i les lleves. Desactivat: el "
+"volant funciona segons el seu mapatge de comandament, un joystick i botons."
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "Calibra pedals, lleves i botons"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+"Troba quin eix és cada pedal, quant recorre i quin botó és cada lleva. Fins aleshores els pedals "
+"no fan res, així una endevinalla errònia no pot deixar l'accelerador premut."
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "Centra el volant, treu els peus dels pedals i tria Següent."
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+"Prem l'accelerador a fons i deixa'l anar. Els botons del volant no fan res al menú fins que acabi "
+"el calibratge; Omet i Cancel·la s'accepten amb el ratolí, el teclat o la creu direccional."
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "Prem el fre a fons i deixa'l anar."
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "Prem l'embragatge a fons i deixa'l anar. Sense embragatge: Omet."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "Estira la lleva dreta i deixa-la anar."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "Estira la lleva esquerra i deixa-la anar."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr ""
+"Prem el botó del volant que vols per acceptar als menús (Creu en un volant PlayStation, A en un "
+"d'Xbox)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "Prem el botó que vols per tornar enrere (Cercle o B)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "Prem el botó que vols per a la pausa (Options o Menú)."
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "Botons premuts"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr ""
+"El número de cada botó del volant que mantens premut ara. El calibratge demana els que el joc "
+"necessita."
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "Eixos"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr ""
+"Cada eix del volant tal com es llegeix ara, de -32768 a 32767. Prem un pedal per veure quin eix "
+"mou."
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"Accelerar i frenar: els pedals. Derrapar: lleva dreta (botó %s). Objecte: lleva esquerra (botó "
+"%s); mantén la creu cap avall per llançar-lo enrere, cap amunt per llançar-lo endavant. Acceptar: "
+"botó %s. Enrere: botó %s. Direcció: el volant; els menús també admeten la creu."
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "Calibratge fet: pedals, lleves i botons desats."
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr ""
+"Encara no s'ha mogut res prou. Mira la fila Eixos mentre la prems; Omet deixa aquest pedal fora."
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "eix %d, %.0f %% del recorregut"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "botó %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "Següent"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "Omet"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "Cancel·la"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "Direcció del volant"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "Gir del volant"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"El gir al qual està configurat el controlador del teu volant, d'un extrem a l'altre (Thrustmaster "
+"Control Panel, Logitech G HUB, programari de Fanatec o MOZA). Posa el mateix aquí perquè l'angle "
+"es llegeixi bé."
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "Gir màxim de direcció"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr ""
+"Quant gires el volant per obtenir tota la direcció del joc, d'un extrem a l'altre. Més baix és "
+"més ràpid; passat això, el tope suau empeny enrere."
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "Zona morta interior de la direcció"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "El gir al voltant del centre que no fa res, com a part de la meitat del gir màxim."
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "Linealitat de la direcció"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr ""
+"1 és lineal. Més alt és més fi al voltant del centre i més ràpid cap a l'extrem; més baix és el "
+"contrari."
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "Inverteix la direcció"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "Per a un volant que llegeix l'esquerra com a dreta."
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "Pedals i lleves"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "Llindar de l'accelerador"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr ""
+"Quant ha de baixar l'accelerador abans que el kart acceleri. L'accelerador de Mario Kart només "
+"està activat o desactivat."
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "Acceleració parcial"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr ""
+"L'acceleració parcial prem l'accelerador durant aquesta part del temps, de manera que mig "
+"recorregut dona aproximadament la meitat de l'acceleració. Desactivat: tot o res al llindar."
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "Llindar del fre"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "Quant ha de baixar el fre abans que el kart freni o vagi marxa enrere."
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "Pedal d'embragatge"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "El que fa l'embragatge al joc. Derrapar fa que un cop d'embragatge iniciï un derrapatge."
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "Lleva dreta"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "Lleva esquerra"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "El que fa la lleva al joc. Calibra primer, perquè el joc sàpiga quin botó és."
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "Res"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "Derrapar / salt"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "Objecte"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "Frenar"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "Accelerar"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "Force feedback del volant"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "Force feedback"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "La carretera, el tope suau i la vibració del propi joc a través del motor del volant."
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "Força global"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr ""
+"Escala totes les forces. Baixa-la si el volant satura (les seves forces més fortes se senten "
+"iguals)."
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "Centrat"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr ""
+"El tir cap al centre: suau a poca velocitat, fort a gran velocitat, gairebé inexistent a l'aire."
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "Tacte de la carretera"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr ""
+"El tir del lliscament en corbes i derrapatges, a partir de la velocitat i el gir del kart, llegit "
+"de la càmera del joc."
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "Cops i batzegades"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "Un cop sord en aterrar i en xocar amb una paret, un kart o un objecte."
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "Vibració del joc"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr "La vibració del propi joc (objectes, turbos, cops, terreny irregular) reproduïda al volant."
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "Tope suau"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr ""
+"Una paret al gir màxim, perquè un volant configurat amb més rotació s'aturi on s'atura la "
+"direcció del joc."
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "Inverteix la força"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+"El joc troba per si mateix cap on empeny el teu volant, amb un petit toc als menús després de "
+"connectar-lo. Activa això només si el tope suau empeny més enllà del límit en lloc d'aturar-lo."
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -1206,10 +1878,12 @@ msgstr "%s intercanviat amb %s"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
 msgstr ""
 "%d jugadors necessiten un comandament cadascun: n'hi ha %d. El teclat només compta per al jugador "
-"1."
+"1: per jugar-hi amb un comandament, activa Teclat + un comandament (F1, Controls)."
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -1386,6 +2060,18 @@ msgctxt "UI_BIND_RSTICK_DOWN"
 msgid "Camera down"
 msgstr "Càmera avall"
 
+msgctxt "UI_BIND_MUTE"
+msgid "Mute Toggle"
+msgstr "Activa/desactiva el so"
+
+msgctxt "UI_BIND_FPCAM"
+msgid "First-Person Camera"
+msgstr "Càmera en primera persona"
+
+msgctxt "UI_BIND_SHAKE"
+msgid "Shake Controller"
+msgstr "Sacsejar el comandament"
+
 msgctxt "UI_BIND_DESC_A"
 msgid "Accelerate; confirm in menus."
 msgstr "Accelerar; acceptar als menús."
@@ -1448,6 +2134,37 @@ msgid ""
 msgstr ""
 "Gira la càmera com la palanca dreta. El ratolí i la palanca dreta del comandament també funcionen "
 "sempre."
+
+msgctxt "UI_BIND_DESC_MUTE"
+msgid ""
+"Turns the sound on and off at any time, as the Sound tab's Mute. A key or a controller button, "
+"which then no longer reaches the game; the mouse buttons and F2 to F5 cannot be used."
+msgstr ""
+"Activa i desactiva el so en qualsevol moment, com Silencia de la pestanya So. Una tecla o un botó "
+"del comandament, que llavors ja no arriba al joc; no es poden fer servir els botons del ratolí ni "
+"de F2 a F5."
+
+msgctxt "UI_BIND_DESC_FPCAM"
+msgid ""
+"Switches the race camera between behind the kart and the driver's seat, as the Screen tab's "
+"First-Person Camera. A key or a controller or wheel button, which then no longer reaches the "
+"game; the mouse buttons and F2 to F5 cannot be used."
+msgstr ""
+"Canvia la càmera de cursa entre darrere del kart i el seient del pilot, com Càmera en primera "
+"persona de la pestanya Pantalla. Una tecla o un botó del comandament o del volant, que llavors ja "
+"no arriba al joc; no es poden fer servir els botons del ratolí ni de F2 a F5."
+
+msgctxt "UI_BIND_DESC_SHAKE"
+msgid ""
+"While held, the game reads your controller as being shaken, for controllers without motion "
+"sensors. Controllers with them (DualSense, DualShock 4, Switch controllers) can also just be "
+"shaken. A key, a mouse button or a controller button, which then no longer reaches the game; F2 "
+"to F5 cannot be used."
+msgstr ""
+"Mentre el mantens premut, el joc llegeix el comandament com si el sacsegessis, per als "
+"comandaments sense sensors de moviment. Els que en tenen (DualSense, DualShock 4, comandaments de "
+"Switch) també es poden sacsejar i prou. Una tecla, un botó del ratolí o un botó del comandament, "
+"que llavors ja no arriba al joc; no es poden fer servir de F2 a F5."
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
@@ -1821,9 +2538,11 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "Importar"
 
-msgctxt "UI_MENU_MEMORY_MIRROR"
-msgid "Mirror"
-msgstr "Còpia"
+#, fuzzy
+#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
+msgctxt "UI_LAUNCH_FILES_READY"
+msgid "Game files ready"
+msgstr "Fitxers del joc llestos (versió 1.0.0/1.8.0)"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1856,9 +2575,20 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "Memòria de GPU nova a zero"
 
-msgctxt "UI_MENU_FIX_ZERO_DESC"
-msgid "New GPU memory pools start zero-filled, as Switch memory does."
-msgstr "Les reserves noves de memòria de GPU comencen a zero, com la memòria de la Switch."
+#, fuzzy
+#| msgid ""
+#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
+#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
+#| "game code on this computer and translates the shaders."
+msgctxt "UI_LAUNCH_FILES_HELP"
+msgid ""
+"The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
+"or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
+"version, builds the game code on this computer and translates the shaders."
+msgstr ""
+"El joc no ve amb el port: cal la teva pròpia còpia de Mario Kart World 1.0.0/1.8.0/1.9.0 bolcada "
+"de la teva consola (carpetes exefs i romfs). La preparació en comprova la versió, compila el codi "
+"del joc en aquest ordinador i tradueix els shaders."
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2178,6 +2908,26 @@ msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "bilineal"
 
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "Escalat amb IA"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "per defecte"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "demanat"
+
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"
 msgstr "Recompilació estàtica per a PC"
@@ -2201,12 +2951,6 @@ msgstr "Sortir"
 msgctxt "UI_LAUNCH_BACK"
 msgid "Back"
 msgstr "Tornar"
-
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
-msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready"
-msgstr "Fitxers del joc llestos (versió 1.0.0/1.8.0)"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"
 msgid "Game files not set up"
@@ -2245,21 +2989,6 @@ msgid ""
 msgstr ""
 "No s'ha pogut seleccionar aquesta carpeta del joc. A Windows, tria una carpeta sense salts de "
 "línia amb un camí complet de com a màxim %d unitats UTF-16, per deixar lloc als fitxers del joc."
-
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-#| "game code on this computer and translates the shaders."
-msgctxt "UI_LAUNCH_FILES_HELP"
-msgid ""
-"The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
-"or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
-"version, builds the game code on this computer and translates the shaders."
-msgstr ""
-"El joc no ve amb el port: cal la teva pròpia còpia de Mario Kart World 1.0.0/1.8.0 bolcada de la "
-"teva consola (carpetes exefs i romfs). La preparació en comprova la versió, compila el codi del "
-"joc en aquest ordinador i tradueix els shaders."
 
 msgctxt "UI_LAUNCH_NO_TOOLS"
 msgid "The setup tools are missing: the setup/ folder that comes with the program."
@@ -2830,7 +3559,7 @@ msgctxt "UI_LAUNCH_INFO_VERSION"
 msgid "Game version"
 msgstr "Versió del joc"
 
-#. What a setup installed: label; the value is MTF Recomp and its version.
+#. What a setup installed: label; the value is MKW Recomp and its version.
 msgctxt "UI_LAUNCH_INFO_PORT"
 msgid "Set up by"
 msgstr "Preparat per"
@@ -2894,6 +3623,43 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "Crea la còpia"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "Importa una partida"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr ""
+"Substitueix la partida de %s per una d'un emulador o d'una eina de còpies: tria la carpeta que té "
+"Play a dins. Primer es fa una còpia de la partida actual"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "Tria la carpeta"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "Importada. La partida anterior és a les còpies: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "Importada"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "No hi ha cap partida a %s: tria la carpeta que té la carpeta Play a dins"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"
@@ -2934,22 +3700,16 @@ msgctxt "UI_TOOLS_STEAM_DONE"
 msgid "Added to Steam"
 msgstr "S'ha afegit a Steam"
 
-#. After Add to Steam while Steam runs.
-msgctxt "UI_TOOLS_STEAM_RESTART"
-msgid "Added: restart Steam to see it"
-msgstr "Afegit: reinicia Steam per veure'l"
+#. Why Add to Steam did nothing: Steam writes its own list of games over the file while it runs.
+msgctxt "UI_TOOLS_STEAM_RUNNING"
+msgid "Steam is open: close it, then add the game again"
+msgstr "Steam és obert: tanca'l i torna a afegir el joc"
 
 #. After Add to Steam, when only some profiles could be updated.
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_TOOLS_STEAM_PARTIAL"
 msgid "Updated %d of %d Steam profiles"
 msgstr "S'han actualitzat %d de %d perfils de Steam"
-
-#. After Add to Steam, when only some profiles could be updated and Steam is running.
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_TOOLS_STEAM_PARTIAL_RESTART"
-msgid "Updated %d of %d Steam profiles. Restart Steam to see the shortcut."
-msgstr "S'han actualitzat %d de %d perfils de Steam. Reinicia Steam per veure l'accés directe."
 
 #. Why Add to Steam failed.
 msgctxt "UI_TOOLS_STEAM_NONE"
@@ -3092,13 +3852,15 @@ msgstr ""
 
 msgctxt "UI_MENU_DISCORD"
 msgid "Discord status"
-msgstr ""
+msgstr "Estat a Discord"
 
 msgctxt "UI_MENU_DISCORD_DESC"
 msgid ""
 "While the game runs, your Discord profile shows that you are playing, for how long, and whether "
 "you are racing or in the menus. Your Discord friends see it too."
 msgstr ""
+"Mentre el joc és obert, el teu perfil de Discord mostra que estàs jugant, des de fa quant i si "
+"ets en una cursa o als menús. Els teus amics de Discord també ho veuen."
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
@@ -3149,10 +3911,12 @@ msgid ""
 "not enough free space: the setup needs %s. Free some space, or choose \"Use it where it is\" for "
 "the RomFS, which needs no copy"
 msgstr ""
+"no hi ha prou espai lliure: la configuració necessita %s. Allibera espai o tria «Usar-lo on és» "
+"per al RomFS, que no necessita còpia"
 
 msgctxt "UI_MENU_START_SCREEN"
 msgid "Start screen"
-msgstr ""
+msgstr "Pantalla d'inici"
 
 msgctxt "UI_MENU_START_SCREEN_DESC"
 msgid ""
@@ -3160,18 +3924,21 @@ msgid ""
 "It still opens when the game files need setting up, after an error, or when you hold View / "
 "Select (Minus) at start."
 msgstr ""
+"«Automàtic» l'omet quan el joc s'inicia des del Big Picture o el mode Joc de Steam, com en una "
+"consola. S'obre igualment quan cal configurar els fitxers del joc, després d'un error o si "
+"mantens premut View / Select (Menys) en iniciar."
 
 msgctxt "UI_MENU_START_ALWAYS"
 msgid "Always"
-msgstr ""
+msgstr "Sempre"
 
 msgctxt "UI_MENU_START_SKIP"
 msgid "Skip"
-msgstr ""
+msgstr "Omet"
 
 msgctxt "UI_LAUNCH_FILES_GONE"
 msgid "Game files not found"
-msgstr ""
+msgstr "No s'han trobat els fitxers del joc"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_LAUNCH_FILES_GONE_HELP"
@@ -3179,18 +3946,20 @@ msgid ""
 "The setup left the game files at %s and they are not there now. If they are on a card or a drive, "
 "connect it; if you moved them, set the game up again below and pick where they are now."
 msgstr ""
+"La configuració va deixar els fitxers del joc a %s i ara no hi són. Si són en una targeta o un "
+"disc, connecta'l; si els has mogut, configura el joc de nou a sota i tria on són ara."
 
 msgctxt "UI_LAUNCH_FOUND"
 msgid "Found on this device"
-msgstr ""
+msgstr "Trobat en aquest dispositiu"
 
 msgctxt "UI_LAUNCH_FOUND_SEARCHING"
 msgid "Looking for your copy in the usual places..."
-msgstr ""
+msgstr "Cercant la teva còpia als llocs habituals..."
 
 msgctxt "UI_LAUNCH_FOUND_FOLDER"
 msgid "folder"
-msgstr ""
+msgstr "carpeta"
 
 msgctxt "UI_LAUNCH_GPU_NONE"
 msgid "No graphics card here can run the game"
@@ -3246,3 +4015,688 @@ msgstr ""
 "gràfica (AMD, Intel o NVIDIA; a NVIDIA, el 510 o posterior). Algunes targetes gràfiques antigues "
 "no el poden tenir. La preparació es pot fer ara: el joc arrencarà quan el controlador estigui "
 "actualitzat."
+
+msgctxt "UI_BROWSE_USE"
+msgid "Use this folder"
+msgstr "Fes servir aquesta carpeta"
+
+msgctxt "UI_BROWSE_EMPTY"
+msgid "Nothing to choose in this folder"
+msgstr "No hi ha res per triar en aquesta carpeta"
+
+msgctxt "UI_BROWSE_UNREADABLE"
+msgid "This folder cannot be read"
+msgstr "No es pot llegir aquesta carpeta"
+
+#. The native start screen: the About page's title, in the header and where a page links to it
+msgctxt "UI_PAGE_ABOUT"
+msgid "About"
+msgstr "Quant a"
+
+#. A button that ends a page's work and goes back (the game files setup, once it has finished)
+msgctxt "UI_PAGE_DONE"
+msgid "Done"
+msgstr "Fet"
+
+#. The first start's heading on the game files page, over the words that say what the setup needs
+msgctxt "UI_SETUP_WELCOME"
+msgid "Welcome"
+msgstr "Benvinguda"
+
+#. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
+msgctxt "UI_PLAYER_RENAME"
+msgid "Rename"
+msgstr "Canvia el nom"
+
+#. The About page: this is a fan project and has none of the game's files
+msgctxt "UI_ABOUT_NOT_AFFILIATED"
+msgid ""
+"A fan project, not affiliated with or endorsed by the makers of the game. It contains none of the "
+"game's files."
+msgstr ""
+"Un projecte de fans, sense afiliació ni aval dels creadors del joc. No conté cap fitxer del joc."
+
+#. The About page: the heading over the list of the licences of what the program is made of
+msgctxt "UI_ABOUT_LICENCES"
+msgid "Licences"
+msgstr "Llicències"
+
+#. The About page: the button that opens the folder with the licence texts that come with the program
+msgctxt "UI_ABOUT_LICENCE_FILES"
+msgid "Open the licence texts"
+msgstr "Obre els textos de les llicències"
+
+#. The About page: the heading over who made what
+msgctxt "UI_ABOUT_CREDITS"
+msgid "Credits"
+msgstr "Crèdits"
+
+#. The About page: who made the recompilation this program is built on (the repository's own name stays as it is)
+msgctxt "UI_ABOUT_CREDIT_RECOMP"
+msgid ""
+"Built on mkw-recomp, the static recompilation of Mario Kart World by Adria and its contributors "
+"(MIT)"
+msgstr ""
+"Basat en mkw-recomp, la recompilació estàtica de Mario Kart World d'Adria i els seus "
+"col·laboradors (MIT)"
+
+#. The About page: where the look of this start screen comes from
+msgctxt "UI_ABOUT_CREDIT_UI"
+msgid "The look of this screen: UI ported from MKWMP (MIT)"
+msgstr "L'aspecte d'aquesta pantalla: interfície portada de MKWMP (MIT)"
+
+#. The What's new page: opens the list of every release on the project's web page
+msgctxt "UI_WHATS_NEW_ALL"
+msgid "All releases"
+msgstr "Totes les versions"
+
+#. The What's new page: the mark on the card of the version in use (a small pill, keep it short)
+msgctxt "UI_WHATS_NEW_THIS"
+msgid "This version"
+msgstr "Aquesta versió"
+
+#. The What's new page: in place of a release's date, for a version that was never published (a build in testing)
+msgctxt "UI_WHATS_NEW_UNRELEASED"
+msgid "Not released"
+msgstr "No publicada"
+
+#. The What's new page: the mark on a release published as a test version (a small pill, keep it short)
+msgctxt "UI_WHATS_NEW_PRERELEASE"
+msgid "Pre-release"
+msgstr "Versió preliminar"
+
+#. The What's new page: beside a spinner while the release notes are fetched for the first time
+msgctxt "UI_WHATS_NEW_LOADING"
+msgid "Getting the release notes…"
+msgstr "S'estan obtenint les notes de la versió…"
+
+#. The What's new page: no release notes could be read (offline, and none were kept from an earlier visit)
+msgctxt "UI_WHATS_NEW_EMPTY"
+msgid ""
+"No release notes yet. They are fetched from the project's releases the next time this computer is "
+"online."
+msgstr ""
+"Encara no hi ha notes de versió. S'obtindran de les versions del projecte la propera vegada que "
+"aquest ordinador tingui connexió."
+
+#. The native Mods page: the filter that shows every installed mod (a small button, keep it short)
+msgctxt "UI_MODS_FILTER_ALL"
+msgid "All"
+msgstr "Tots"
+
+#. The native Mods page: the filter that shows the mods with a newer file (a small button)
+msgctxt "UI_MODS_FILTER_UPDATES"
+msgid "Updates"
+msgstr "Actualitzacions"
+
+#. The native Mods page: the list when the chosen filter shows no mod
+msgctxt "UI_MODS_FILTER_NONE"
+msgid "No mods here."
+msgstr "Aquí no hi ha mods."
+
+#. The native Mods page: under the list and under a mod's switch
+msgctxt "UI_MODS_RESTART"
+msgid "Changes count the next time the game starts."
+msgstr "Els canvis s'apliquen la propera vegada que s'iniciï el joc."
+
+#. The native Mods page: the mark of a mod that is a theme of the new interface (beside "Code")
+msgctxt "UI_MODS_THEME"
+msgid "Theme"
+msgstr "Tema"
+
+#. The native Mods page: under a theme mod's switch (on: it is the theme in use, applied at once)
+msgctxt "UI_MODS_THEME_NOW"
+msgid "Turned on, it is the interface's theme, at once."
+msgstr "Activat, és el tema de la interfície, al moment."
+
+#. The native Mods page: the button on a mod's line that installs its newer file
+msgctxt "UI_MODS_UPDATE"
+msgid "Update"
+msgstr "Actualitza"
+
+#. The native Mods page: the mark of a mod that runs code or changes the game's code (a small pill)
+msgctxt "UI_MODS_CODE"
+msgid "Code"
+msgstr "Codi"
+
+#. The native Mods page: the hint of the button that turns the focused mod on or off
+msgctxt "UI_MODS_HINT_TOGGLE"
+msgid "On / Off"
+msgstr "Sí / No"
+
+#. The native Mods page: the hint of the button that turns every mod off
+msgctxt "UI_MODS_ALL_OFF"
+msgid "Turn All Off"
+msgstr "Desactiva'ls tots"
+
+#. The native Mods page: the hint of the button that turns back on the mods Turn All Off turned off
+msgctxt "UI_MODS_ALL_ON"
+msgid "Turn All Back On"
+msgstr "Reactiva'ls tots"
+
+#. A mod's details: the label of its switch
+msgctxt "UI_MODS_ENABLED"
+msgid "Turned On"
+msgstr "Activat"
+
+#. A mod's details: the heading over what it ships
+msgctxt "UI_MODS_ABOUT"
+msgid "About This Mod"
+msgstr "Quant a aquest mod"
+
+#. A mod's details: the row that says what the mod ships (game files, code)
+msgctxt "UI_MODS_CONTENTS"
+msgid "Contents"
+msgstr "Contingut"
+
+#. The home's tile that opens the Mods page to find and install mods
+msgctxt "UI_HOME_GET_MODS"
+msgid "Get Mods"
+msgstr "Obtén mods"
+
+#. The home: a mark on the Play and Game files tiles when the game can start (keep it short)
+msgctxt "UI_HOME_READY"
+msgid "Ready"
+msgstr "Llest"
+
+#. The home: the Game files tile's mark when the files are missing or gone (keep it short)
+msgctxt "UI_HOME_ATTENTION"
+msgid "Needs attention"
+msgstr "Requereix atenció"
+
+#. The home: the mark on the update's tile (keep it short)
+msgctxt "UI_HOME_NEW"
+msgid "New"
+msgstr "Nou"
+
+#. The home's dock: leaves fullscreen (the other state of Fullscreen)
+msgctxt "UI_HOME_WINDOW"
+msgid "Window"
+msgstr "Finestra"
+
+#. A notice under a mod's name when its code crashed in the start screen
+msgctxt "UI_SHELL_MOD_FAULT"
+msgid "This mod stopped working, so its pages were closed."
+msgstr "Aquest mod ha deixat de funcionar, així que s'han tancat les seves pàgines."
+
+#. The Get Mods page's mod page: the heading over a mod's files
+msgctxt "UI_GB_FILES"
+msgid "Files"
+msgstr "Fitxers"
+
+#. The Get Mods page's mod page: the heading over a mod's description
+msgctxt "UI_GB_DESCRIPTION"
+msgid "Description"
+msgstr "Descripció"
+
+#. The Get Mods page: the button to the previous page of mods, and the enlarged picture's
+msgctxt "UI_GB_PREV"
+msgid "Previous"
+msgstr "Anterior"
+
+#. The Get Mods page: the button to the next page of mods, and the enlarged picture's
+msgctxt "UI_GB_NEXT"
+msgid "Next"
+msgstr "Següent"
+
+#. The Get Mods page: under a mature mod's pictures when they are blurred
+msgctxt "UI_GB_BLURRED"
+msgid "The pictures are blurred: GameBanana marks this mod as mature."
+msgstr "Les imatges estan difuminades: GameBanana marca aquest mod com a per a adults."
+
+#. The Get Mods page: the label of the order the mods are listed in
+msgctxt "UI_GB_SORT"
+msgid "Sort By"
+msgstr "Ordena per"
+
+#. The Get Mods page: the title of the card shown while a mod's file downloads
+msgctxt "UI_GB_DOWNLOADING"
+msgid "Downloading"
+msgstr "Baixant"
+
+#. The Get Mods page: the title of the card shown while a downloaded mod is put in the game
+msgctxt "UI_GB_INSTALLING"
+msgid "Installing the Mod"
+msgstr "S'està instal·lant el mod"
+
+#. The Get Mods page: the notice when a mod was installed
+msgctxt "UI_GB_INSTALLED"
+msgid "Mod installed"
+msgstr "Mod instal·lat"
+
+#. The Get Mods page: the notice when a mod was not installed
+msgctxt "UI_GB_FAILED"
+msgid "The mod was not installed"
+msgstr "No s'ha instal·lat el mod"
+
+#. The Get Mods page: the category that shows only GameBanana's sounds (music and voices), listed with its mods and heard before installing
+msgctxt "UI_GB_KIND_SOUNDS"
+msgid "Sounds"
+msgstr "Sons"
+
+#. The Get Mods page: a sound's audio preview, the label of its line in the sound's page
+msgctxt "UI_GB_PREVIEW"
+msgid "Preview"
+msgstr "Previsualització"
+
+#. The Get Mods page: the hint of the button that plays a sound's preview
+msgctxt "UI_GB_PREVIEW_PLAY"
+msgid "Play"
+msgstr "Reprodueix"
+
+#. The Get Mods page: the hint of the button that pauses a sound's preview
+msgctxt "UI_GB_PREVIEW_PAUSE"
+msgid "Pause"
+msgstr "Pausa"
+
+#. The Get Mods page: a sound's preview is being heard (a card's pill)
+msgctxt "UI_GB_PREVIEW_PLAYING"
+msgid "Playing"
+msgstr "Reproduint"
+
+#. The Get Mods page: a sound's preview is paused (a card's pill)
+msgctxt "UI_GB_PREVIEW_PAUSED"
+msgid "Paused"
+msgstr "En pausa"
+
+#. The Get Mods page: a sound's preview could not be downloaded or read
+msgctxt "UI_GB_PREVIEW_FAILED"
+msgid "The preview could not be played"
+msgstr "No s'ha pogut reproduir la previsualització"
+
+#. The in-game overlay: the first tab, with the game's picture, Continue and Quit game
+msgctxt "UI_OVERLAY_GAME"
+msgid "Game"
+msgstr "Joc"
+
+#. The in-game overlay's Game tab: the title on the tile that shows the game's picture; pressing it closes the overlay
+msgctxt "UI_OVERLAY_BACK_TO_GAME"
+msgid "Back to the Game"
+msgstr "Torna al joc"
+
+#. The in-game overlay's Game tab: the small mark on the tile with the game's picture (the game is running)
+msgctxt "UI_OVERLAY_IN_GAME"
+msgid "In game"
+msgstr "Al joc"
+
+#. The in-game overlay: the line under the question "Quit game", before the game closes
+msgctxt "UI_OVERLAY_QUIT_BODY"
+msgid "Progress since the last save is lost."
+msgstr "Es perdrà el progrés des de l'últim desament."
+
+#. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
+msgctxt "UI_OVERLAY_MODS_NOTE"
+msgid "Mods are turned on and off on the start screen."
+msgstr "Els mods s'activen i es desactiven a la pantalla d'inici."
+
+#. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
+msgctxt "UI_OVERLAY_CLOSE_GAME"
+msgid "Close game"
+msgstr "Tancar el joc"
+
+#. The same question: the button that ends everything, the game and the start screen (the whole program)
+msgctxt "UI_OVERLAY_QUIT_APP"
+msgid "Quit application"
+msgstr "Sortir de l'aplicació"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr ""
+"Es perd el progrés des de l'última partida desada. S'apliquen els ajustos que esperen un reinici."
+
+#. A card over the page when a mod's link could not be opened in the browser: its title, over the address
+msgctxt "UI_SHELL_URL_TITLE"
+msgid "Open this address in a browser"
+msgstr "Obre aquesta adreça en un navegador"
+
+#. The same card: the button that copies the address
+msgctxt "UI_SHELL_URL_COPY"
+msgid "Copy the address"
+msgstr "Copia l'adreça"
+
+#. The file explorer: the button that opens the folder above
+msgctxt "UI_EXPL_UP"
+msgid "Up"
+msgstr "Amunt"
+
+#. The file explorer: the button that opens the path typed in the box beside it
+msgctxt "UI_EXPL_GO"
+msgid "Go"
+msgstr "Ves-hi"
+
+#. The file explorer: the on-screen keyboard's title when a path is typed
+msgctxt "UI_EXPL_PATH_TITLE"
+msgid "Go to a folder"
+msgstr "Ves a una carpeta"
+
+#. The file explorer: the heading of the quick places at the left (home, Downloads, drives)
+msgctxt "UI_EXPL_PLACES"
+msgid "Places"
+msgstr "Ubicacions"
+
+#. The file explorer: the list's column of names
+msgctxt "UI_EXPL_COL_NAME"
+msgid "Name"
+msgstr "Nom"
+
+#. The file explorer: the list's column of the date a file last changed
+msgctxt "UI_EXPL_COL_MODIFIED"
+msgid "Modified"
+msgstr "Modificat"
+
+#. The file explorer: the list's column of sizes
+msgctxt "UI_EXPL_COL_SIZE"
+msgid "Size"
+msgstr "Mida"
+
+#. The file explorer: the button that shows the open folder in the system's own file manager (Windows Explorer, Dolphin, Files...)
+msgctxt "UI_EXPL_OPEN_SYSTEM"
+msgid "Open in file manager"
+msgstr "Obre al gestor de fitxers"
+
+#. The file explorer, a mod's files: a folder with nothing in it
+msgctxt "UI_EXPL_EMPTY_FOLDER"
+msgid "This folder is empty"
+msgstr "Aquesta carpeta és buida"
+
+#. The file explorer: nothing listed, %d hidden entries or files that cannot be picked here; Y is the controller button
+msgctxt "UI_EXPL_EMPTY_HIDDEN"
+msgid "%d items are hidden: Y shows them"
+msgstr "Hi ha %d elements amagats: Y els mostra"
+
+#. The file explorer: a folder the system does not let the program list
+msgctxt "UI_EXPL_DENIED"
+msgid "You do not have permission to open this folder"
+msgstr "No tens permís per obrir aquesta carpeta"
+
+#. The file explorer: the open folder was deleted or its drive taken out
+msgctxt "UI_EXPL_MISSING"
+msgid "This folder is not there any more"
+msgstr "Aquesta carpeta ja no existeix"
+
+#. The file explorer: a typed path that does not exist (%s: the path)
+msgctxt "UI_EXPL_NOT_FOUND"
+msgid "Not found: %s"
+msgstr "No s'ha trobat: %s"
+
+#. The file explorer: a folder with too many entries (%d: how many are listed)
+msgctxt "UI_EXPL_TRUNCATED"
+msgid "Only the first %d items are shown"
+msgstr "Només es mostren els primers %d elements"
+
+#. The file explorer, when a folder is asked for and a file was pressed
+msgctxt "UI_EXPL_FOLDER_ONLY"
+msgid "Pick a folder: open it, then use this folder"
+msgstr "Tria una carpeta: obre-la i després fes servir aquesta carpeta"
+
+#. The file explorer's places: the user's home folder
+msgctxt "UI_EXPL_HOME"
+msgid "Home"
+msgstr "Carpeta personal"
+
+#. The file explorer's places: the Downloads folder
+msgctxt "UI_EXPL_DOWNLOADS"
+msgid "Downloads"
+msgstr "Baixades"
+
+#. The file explorer's places: the Desktop folder
+msgctxt "UI_EXPL_DESKTOP"
+msgid "Desktop"
+msgstr "Escriptori"
+
+#. The file explorer's places: the Documents folder
+msgctxt "UI_EXPL_DOCUMENTS"
+msgid "Documents"
+msgstr "Documents"
+
+#. The file explorer's places: a Steam library's games folder
+msgctxt "UI_EXPL_STEAM"
+msgid "Steam library"
+msgstr "Biblioteca de Steam"
+
+#. The file explorer's places: the root of a Linux file system (/)
+msgctxt "UI_EXPL_ROOT"
+msgid "File system"
+msgstr "Sistema de fitxers"
+
+#. The file explorer's places: every drive and card of the machine
+msgctxt "UI_EXPL_COMPUTER"
+msgid "This computer"
+msgstr "Aquest ordinador"
+
+#. The file explorer's places: a drive without a name (%s: its letter, C:)
+msgctxt "UI_EXPL_DRIVE"
+msgid "Drive %s"
+msgstr "Unitat %s"
+
+#. The file explorer's places: an SD card or a USB drive without a name
+msgctxt "UI_EXPL_REMOVABLE"
+msgid "Removable drive"
+msgstr "Unitat extraïble"
+
+#. The file explorer's places: a network drive (%s: its letter)
+msgctxt "UI_EXPL_NETWORK"
+msgid "Network drive %s"
+msgstr "Unitat de xarxa %s"
+
+#. The file explorer's places: a drive's free space (%s: 187.4 GB)
+msgctxt "UI_EXPL_FREE"
+msgid "%s free"
+msgstr "%s lliures"
+
+#. The file explorer's hint bar: LB jumps to the places
+msgctxt "UI_EXPL_HINT_PLACES"
+msgid "Places"
+msgstr "Ubicacions"
+
+#. The file explorer's hint bar: RB jumps to the list
+msgctxt "UI_EXPL_HINT_LIST"
+msgid "List"
+msgstr "Llista"
+
+#. The file explorer's hint bar: Y lists hidden files and files that cannot be picked
+msgctxt "UI_EXPL_HINT_ALL"
+msgid "Show all"
+msgstr "Mostra-ho tot"
+
+#. The file explorer's hint bar: Y hides them again
+msgctxt "UI_EXPL_HINT_FEWER"
+msgid "Show fewer"
+msgstr "Mostra'n menys"
+
+#. The file explorer's hint bar: X picks the open folder
+msgctxt "UI_EXPL_HINT_USE"
+msgid "Use folder"
+msgstr "Fes servir la carpeta"
+
+#. The file explorer's hint bar: Start opens the folder in the system's file manager
+msgctxt "UI_EXPL_HINT_SYSTEM"
+msgid "File manager"
+msgstr "Gestor de fitxers"
+
+#. The file explorer's footer when a mod archive is picked
+msgctxt "UI_EXPL_NOTE_ZIP"
+msgid "A mod archive: a .zip, .rar or .7z file."
+msgstr "Un arxiu de mod: un fitxer .zip, .rar o .7z."
+
+#. The file explorer's footer when a mod folder is picked (romfs, exefs, plugin are folder names: not translated)
+msgctxt "UI_EXPL_NOTE_FOLDER"
+msgid "A mod's folder: the one with romfs, exefs or plugin inside."
+msgstr "La carpeta d'un mod: la que té romfs, exefs o plugin a dins."
+
+#. The file explorer's footer when the player's copy of the game is picked (exefs, romfs: folder names)
+msgctxt "UI_EXPL_NOTE_GAME"
+msgid ""
+"A .nup or .nx file, or the folder that holds exefs and romfs. It is read where it is and sent "
+"nowhere."
+msgstr ""
+"Un fitxer .nup o .nx, o la carpeta que conté exefs i romfs. Es llegeix on és i no s'envia enlloc."
+
+#. The file explorer's footer when a mod's files are shown
+msgctxt "UI_EXPL_NOTE_CONTENT"
+msgid "This mod's files, as they are on your disk."
+msgstr "Els fitxers d'aquest mod, tal com són al teu disc."
+
+#. A mod's details: its version, as GameBanana gives it
+msgctxt "UI_MODS_VERSION"
+msgid "Version"
+msgstr "Versió"
+
+#. A mod's details: its GameBanana category (Tracks, Karts...)
+msgctxt "UI_MODS_CATEGORY"
+msgid "Category"
+msgstr "Categoria"
+
+#. A mod's details: the GameBanana file that was installed
+msgctxt "UI_MODS_INSTALLED_FILE"
+msgid "Installed file"
+msgstr "Fitxer instal·lat"
+
+#. A mod's details: the date it was installed
+msgctxt "UI_MODS_INSTALLED_ON"
+msgid "Installed on"
+msgstr "Instal·lat el"
+
+#. A mod's details: how many people liked it on GameBanana
+msgctxt "UI_MODS_LIKES"
+msgid "Likes"
+msgstr "M'agrada"
+
+#. A mod's details: how many times it was downloaded from GameBanana
+msgctxt "UI_MODS_DOWNLOADS"
+msgid "Downloads"
+msgstr "Baixades"
+
+#. A mod's details: how many times its GameBanana page was seen
+msgctxt "UI_MODS_VIEWS"
+msgid "Views"
+msgstr "Visites"
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr "Interfície"
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: "
+"try it and tell us what you think. Changes at once."
+msgstr ""
+"Clàssica és la pantalla d'inici i el menú de sempre. Nova és un disseny pensat per a comandament, "
+"encara en vista prèvia: prova-la i digues-nos què et sembla. S'aplica al moment."
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr "Clàssica"
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr "Nova (vista prèvia)"
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid ""
+"The colours and shapes of the new interface. A mod can bring its own theme (theme.ini, or a "
+"Base16 theme.yaml)."
+msgstr ""
+"Els colors i les formes de la interfície nova. Un mod pot portar el seu propi tema (theme.ini, o "
+"un theme.yaml de Base16)."
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr "Clar"
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr "Fosc"
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr "Contrast"
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr "Quant separa la interfície nova el text i les vores del fons."
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr "Baix"
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr "Normal"
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr "Alt"
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr "Més alt"
+
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "Fotogrames del menú"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr ""
+"Freqüència d'actualització del menú nou dins del joc mentre és obert, independent dels fotogrames "
+"del joc. «Com el joc» dibuixa el menú només quan el joc mostra un fotograma."
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "Com el joc"
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr "Prova la interfície nova"
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to "
+"this one at any time."
+msgstr ""
+"Una pantalla d'inici i un menú del joc nous, pensats per a comandament. És una vista prèvia: pots "
+"tornar a aquesta quan vulguis."
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr "Provar-la"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "Preparant els shaders"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "Carregant els shaders..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "Construint les biblioteques de shaders (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "Construint les canonades gràfiques (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"El primer inici i el primer després d'actualitzar el controlador construeixen els gràfics; els "
+"següents són més ràpids. Tancar la finestra és segur."

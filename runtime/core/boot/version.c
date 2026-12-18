@@ -70,6 +70,11 @@ static const RtVersion versions[] = {
         .aspect_first_lr = 0x460d44,
         .fov_entry_x = 24,   // main+0x45fba4: fmul s8, s0, s13, entry in x24
         .fov_half_v = 13,
+        .pane_matrix_fn = 0x168defc,   // 1.8.0's 17f89f0: its three callers, as there (#959)
+        .fpcam_set_view = 0x2e1c60,    // called by the chase camera main+0x2dfb04 at 2e0a78 and 2e0a98
+        .fpcam_kart_pos = 0x274,
+        .fpcam_shake_fn = 0x497414,     // called by the blender main+0x495f00 at 496c20
+        .fpcam_shake_clear = 0x7b2ff4,
         .ui_focus_fn = 0xce8564,
         .race_events = RACE_EVENTS(0x316e2a0, 0x3172538, 0x3177780, 0x316ac10, 0x316dfb0, 0x31697c0, 0x3169910,
                                    0x3174f08, 0x3176490, 0x316c268, 0x316f400, 0x316cf10, 0x3165fe0, 0x316e100),
@@ -98,6 +103,7 @@ static const RtVersion versions[] = {
         .random_ctor_lr = 0xbe9b78,
         .random_ctor2_lr = 0x16a0ef0,
         .ui_text_lr = 0x1805f20,
+        .ui_renderer_vtable = 0x36b1340,
         .fx_group_lr = 0x137f4c,    // main+0x137b40's (1.0.0's 14df10) bl to main+0x139570, which copies the view in
                                     // main+0x139aa0; its twin main+0x136f30 (return 13734c) draws the world's group 12
         .fx_group_frame = 1,        // the group as a mask (w4 = 1 << w3) in w22 of main+0x139570, saved by
@@ -111,6 +117,10 @@ static const RtVersion versions[] = {
         .display_value_reg = 12,
         .display_base_reg = 9,
         .pane_matrix_fn = 0x17f89f0,
+        .fpcam_set_view = 0x2f11b0,    // 1.0.0's 2e1c60; its chase camera 2eedf0 calls it at 2efc38 and 2efc54
+        .fpcam_kart_pos = 0x280,
+        .fpcam_shake_fn = 0x2937590,    // 1.0.0's 497414, called by the blender 4eb1c0 at 4ec4d0
+        .fpcam_shake_clear = 0x7ce480,
         .ui_focus_fn = 0x7fd810,
         .camera_service = 0x378ecb8,   // RELATIVE at main+0x36f4148; 9 functions load it
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,

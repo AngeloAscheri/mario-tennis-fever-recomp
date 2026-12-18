@@ -19,7 +19,7 @@ typedef struct { const char *name; uint64_t name_slot; int role; } RtRaceEvent;
 #define RT_RACE_HOST 0xe00   // patch page offset of race_scene.c's first host function, one every 0x10 (patches.c)
 
 typedef struct {
-    int number;                // RtGame.version: 100, 180
+    int number;                // RtGame.version: 100, 180, 190
     const char *display;       // as the game shows it (nn::oe::GetDisplayVersion): "1.0.0"
     int output_lines;          // the output height GraphicsSystem fixes in code at 16:9 (set output): 1440, 2160
     int final_at_screen;       // 1: the last pass draws the picture at the screen render's size into the window
@@ -40,6 +40,7 @@ typedef struct {
     uint64_t random_ctor_lr;   // sead::Random::Random, after its GetSystemTick call (set seed)
     uint64_t random_ctor2_lr;  // another Random constructor, the same
     uint64_t ui_text_lr;       // return address of the 2D text setup's projection getter call (set aspect)
+    uint64_t ui_renderer_vtable; // DrawInfo embedded in the UI renderer; its rendering layer supplies the viewport
     uint64_t fx_group_lr;      // the effect group draw's return from its call to the view copy's caller (set aspect,
                                // issue #425); 0: the screen effects keep the widened view
     uint8_t fx_group_frame;    // the frame record holding the draw group: 1 the view copy's, 2 its caller's
@@ -58,6 +59,13 @@ typedef struct {
     uint8_t display_value_reg, display_base_reg;
     uint64_t pane_matrix_fn;   // nn::ui2d's pane global-matrix builder (pane, draw info) (set aspect, host_pane_matrix);
                                // 0: its callers are not in the version's table
+    // set fpcam (core/boot/fpcam.c, MKW_FPCAM): the camera manager's view setter (manager, player, &mode, {eye, at,
+    // up}) the chase camera calls, and the kart's position in the kart object (its rotation is at +8 in all three);
+    // 0: no first-person camera
+    uint64_t fpcam_set_view;
+    uint16_t fpcam_kart_pos;
+    // the camera blender's shakes (x0, x1): the function that adds them and the one that clears them
+    uint64_t fpcam_shake_fn, fpcam_shake_clear;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;

@@ -146,6 +146,8 @@ typedef struct {
     uint32_t consumed, drops;
     uint8_t last_state;            // state at the previous mix (pause counter, audio_mixer.c)
     uint8_t dry;                   // started with no buffer at its index in the last block (audio_mixer.c, MKW_TRACE=audio)
+    uint8_t tag_cat;               // sound category of tag_addr (audio_tags.h): looked up again only when the buffer moves
+    uint64_t tag_addr;
     struct { int16_t history[2]; int32_t buffer; uint64_t at, address; } adpcm;   // DSP-ADPCM decode cursor (buffer slot and its address, next sample) and history
     float biquad_state[2][6][2];   // filter, channel: transposed direct-form II delays
 } ServerVoice;
@@ -158,7 +160,7 @@ typedef struct AudioRenderer {
     volatile int32_t running;
     uint32_t state, revision, time_limit, event;   // state 0 started, 1 stopped; event: writable handle
     float voice_drop;                              // SetVoiceDropParameter (stored only)
-    int logged;
+    int logged, held;                              // held: stopped while the game is suspended (render thread)
     uint64_t behavior_flags, elapsed_frames;
     uint64_t stop_released, empty_played, flushed, logged_released;
     ServerVoice *voices;

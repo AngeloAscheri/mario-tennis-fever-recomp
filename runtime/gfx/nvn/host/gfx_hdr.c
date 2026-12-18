@@ -91,6 +91,16 @@ int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
     return on;
 }
 
+// The start screen has no swapchain, so gfx_hdr_output says SDR there and the menu's HDR rows stayed greyed out: the
+// tone mapper could not be picked before the game ran (mkw-recomp, 28/11/2026, Windows with HDR on). Its window's
+// display answers as the game's will at Play, through the same query gfx_hdr_pick makes. mtf-recomp: and only for a
+// game that asks nn::vi for HDR, as gfx_hdr_pick (Tennis never does: 0 before it has asked).
+int gfx_hdr_expected(void *sdl_window) {
+    if (!strcmp(cfg_value("MKW_HDR"), "off") || !__atomic_load_n(&g_asked, __ATOMIC_ACQUIRE)) return 0;
+    float white, headroom;
+    return wsys_hdr_of(sdl_window, &white, &headroom) != 0;
+}
+
 int gfx_hdr_cfg_changed(void) {
     return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0 || __atomic_load_n(&g_asked, __ATOMIC_ACQUIRE) != g_made_asked;
 }
@@ -123,8 +133,8 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
         else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
         else if (!g_made_asked) rt_log("gfx: SDR output: the game has not asked for the display's HDR status (it draws SDR)");
         else if (sys == 0) rt_log("gfx: SDR output: the display is not in HDR");
-        else rt_log("gfx: SDR output: the display offers no HDR10 format%s", vk_ctx()->has_colorspace ? "" :
-                    " (no VK_EXT_swapchain_colorspace)");
+        else rt_log("gfx: SDR output: the display offers no HDR10 format (%u surface formats)%s", n,
+                    vk_ctx()->has_colorspace ? "" : " (no VK_EXT_swapchain_colorspace)");
     }
     __atomic_store_n(&g_on, found, __ATOMIC_RELEASE);
     remember_system();

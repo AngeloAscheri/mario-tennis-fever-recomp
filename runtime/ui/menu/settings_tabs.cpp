@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
@@ -13,6 +15,8 @@
 #include "ui/menu/option_rows.h"
 #include "ui/glyphs/glyphs.h"
 #include "ui/menu/settings_tabs.h"
+#include "ui/menu/wheel_page.h"
+#include "ui/shell/host/shell_themes.h"
 #include "ui/launcher/libs_fetch.h"
 #include "plugin/plugin.h"
 
@@ -20,6 +24,7 @@ extern "C" {
 #include "cfg.h"
 #include "fs.h"
 #include "gfx.h"
+#include "hacks.h"
 #include "input.h"
 #include "input_map.h"
 #include "platform/platform.h"
@@ -64,7 +69,7 @@ void settings_list_gpus(VkInstance inst) {
 
 // Window sizes: the common 16:9 sizes that fit the monitor, the 1920x1080 default and the current size.
 static const int kSizes[][2] = {{1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800},
-                                {3840, 2160}};
+                                {3840, 2160}, {5120, 2880}};
 enum { MAX_SIZES = sizeof kSizes / sizeof *kSizes + 1 };
 
 static void row_window_size(void) {
@@ -110,17 +115,21 @@ static void row_gpu(void) {
 }
 
 // The game language: one entry per language MKW ships (romfs/Mals: a Switch code that names it), each under its
-// own name.
+// own name, the regional variants too (EUen, CAfr, USes: discussion #1291). The value must be the code the game matches
+// its texts by: a region tag (zh-CN, zh-TW) names no text set and the game falls back to Japanese.
 static void row_game_lang(void) {
     static const struct { const char *code; UiTextId name; } langs[] = {
-        {"en-US", UI_MENU_LANGNAME_EN}, {"ja", UI_MENU_LANGNAME_JA}, {"fr", UI_MENU_LANGNAME_FR},
-        {"de", UI_MENU_LANGNAME_DE}, {"it", UI_MENU_LANGNAME_IT}, {"es", UI_MENU_LANGNAME_ES},
+        {"en-US", UI_MENU_LANGNAME_EN}, {"en-GB", UI_MENU_LANGNAME_EN_GB}, {"ja", UI_MENU_LANGNAME_JA},
+        {"fr", UI_MENU_LANGNAME_FR}, {"fr-CA", UI_MENU_LANGNAME_FR_CA}, {"de", UI_MENU_LANGNAME_DE},
+        {"it", UI_MENU_LANGNAME_IT}, {"es", UI_MENU_LANGNAME_ES}, {"es-419", UI_MENU_LANGNAME_ES_419},
         {"nl", UI_MENU_LANGNAME_NL}, {"pt", UI_MENU_LANGNAME_PT}, {"pt-BR", UI_MENU_LANGNAME_PT_BR},
         {"ru", UI_MENU_LANGNAME_RU},
-        {"zh-CN", UI_MENU_LANGNAME_ZH_HANS}, {"zh-TW", UI_MENU_LANGNAME_ZH_HANT}, {"ko", UI_MENU_LANGNAME_KO},
+        {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS}, {"zh-Hant", UI_MENU_LANGNAME_ZH_HANT}, {"ko", UI_MENU_LANGNAME_KO},
         // ours, rebuilt over the game's Spanish and British English (tools/i18n/game_texts.py)
         {"ca", UI_MENU_LANGNAME_CA}, {"gl", UI_MENU_LANGNAME_GL}, {"eu", UI_MENU_LANGNAME_EU},
-        {"tr", UI_MENU_LANGNAME_TR},
+        {"tr", UI_MENU_LANGNAME_TR}, {"vi", UI_MENU_LANGNAME_VI}, {"uk", UI_MENU_LANGNAME_UK},
+        {"id", UI_MENU_LANGNAME_ID},
+        {"ar", UI_MENU_LANGNAME_AR}, {"hi", UI_MENU_LANGNAME_HI},
         // added by updates (Polish 1.5.0, Thai 1.7.0): listed only when this copy of the game ships them
         {"pl", UI_MENU_LANGNAME_PL}, {"th", UI_MENU_LANGNAME_TH},
     };
@@ -133,7 +142,7 @@ static void row_game_lang(void) {
     names[0] = menu_text(UI_MENU_GAME_LANG_AUTO);
     const char *now = cfg_value("MKW_LANG");
     int cur = *now ? -1 : 0;
-    // Prefer a dedicated row over a shared UI catalog. Aliases such as en-GB still show their language.
+    // Prefer a dedicated row over a shared UI catalog. Aliases such as zh-CN still show their language.
     int i = 1;
     for (const auto &l : langs) {
         if ((!strcmp(l.code, "pl") || !strcmp(l.code, "th")) && !romfs_has_language(l.code)) continue;
@@ -169,6 +178,11 @@ static const char *present_note(void) {
 // ---- the tabs
 static void hdr_rows(void);   // after the HDR row, below
 
+// Turbo, its speed, Same randomness and Freeze greyed out while a plugin locks the hacks (core/hacks/lock.c)
+static void locked_next(void) {
+    if (hacks_locked()) opt_disable_next(UI_MENU_HACKS_LOCKED);
+}
+
 // The window and the picture's shape on it.
 static void tab_screen(float scale) {
     opt_begin("##screen", scale);
@@ -190,6 +204,11 @@ static void tab_screen(float scale) {
         const char *names[2] = {menu_text(UI_MENU_HUD_POSITION_16X9), menu_text(UI_MENU_HUD_POSITION_EDGES)};
         opt_choice_list("MKW_HUD_POSITION", UI_MENU_HUD_POSITION, vals, names, 2, UI_MENU_HUD_POSITION_DESC);
     }
+    opt_toggle("MKW_FPCAM", UI_MENU_FPCAM, UI_MENU_FPCAM_DESC);   // core/boot/fpcam.c, live; also its key (menu_fpcam_key)
+    opt_toggle("MKW_FPCAM_SHAKE", UI_MENU_FPCAM_SHAKE, UI_MENU_FPCAM_SHAKE_DESC);   // fpcam.c, live
+    opt_slider("MKW_FPCAM_HEIGHT", UI_MENU_FPCAM_HEIGHT, 0, 250, UI_MENU_FPCAM_HEIGHT_DESC, 5, "%.0f cm");
+    opt_slider("MKW_FPCAM_AHEAD", UI_MENU_FPCAM_AHEAD, -150, 150, UI_MENU_FPCAM_AHEAD_DESC, 5, "%.0f cm");
+    opt_slider("MKW_FPCAM_PITCH", UI_MENU_FPCAM_PITCH, -45, 20, UI_MENU_FPCAM_PITCH_DESC, 1, "%.0f°");
     {   // the game's own HDR picture on an HDR display (gfx/nvn/host/gfx_hdr.c), live
         static const char *const vals[] = {"auto", "off"};
         const char *names[2] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_PERF_OFF)};
@@ -204,9 +223,12 @@ static void tab_screen(float scale) {
 // The HDR rows after HDR: the tone mapper (gfx_shader.c; its programs come from tools/shaders/renodx.py, so without
 // them the row is greyed out) and the peak and paper white the game is told (gfx_hdr.c), all only while HDR is on, and
 // the two values only with PsychoV35 (with the game's curve the console's system values hold).
+static void *g_hdr_window;   // the start screen's window, NULL in the game (settings_hdr_window)
+void settings_hdr_window(void *sdl_window) { g_hdr_window = sdl_window; }
+
 static void hdr_rows(void) {
     uint16_t peak, white;
-    const bool on = gfx_hdr_output(&peak, &white) != 0;
+    const bool on = gfx_hdr_output(&peak, &white) != 0 || (g_hdr_window && gfx_hdr_expected(g_hdr_window));
     {
         static const char *const vals[] = {"vanilla", "psychov"};
         const char *names[2] = {menu_text(UI_MENU_HDR_TONEMAP_VANILLA), menu_text(UI_MENU_HDR_TONEMAP_PSYCHOV)};
@@ -345,27 +367,38 @@ static void engine_note(int state) {
     else if (state == 2) opt_text(UI_MENU_NOT_AVAILABLE, true);
 }
 
-// The libraries the upscaler, the frame generation engine and RenHDrum picked now need (tools/prepare/libs.tsv's
-// features), fetched beside the program when that pick changes (ui/launcher/libs_fetch.cpp): players had to download
-// and copy them by hand. Windows only, where the runtime loads them; DLSS only for an NVIDIA card, its licence's
-// condition.
-static void libs_sync(void) {
-#ifdef _WIN32
-    bool nv = g_gpu_n <= 0 || g_gpu_nvidia[gpu_index()];   // no list yet: the runtime still says when it cannot run
-    const char *t = cfg_value("MKW_TEMPORAL"), *e = cfg_value("MKW_FG_ENGINE");
-    bool fg = strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0;
-    char want[64] = "";
-    auto add = [&](const char *f) { snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s", *want ? "," : "", f); };
+// The libraries the upscaler t, the frame generation engine e (fg: on) and RenHDrum picked now need
+// (tools/prepare/libs.tsv's features, comma-separated into want). DLSS only for an NVIDIA card (nv), its licence's
+// condition. On Linux (windows false) only DLSS and its frame generation: FSR 3.1 has no Linux library, RenHDrum
+// publishes no .so, and FSR 4's is the player's own (AMD publishes none). FSR 4 on Windows takes FSR 3.1's files: AMD's
+// SDK 2.4.0 library holds both.
+static void libs_wanted(char *want, size_t cap, bool nv, const char *t, bool fg, const char *e, bool renhdrum,
+                        bool windows) {
+    auto add = [&](const char *f) { snprintf(want + strlen(want), cap - strlen(want), "%s%s", *want ? "," : "", f); };
     if (nv && !strcmp(t, "dlss")) add("dlss");
-    if (!strcmp(t, "fsr3")) add("fsr3");
     if (fg && nv && !strcmp(e, "dlss")) add("dlssg");
+    if (!windows) return;
+    if (!strcmp(t, "fsr3") || !strcmp(t, "fsr4")) add("fsr3");
     if (fg && !strcmp(e, "fsr3")) add("fsr3,fsr3fg");
-    if (!strcmp(cfg_value("MKW_RENHDRUM"), "1")) add("renhdrum");
+    if (renhdrum) add("renhdrum");
+}
+
+// libs_wanted's, fetched beside the program (on Linux into the game folder) when that pick changes
+// (ui/launcher/libs_fetch.cpp): players had to download and copy them by hand.
+static void libs_sync(void) {
+    bool nv = g_gpu_n <= 0 || g_gpu_nvidia[gpu_index()];   // no list yet: the runtime still says when it cannot run
+#ifdef _WIN32
+    const bool windows = true;
+#else
+    const bool windows = false;
+#endif
+    char want[64] = "";
+    libs_wanted(want, sizeof want, nv, cfg_value("MKW_TEMPORAL"), strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0,
+                cfg_value("MKW_FG_ENGINE"), !strcmp(cfg_value("MKW_RENHDRUM"), "1"), windows);
     static char last[64];
     if (!strcmp(want, last)) return;
     snprintf(last, sizeof last, "%s", want);
     if (*want) libs_fetch_start(want);
-#endif
 }
 
 // engine_note, or what the download of feature (name: the engine's) is doing: its progress, its failure, or that the
@@ -385,6 +418,55 @@ static void libs_note(const char *feature, const char *name, int state) {
         snprintf(text, sizeof text, menu_text(UI_MENU_LIB_READY), name);
         opt_text(text, true);
     } else engine_note(state);
+}
+
+// The note under the upscaler row for the engine t picked: its library's download, or what vk_tmp_menu_state says
+// (state, engine_note). FSR 4 on Windows shows the download of FSR 3.1's files under its own name. no_library: Linux's
+// FSR 4 without its library, which AMD does not publish: where one goes, read at the next start.
+static void temporal_note(const char *t, const char *const names[4], int state, bool no_library) {
+    bool fsr4 = !strcmp(t, "fsr4"), dlss = !strcmp(t, "dlss");
+    if (fsr4 && no_library) {
+        opt_text(UI_MENU_FSR4_LINUX_LIBRARY, true);
+        return;
+    }
+    libs_note(dlss ? "dlss" : "fsr3", names[dlss ? 1 : fsr4 ? 3 : 2], state);
+}
+
+// DLSS, FSR 3.1 or FSR 4 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live
+#ifndef _WIN32
+// Whether fsr4's library is nowhere it is looked for (Linux), looked up again only when a setting changes: the row
+// asked on every frame of the open menu, one or two access() calls each (review of #1173). Picking fsr4 or setting
+// MKW_FSR4_LIBRARY moves cfg_version; a file put in place with the menu open shows at the next change of any row.
+static bool fsr4_library_missing(void) {
+    static unsigned seen;
+    static bool looked, missing;
+    unsigned v = cfg_version();
+    if (!looked || v != seen) {
+        char path[4096];
+        missing = !vk_tmp_fsr4_library_path(path, sizeof path);
+        looked = true, seen = v;
+    }
+    return missing;
+}
+#endif
+
+static void row_temporal(void) {
+    static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4"};
+    const char *names[4] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
+    opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 4, UI_MENU_TEMPORAL_DESC);
+    libs_sync();
+    const char *t = cfg_value("MKW_TEMPORAL");
+    bool no_library = false;   // Windows: FSR 4 is in AMD's own library, fetched with FSR 3.1's files
+#ifndef _WIN32
+    no_library = !strcmp(t, "fsr4") && fsr4_library_missing();
+#endif
+    temporal_note(t, names, vk_tmp_menu_state("MKW_TEMPORAL"), no_library);
+}
+
+// The quality row's 100 % entry for the upscaler t picked, by the name its maker gives the mode: NVIDIA's DLAA; AMD's
+// "Native AA" for FSR 3.1 and FSR 4 (FSR's quality modes, AMD's documentation). No engine picked: the text it had.
+static UiTextId native_quality_label(const char *t) {
+    return !strcmp(t, "fsr3") || !strcmp(t, "fsr4") ? UI_MENU_TQ_NATIVE_AA : UI_MENU_TQ_NATIVE;
 }
 
 static void tab_graphics(float scale) {
@@ -407,24 +489,21 @@ static void tab_graphics(float scale) {
     opt_indent(false);
     opt_group(UI_MENU_GROUP_RESOLUTION);
     {   // the game's internal render resolution (sdk/fs/romfs_res.c), read at start
-        static const char *const vals[] = {"original", "540", "720", "900", "1080", "1440", "2160"};   // 2160: issue #55
-        const char *names[7] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "540p", "720p", "900p", "1080p", "1440p", "2160p"};
-        opt_choice_list("MKW_RESOLUTION", UI_MENU_RESOLUTION, vals, names, 7, UI_MENU_RESOLUTION_DESC);
+        static const char *const vals[] = {"original", "540", "720", "900", "1080", "1440", "2160", "2880"};   // 2160: issue #55
+        const char *names[] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "540p", "720p", "900p", "1080p", "1440p", "2160p", "2880p (5K)"};
+        opt_choice_list("MKW_RESOLUTION", UI_MENU_RESOLUTION, vals, names, sizeof(vals) / sizeof(vals[0]), UI_MENU_RESOLUTION_DESC);
+        // #880: on a 4 GB card at 1080 lines the driver counted 5380 MiB in a race (w880a, 1050 Ti); FSR 3.1's
+        // upscaling and frame generation were 65 and 105 of it, so the note goes here, not under those engines
+        if (vk_vram_full()) opt_text(UI_MENU_VRAM_FULL, true);
     }
     static const UiTextId up[] = {UI_MENU_UPSCALER_FSR, UI_MENU_UPSCALER_BILINEAR};
     opt_choice("MKW_UPSCALER", UI_MENU_UPSCALER, up, 2, UI_MENU_UPSCALER_DESC);
     if (strcmp(cfg_value("MKW_UPSCALER"), "fsr")) opt_disable_next(UI_MENU_SHARPNESS_FSR_ONLY);   // FSR's own pass
     opt_slider("MKW_SHARPNESS", UI_MENU_SHARPNESS, 0, 100, UI_MENU_SHARPNESS_DESC, 5, "%.0f %%");
-    {   // DLSS or FSR 3.1 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c): the engine live, the quality
-        // at the next start
-        static const char *const vals[] = {"off", "dlss", "fsr3"};
-        const char *names[3] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1"};
-        opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 3, UI_MENU_TEMPORAL_DESC);
-        libs_sync();
-        bool dlss = !strcmp(cfg_value("MKW_TEMPORAL"), "dlss");
-        libs_note(dlss ? "dlss" : "fsr3", names[dlss ? 1 : 2], vk_tmp_menu_state("MKW_TEMPORAL"));
+    {   // the upscaler: the engine live, the quality at the next start
+        row_temporal();
         static const char *const qv[] = {"native", "quality", "balanced", "performance", "ultra"};
-        const char *qn[5] = {menu_text(UI_MENU_TQ_NATIVE), menu_text(UI_MENU_TQ_QUALITY), menu_text(UI_MENU_TQ_BALANCED),
+        const char *qn[5] = {menu_text(native_quality_label(cfg_value("MKW_TEMPORAL"))), menu_text(UI_MENU_TQ_QUALITY), menu_text(UI_MENU_TQ_BALANCED),
                               menu_text(UI_MENU_TQ_PERFORMANCE), menu_text(UI_MENU_TQ_ULTRA)};
         opt_choice_list("MKW_TEMPORAL_QUALITY", UI_MENU_TEMPORAL_QUALITY, qv, qn, 5, UI_MENU_TEMPORAL_QUALITY_DESC);
         static const char *const pv[] = {"default", "j", "k", "l", "m"};
@@ -441,6 +520,8 @@ static void tab_graphics(float scale) {
     {   // the game's present interval (core/boot/game.c), live; "game" (its own 1-2 choice) is for A/B only
         static const char *const vals[] = {"auto", "60", "30", "20", "15"};
         const char *names[5] = {menu_text(UI_MENU_FPS_AUTO), "60", "30", "20", "15"};
+        // automatic while a plugin holds the hacks' lock, whatever the row says (core/boot/game.c fps_setting)
+        if (hacks_locked()) opt_disable_next(UI_MENU_FPS_LOCKED);
         opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, 5, UI_MENU_FPS_DESC);
     }
     // mtf-recomp: no Logic rate row: it needs the game code's logichz patch set (core/boot/patches.c logic_hz_set),
@@ -466,8 +547,17 @@ static void tab_graphics(float scale) {
         opt_choice_list("MKW_REFLEX", UI_MENU_REFLEX, vals, names, 3, UI_MENU_REFLEX_DESC);
         engine_note(vk_rfx_menu_state());
     }
+    {   // AMD Anti-Lag 2 (gfx/vk/device/vk_antilag.c): after a restart the first time, then live
+        static const char *const vals[] = {"off", "on"};
+        const char *names[2] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_ON)};
+        opt_choice_list("MKW_ANTILAG", UI_MENU_ANTILAG, vals, names, 2, UI_MENU_ANTILAG_DESC);
+        engine_note(vk_al_menu_state());
+    }
     opt_toggle("MKW_VRR", UI_MENU_VRR, UI_MENU_VRR_DESC);   // gfx/vk/device/vk_framegen.c fits, live
     opt_toggle("MKW_LOW_LATENCY", UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC);   // core/boot/frame_jit.c, live
+#ifndef _WIN32
+    opt_toggle("MKW_POWER_PROFILE", UI_MENU_POWER_PROFILE, UI_MENU_POWER_PROFILE_DESC);   // core/boot/power_hold.c, live
+#endif
     static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
     opt_choice("MKW_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
     opt_end();
@@ -476,13 +566,23 @@ static void tab_graphics(float scale) {
 static void tab_sound(float scale) {
     opt_begin("##sound", scale);
     opt_slider("MKW_VOLUME", UI_MENU_VOLUME, 0, 100, UI_MENU_VOLUME_DESC, 5, "%.0f %%");
+    // each sound by the file it was read from (audio/audio_tags.c), live like the master volume
+    opt_slider("MKW_MUSIC_VOLUME", UI_MENU_MUSIC_VOLUME, 0, 100, UI_MENU_MUSIC_VOLUME_DESC, 5, "%.0f %%");
+    opt_slider("MKW_EFFECTS_VOLUME", UI_MENU_EFFECTS_VOLUME, 0, 100, UI_MENU_EFFECTS_VOLUME_DESC, 5, "%.0f %%");
+    opt_slider("MKW_VOICE_VOLUME", UI_MENU_VOICE_VOLUME, 0, 100, UI_MENU_VOICE_VOLUME_DESC, 5, "%.0f %%");
     {   // the game's 5.1 mix on a 6-channel output (audio/audio_mixer.c audio_output_channels), at the next start
         static const char *const vals[] = {"auto", "2", "6"};
         const char *names[3] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_SPEAKERS_STEREO),
                                 menu_text(UI_MENU_SPEAKERS_51)};
         opt_choice_list("MKW_AUDIO_CHANNELS", UI_MENU_SPEAKERS, vals, names, 3, UI_MENU_SPEAKERS_DESC);
     }
+    {   // the title screen's theme (sdk/fs/romfs_music.c, discussion #790), at the next start
+        static const char *const vals[] = {"original", "random"};
+        const char *names[2] = {menu_text(UI_MENU_TITLE_MUSIC_ORIGINAL), menu_text(UI_MENU_TITLE_MUSIC_RANDOM)};
+        opt_choice_list("MKW_TITLE_MUSIC", UI_MENU_TITLE_MUSIC, vals, names, 2, UI_MENU_TITLE_MUSIC_DESC);
+    }
     opt_toggle("MKW_BACKGROUND_MUTE", UI_MENU_BACKGROUND_MUTE, UI_MENU_BACKGROUND_MUTE_DESC);   // audio/audio_mixer.c
+    opt_toggle("MKW_MUTE", UI_MENU_MUTE, UI_MENU_MUTE_DESC);   // also the Mute Toggle key (Controls tab, menu_mute_key)
     opt_end();
 }
 
@@ -547,6 +647,8 @@ static void tab_controls(float scale) {
     static const UiTextId shortcut[] = {UI_MENU_SHORTCUT_MINUS_PLUS, UI_MENU_SHORTCUT_GUIDE};
     opt_choice("MKW_MENU_SHORTCUT", UI_MENU_MENU_SHORTCUT, shortcut, 2, UI_MENU_MENU_SHORTCUT_DESC, nullptr,
                shortcut_guide_note());
+    opt_toggle("MKW_MENU_TOUCHPAD", UI_MENU_MENU_TOUCHPAD, UI_MENU_MENU_TOUCHPAD_DESC);   // input.c, live
+    opt_toggle("MKW_MENU_ESC", UI_MENU_MENU_ESC, UI_MENU_MENU_ESC_DESC);   // menu_sdl.cpp, live
     opt_toggle("MKW_MOTION", UI_MENU_MOTION, UI_MENU_MOTION_DESC);
     opt_slider("MKW_RUMBLE_STRENGTH", UI_MENU_RUMBLE_STRENGTH, 0, 300, UI_MENU_RUMBLE_STRENGTH_DESC, 10, "%.0f %%");
     opt_slider("MKW_RUMBLE_CURVE", UI_MENU_RUMBLE_CURVE, 0.2f, 1.5f, UI_MENU_RUMBLE_CURVE_DESC, 0.05f, "%.2f");
@@ -559,9 +661,14 @@ static void tab_controls(float scale) {
 #endif
     opt_toggle("MKW_SWITCH2", UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC);   // input/switch2.c, at the next start
     opt_toggle("MKW_DSU", UI_MENU_DSU, UI_MENU_DSU_DESC);   // input/dsu.c, live
+    opt_toggle("MKW_JOYCON_COMBINE", UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC);   // gfx_window_sdl.c, at the next start
+    opt_toggle("MKW_PAD_P2", UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC);   // input.c, live
     opt_slider("MKW_STICK_DEADZONE", UI_MENU_STICK_DEADZONE, 0, 40, UI_MENU_STICK_DEADZONE_DESC, 1, "%.0f %%");   // input.c
     opt_toggle("MKW_KEYBOARD_MOUSE", UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC);   // input.c, live
     opt_slider("MKW_MOUSE_SENS", UI_MENU_MOUSE_SENS, 0, 10, UI_MENU_MOUSE_SENS_DESC, 0.1f, "%.1f");
+    opt_toggle("MKW_TOUCH", UI_MENU_TOUCH, UI_MENU_TOUCH_DESC);   // input/input_touch.c, live
+    opt_toggle("MKW_MOUSE_TOUCH", UI_MENU_MOUSE_TOUCH, UI_MENU_MOUSE_TOUCH_DESC);   // input_sdl.c, live
+    wheel_rows();   // wheel_page.cpp: only while a racing wheel is connected
     binds_rows(scale);
     opt_end();
     binds_after_page();
@@ -596,7 +703,7 @@ static void tab_general(float scale) {
         UI_MENU_LANGNAME_PT, UI_MENU_LANGNAME_PT_BR, UI_MENU_LANGNAME_RU, UI_MENU_LANGNAME_ZH_HANS,
         UI_MENU_LANGNAME_ZH_HANT, UI_MENU_LANGNAME_KO, UI_MENU_LANGNAME_ES_419, UI_MENU_LANGNAME_CA,
         UI_MENU_LANGNAME_GL, UI_MENU_LANGNAME_EU, UI_MENU_LANGNAME_PL, UI_MENU_LANGNAME_TR, UI_MENU_LANGNAME_UK,
-        UI_MENU_LANGNAME_TH,
+        UI_MENU_LANGNAME_TH, UI_MENU_LANGNAME_VI, UI_MENU_LANGNAME_ID, UI_MENU_LANGNAME_AR, UI_MENU_LANGNAME_HI,
     };
     opt_choice("MKW_MENU_LANG", UI_MENU_MENU_LANG, langs, sizeof langs / sizeof *langs, UI_MENU_MENU_LANG_DESC);
     // mtf-recomp: no LAN play rows: they need the lan patch set of Mario Kart World's patches (sdk/ov/ov_socket.c)
@@ -604,6 +711,25 @@ static void tab_general(float scale) {
     opt_toggle("MKW_UPDATE_CHECK", UI_MENU_UPDATE_CHECK, UI_MENU_UPDATE_CHECK_DESC);   // ui/launcher/launcher_update.cpp
     static const UiTextId start[] = {UI_MENU_AUTO, UI_MENU_START_ALWAYS, UI_MENU_START_SKIP};
     opt_choice("MKW_START_SCREEN", UI_MENU_START_SCREEN, start, 3, UI_MENU_START_SCREEN_DESC);   // launcher.cpp console_start
+    // the start screen and menu (cfg.c [ui] shell: classic|native; shell.h shell_switch_wanted: a start screen starts
+    // again on the other at once, the in-game menu is the other from the next frame), and the new one's look
+    // (ui/shell/host/shell_look.cpp, live), shown while the new one is chosen
+    static const UiTextId shell[] = {UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE};
+    opt_choice("MKW_SHELL", UI_MENU_SHELL, shell, 2, UI_MENU_SHELL_DESC);
+    if (!strcmp(cfg_value("MKW_SHELL"), "native")) {
+        // the built-in two, then every mod with a theme of its own (mods/<folder>/theme.ini or theme.yaml)
+        const std::vector<shell::ThemeChoice> &mods = shell::ModThemes();
+        const int n = static_cast<int>(std::min<size_t>(mods.size(), 62)) + 2;
+        const char *vals[64] = {"light", "dark"}, *names[64] = {menu_text(UI_MENU_THEME_LIGHT), menu_text(UI_MENU_THEME_DARK)};
+        for (int i = 2; i < n; i++) vals[i] = mods[i - 2].value.c_str(), names[i] = mods[i - 2].name.c_str();
+        opt_choice_list("MKW_UI_THEME", UI_MENU_UI_THEME, vals, names, n, UI_MENU_UI_THEME_DESC, -1);
+        static const UiTextId contrast[] = {UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH,
+                                            UI_MENU_CONTRAST_HIGHER};
+        opt_choice("MKW_UI_CONTRAST", UI_MENU_UI_CONTRAST, contrast, 4, UI_MENU_UI_CONTRAST_DESC);
+        static const char *const mfps_vals[] = {"game", "30", "60"};
+        const char *mfps_names[3] = {menu_text(UI_MENU_MENU_FPS_GAME), "30 fps", "60 fps"};
+        opt_choice_list("MKW_MENU_FPS", UI_MENU_MENU_FPS, mfps_vals, mfps_names, 3, UI_MENU_MENU_FPS_DESC, -1);
+    }
     // mtf-recomp: no Discord status row: without a Discord application of the port's own (MKW_DISCORD_APP) it shows
     // nothing (core/presence/presence.c)
     (void)UI_MENU_DISCORD, (void)UI_MENU_DISCORD_DESC;
@@ -669,7 +795,10 @@ static void tab_advanced(float scale) {
     static const UiTextId preempt[] = {UI_MENU_PREEMPT_OFF, UI_MENU_PREEMPT_ON, UI_MENU_PREEMPT_INHERIT};   // 0|1|2
     opt_choice("MKW_ASYNC_PREEMPT", UI_MENU_ASYNC_PREEMPT, preempt, 3, UI_MENU_ASYNC_PREEMPT_DESC);
     opt_toggle("MKW_REPLAY_ASYNC", UI_MENU_REPLAY_ASYNC, UI_MENU_REPLAY_ASYNC_DESC);
-    opt_toggle("MKW_FREE_CORES", UI_MENU_FREE_CORES, UI_MENU_FREE_CORES_DESC);
+    // "Virtual core gate": on is MKW_FREE_CORES=0. Shown straight, the row read off at the default and its "on" turned
+    // the gate off, where the game crashes in its first frames (kernel_cores.c; 28/11/2026, 1.8.0 on Windows: a
+    // null read at main+0x17f68a0 on every start with free_cores = 1).
+    opt_toggle("MKW_FREE_CORES", UI_MENU_FREE_CORES, UI_MENU_FREE_CORES_DESC, true);
     opt_toggle("MKW_TIMER_1MS", UI_MENU_TIMER_1MS, UI_MENU_TIMER_1MS_DESC);
 
     opt_group(UI_MENU_GROUP_SHADERS);
@@ -728,6 +857,10 @@ static void tab_advanced(float scale) {
     }
     bool ask = opt_button("##reset", UI_MENU_RESET, UI_MENU_RESET_DESC);
     opt_end();
+    if (opt_sinking()) {   // a plugin's page asks the player itself, then settings_confirm_reset
+        if (ask) opt_sink_refuse();
+        return;
+    }
     if (ask) ImGui::OpenPopup("##reset_confirm");   // at the level BeginPopupModal looks it up
 
     // the confirmation, over the menu; Cancel has the cursor first
@@ -765,10 +898,16 @@ static void tab_hacks(float scale) {
     opt_text(UI_MENU_HACKS_WARNING, true);
     // the first four values; "until" is the run scripts' (core/hacks/turbo.c)
     static const UiTextId turbo[] = {UI_MENU_OFF, UI_MENU_TURBO_HOLD, UI_MENU_TURBO_TOGGLE, UI_MENU_ON};
+    locked_next();
     opt_choice("MKW_TURBO", UI_MENU_TURBO, turbo, 4, UI_MENU_TURBO_DESC);
+    locked_next();
     opt_slider("MKW_TURBO_SPEED", UI_MENU_TURBO_SPEED, 2, 8, UI_MENU_TURBO_SPEED_DESC, 1, "x%.0f");
     row_set_or_not("MKW_SEED", UI_MENU_SEED, UI_MENU_SEED_DESC, "1");
     opt_toggle("MKW_FREEZE_KEYS", UI_MENU_FREEZE_KEYS, UI_MENU_FREEZE_KEYS_DESC);
+    // turbo's and freeze's keys on the controller, for Steam's Gaming Mode (input/input_map.c input_hack_gate)
+    static const UiTextId pad[] = {UI_MENU_OFF, UI_MENU_HACK_PAD_MINUS, UI_MENU_HACK_PAD_LSTICK};
+    locked_next();
+    opt_choice("MKW_HACK_PAD", UI_MENU_HACK_PAD, pad, 3, UI_MENU_HACK_PAD_DESC);
     // mtf-recomp: not offered for Tennis. Skip movies presses A over Mario Kart's cup intros (*Op.webm), unlock all
     // edits Mario Kart's account.sav, quick race and the classic Grand Prix and VS script and rewrite its races: on
     // Tennis they would do nothing or touch files that are not Tennis's (core/hacks/README.md)
@@ -872,3 +1011,27 @@ void settings_tabs(float scale, float bottom) {
 void settings_tabs_done(void) {
     if (g_tab != TAB_ADVANCED) g_modal = false;
 }
+
+// ---- the core tabs replayed into a recorder (plugin API 6: plugin/plugin_overlay.cpp)
+int settings_tab_count(void) { return TAB_COUNT; }
+
+const char *settings_tab_name(int tab) { return tab >= 0 && tab < TAB_COUNT ? menu_text(kTabNames[tab]) : nullptr; }
+
+int settings_tab_record(int tab, OptSink *sink) {
+    if (tab < 0 || tab >= TAB_COUNT || opt_sinking()) return -1;
+    if (tab >= TAB_ADVANCED) sink->flags |= MKW_SETF_DIM;   // drawn dim in the menu's tab bar
+    opt_sink_begin(sink);
+    switch (tab) {
+    case TAB_SCREEN: tab_screen(1); break;
+    case TAB_GRAPHICS: tab_graphics(1); break;
+    case TAB_SOUND: tab_sound(1); break;
+    case TAB_CONTROLS: tab_controls(1); break;
+    case TAB_GENERAL: tab_general(1); break;
+    case TAB_ADVANCED: tab_advanced(1); break;
+    case TAB_HACKS: tab_hacks(1); break;
+    }
+    opt_sink_end();
+    return 0;
+}
+
+void settings_confirm_reset(void) { reset_all(); }

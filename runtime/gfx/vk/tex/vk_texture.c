@@ -1,7 +1,8 @@
 // Vulkan textures of the graphics layer: a VkImage cache keyed by storage
 // GPU address plus descriptor, uploads through staging buffers with block-linear deswizzle and ASTC decode (vk_astc.c),
 // re-uploads when page write generations (vk_memory.c) show the storage written, ReadTexels / WriteTexels, the texture
-// and sampler descriptor slots, and VkSamplers. The cache state lives here; the parts, sharing vk_tex_internal.h:
+// and sampler descriptor slots, and VkSamplers. Image-cache state lives here under tex_lock; slot tables under
+// slots_lock (vk_tex_slots.c). Lock order: tex_lock → slots_lock → view_lock. The parts, sharing vk_tex_internal.h:
 // vk_tex_image.c (images, released entries), vk_tex_upload.c, vk_tex_alias.c (aliases, GPU writes into mirrored
 // storage), vk_tex_slots.c (descriptor slots, samplers) and vk_tex_texel.c (ReadTexels / WriteTexels, CPU reads).
 //
@@ -32,15 +33,17 @@
 #include "vk_tex_internal.h"
 #include "platform/platform.h"
 
-PlatRMutex tex_lock;
+PlatMutex tex_lock = PLAT_MUTEX_INIT;     // before slots_lock and view_lock when those are held too
+PlatMutex slots_lock = PLAT_MUTEX_INIT;   // after tex_lock, before view_lock
+_Thread_local int tex_excl_depth, tex_shared_depth;
 PlatOnce tex_once = PLAT_ONCE_INIT;
 nvn_hmap by_key = {.klen = sizeof(TexKey)};
 nvn_hmap by_addr = {.klen = 8};
-TexSlot *tslots;
+TexSlot *tslots;   // under slots_lock
 int ntslots;
-SampSlot *sslots;
+SampSlot *sslots;   // under slots_lock
 int nsslots;
-nvn_hmap samplers = {.klen = sizeof(samp_par)};
+nvn_hmap samplers = {.klen = sizeof(samp_par)};   // under slots_lock (VkSampler cache; not Tex lifetime)
 int nreleased;
 uint64_t released_bytes;
 Tex *rel_head, *rel_tail;   // released entries in release order (sweep_released drops from the head)
@@ -63,6 +66,8 @@ uint64_t gpu_writes;  // GPU writes into mirrored textures so far: Tex.gpu_seq
 // use (the slot lookup and the follow of a finalized slot read only by_key, by_addr and the released flags).
 uint32_t tex_gen = 1;
 // Bumped with tex_gen and whenever a slot is registered: what vk_texture_by_id returns for any slot may have changed.
+// Atomic: TEX_MEMO / slot_still read it unlocked, and tex_gen_bump (tex_lock held, slots may already be held) must not
+// take slots_lock.
 uint32_t slots_gen = 1;
 uint32_t samp_gen = 1;   // bumped whenever a sampler slot is registered: vk_sampler_by_id may answer otherwise
 uint64_t n_checks;    // draw-binding storage checks (make_fresh_snap) since the last perf line
@@ -73,25 +78,38 @@ uint64_t n_checks;    // draw-binding storage checks (make_fresh_snap) since the
 uint32_t agen[AGEN_N];
 // Per slot id, for vk_texture_slot_token without the lock: the registration serial (bits 16-47; 0: never registered)
 // and the address generation index (bits 0-15), one word so a reader gets a consistent pair. Fixed-size (slot ids are
-// 20 bits), unlike tslots, which moves when it grows.
+// 20 bits), unlike tslots, which moves when it grows. Written under slots_lock; read unlocked.
 uint64_t *sinfo;
 // Per slot id, for vk_texture_checked without the lock: the submit_epoch of the slot's last freshness check (bits
 // 32-63) and the agen its entry was resolved under (bits 0-31); 0 after a registration. Fixed-size like sinfo.
 uint64_t *schk;
-uint32_t reg_serial;
+uint32_t reg_serial;   // under slots_lock; readers of tokens use the value published in sinfo
 
 uint32_t agen_idx(uint64_t addr) { return (uint32_t)(addr * 0x9E3779B97F4A7C15ull >> 52); }
 
 void tex_gen_bump(uint64_t addr) {
     if (!++tex_gen) tex_gen = 1;
-    slots_gen++;
+    __atomic_fetch_add(&slots_gen, 1, __ATOMIC_RELEASE);
     uint32_t *g = &agen[agen_idx(addr)];
     __atomic_store_n(g, *g + 1, __ATOMIC_RELEASE);
 }
 
 volatile int32_t tex_ready;
+int64_t tex_tt[TT_N];
+int tex_tt_on;
+int64_t tex_lead_n[TT_LEADS], tex_lead_bytes[TT_LEADS];
+uint64_t *tex_reg_ns;
+
+// MKW_TEX_TIMING: the game thread's registration time of a slot (vk_backend.c), for the lead before its first upload
+void vk_tex_reg_note(int id) {
+    if (!tex_tt_on || id < 0 || id >= (1 << 20)) return;
+    if (!tex_reg_ns && !(tex_reg_ns = calloc(1 << 20, sizeof *tex_reg_ns))) return;
+    tex_reg_ns[id] = plat_now_ns();
+}
+
 void tex_init(void *p) {
     (void)p;
+    tex_tt_on = rt_knob("TEX_TIMING", "0");
     __atomic_store_n(&tex_ready, 1, __ATOMIC_RELEASE);
     return;
 }
@@ -103,10 +121,27 @@ void tex_init(void *p) {
 #define KEY_FREE_FLAGS (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_ADAPTIVE_ZCULL | \
                         NVN_TEXTURE_FLAGS_ZCULL_SUPPORT_STENCIL)
 
+// Uncompressed 8-bit sRGB / UNORM twins hold the same bytes and block-linear layout: on Koopa Troopa Beach (#598,
+// 1.8.0, RTX 4050 Laptop, 12/12/2026) the 640x360 10-level Television target is created through RGBA8_SRGB (0x38) for
+// the white fade overlay, then rendered through RGBA8 (0x25) by MovieRenderer; separate images left the big screens
+// plain white, and one shared image plays the video. Folding sRGB onto its UNORM twin keeps both on one mutable UNORM
+// VkImage (vk_tex_image.c); sampling (vk_tex_slots.c), rendering (vk_exec_rt.c) and clears (vk_exec_clear.c) still use
+// the descriptor's own sRGB / UNORM format.
+static int key_format(int fmt) {
+    switch (fmt) {
+    case 0x38: return 0x25;   // RGBA8_SRGB -> RGBA8
+    case 0x37: return 0x6D;   // RGBX8_SRGB -> RGBX8 (both alpha_one)
+    case 0x9B: return 0x99;   // BGRX8_SRGB -> BGRX8
+    case 0x9C: return 0x9A;   // BGRA8_SRGB -> BGRA8
+    default: return fmt;
+    }
+}
+
 void make_key(const tex_t *t, TexKey *k) {
     memset(k, 0, sizeof *k);
     k->addr = (uintptr_t)t->mem;
     k->d = t->d;
+    k->d.format = key_format(k->d.format);
     k->d.flags &= ~KEY_FREE_FLAGS;
     k->has_layout = t->has_layout;
     memcpy(k->layout, t->layout, 8);
@@ -161,6 +196,53 @@ void vk_texture_stats(uint64_t *images, uint64_t *uploads, uint64_t *reuploads) 
     unlock();
 }
 
+// The memory priority thread's view (vk_mem_prio.c): one entry per VkDeviceMemory of the textures' own memory in the
+// reserve or the texture pool. Under tex_lock, and fn runs under it too: an entry leaves by_key under the lock before
+// its memory is freed (destroy_idle defers the free), so every block handed to fn is still allocated. The table is
+// kept between calls (the lock guards it); a few hundred blocks at most.
+void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits) {
+    static VkMemBlock *tab;   // open addressing on mem; n_tab slots, a power of two
+    static uint32_t n_tab;
+    static VkMemBlock *out;
+    VkCtx *c = vk_ctx();
+    if (!c) return;
+    lock();
+    uint32_t used = 0;
+    if (tab) memset(tab, 0, sizeof *tab * n_tab);
+    for (uint32_t i = 0; i < by_key.cap; i++) {
+        const Tex *e = by_key.vals[i];
+        if (!e || !e->alloc || e->place == TEX_PLACE_DEFAULT) continue;
+        if (2 * (used + 1) > n_tab) {   // grow to keep the table at most half full; re-insert what is there
+            uint32_t n2 = n_tab ? n_tab * 2 : 256;
+            VkMemBlock *t2 = calloc(n2, sizeof *t2);
+            if (!t2) rt_fatal("vk: out of memory for the memory priority table");
+            for (uint32_t j = 0; j < n_tab; j++) {
+                if (!tab[j].mem) continue;
+                uint32_t h = (uint32_t)(((uint64_t)(uintptr_t)tab[j].mem * 0x9e3779b97f4a7c15ull) >> 32) & (n2 - 1);
+                while (t2[h].mem) h = (h + 1) & (n2 - 1);
+                t2[h] = tab[j];
+            }
+            free(tab), free(out);
+            tab = t2, n_tab = n2;
+            if (!(out = malloc(sizeof *out * n_tab))) rt_fatal("vk: out of memory for the memory priority table");
+        }
+        VmaAllocationInfo2 ai;
+        vmaGetAllocationInfo2(c->vma, e->alloc, &ai);
+        VkDeviceMemory mem = ai.allocationInfo.deviceMemory;
+        if (!mem) continue;
+        uint32_t h = (uint32_t)(((uint64_t)(uintptr_t)mem * 0x9e3779b97f4a7c15ull) >> 32) & (n_tab - 1);
+        while (tab[h].mem && tab[h].mem != mem) h = (h + 1) & (n_tab - 1);
+        VkMemBlock *b = &tab[h];
+        if (!b->mem) *b = (VkMemBlock){.mem = mem, .bytes = ai.blockSize, .place = e->place}, used++;
+        if (!e->released && (uint32_t)(submit_epoch - e->seen) < cold_submits) b->hot = 1;
+    }
+    uint32_t n = 0;
+    for (uint32_t j = 0; j < n_tab; j++)
+        if (tab[j].mem) out[n++] = tab[j];
+    fn(out, n, arg);
+    unlock();
+}
+
 void vk_texture_census(VkTexCensus *s) {
     VkCtx *c = vk_ctx();
     memset(s, 0, sizeof *s);
@@ -186,8 +268,10 @@ void vk_texture_census(VkTexCensus *s) {
                 s->astc_bytes += bytes, s->astc_n += bytes != 0;
                 if (!e->f.astc_bc7) s->astc_rgba_bytes += bytes;
             }
-            else if (e->pub.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))
+            else if (e->pub.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) {
                 s->target_bytes += bytes, s->target_n += bytes != 0;
+                if (nvn_gpu_only(e->pub.addr)) s->gpu_target_bytes += bytes, s->gpu_target_n += bytes != 0;
+            }
             if (bytes && !(e->pub.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))) {
                 VkFormat vf = e->f.vk;
                 int k = vf >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && vf <= VK_FORMAT_BC1_RGBA_SRGB_BLOCK ? 0
@@ -210,6 +294,7 @@ void vk_texture_census(VkTexCensus *s) {
 void vk_texture_shutdown(void) {
     VkCtx *c = vk_ctx();
     lock();
+    lock_slots();   // tex then slots: freers of slot tables and the sampler hashmap
     Tex **list = malloc(sizeof *list * (size_t)(by_key.n + 1));
     int n = 0;
     for (uint32_t i = 0; i < by_key.cap; i++)
@@ -227,5 +312,28 @@ void vk_texture_shutdown(void) {
     rel_head = rel_tail = NULL;
     if (sinfo) memset(sinfo, 0, sizeof *sinfo << 20);   // no slot is registered: tokens 0
     if (schk) memset(schk, 0, sizeof *schk << 20);
+    unlock_slots();
     unlock();
+}
+
+// MKW_TEX_TIMING: the frame's texture creation and upload time by part (vk_tex_internal.h TT_*), once the frame is
+// presented; logged past 5 ms, then started over.
+void vk_tex_timing_frame(uint64_t frame) {
+    if (!tex_tt_on) return;
+    int64_t v[TT_N];
+    for (int i = 0; i < TT_N; i++) v[i] = __atomic_exchange_n(&tex_tt[i], 0, __ATOMIC_RELAXED);
+    int64_t ln[TT_LEADS], lb[TT_LEADS];
+    for (int i = 0; i < TT_LEADS; i++)
+        ln[i] = __atomic_exchange_n(&tex_lead_n[i], 0, __ATOMIC_RELAXED),
+        lb[i] = __atomic_exchange_n(&tex_lead_bytes[i], 0, __ATOMIC_RELAXED);
+    if (v[TT_CREATE] + v[TT_UPLOAD] < 5000000) return;
+    rt_log("vk: tex timing frame %llu: first uploads by lead since registration: <5 ms %lld (%.1f MiB), <17 %lld (%.1f), "
+           "<50 %lld (%.1f), <200 %lld (%.1f), <1000 %lld (%.1f), more %lld (%.1f)", (unsigned long long)frame,
+           (long long)ln[0], lb[0] / 1048576.0, (long long)ln[1], lb[1] / 1048576.0, (long long)ln[2], lb[2] / 1048576.0,
+           (long long)ln[3], lb[3] / 1048576.0, (long long)ln[4], lb[4] / 1048576.0, (long long)ln[5], lb[5] / 1048576.0);
+    rt_log("vk: tex timing frame %llu: create %.1f ms (alpha %.1f, image %.1f), upload %.1f ms (flush %.1f, staging %.1f, "
+           "deswizzle %.1f, astc %.1f: cpu %.1f, recording %.1f [in %.1f dec %.1f enc %.1f img %.1f], %lld regions in %lld calls, %lld slices, %.2f M texels)", (unsigned long long)frame,
+           v[TT_CREATE] / 1e6, v[TT_ALPHA] / 1e6, v[TT_IMAGE] / 1e6, v[TT_UPLOAD] / 1e6, v[TT_FLUSH] / 1e6,
+           v[TT_STAGE] / 1e6, v[TT_DESW] / 1e6, v[TT_ASTC] / 1e6, v[TT_ASTC_CPU] / 1e6, v[TT_ASTC_REC] / 1e6, v[TT_AX_IN] / 1e6, v[TT_AX_DEC] / 1e6, v[TT_AX_ENC] / 1e6, v[TT_AX_IMG] / 1e6,
+           (long long)v[TT_ASTC_REG], (long long)v[TT_ASTC_CALLS], (long long)v[TT_AX_SLICES], v[TT_AX_TEXELS] / 1e6);
 }

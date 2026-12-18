@@ -18,6 +18,7 @@ goes in <key>.done, so the shortcut holds where the GLSL was deleted after the p
 import argparse
 import csv
 import hashlib
+import itertools
 import json
 import os
 import shutil
@@ -34,7 +35,7 @@ sys.path.insert(0, str(ROOT / "tools/shaders"))
 
 import glsl
 from glsl import int_hints
-from extract import constants, sph_stage, trim
+from extract import constants, mesh_primitive_header, sph_stage, trim
 from program import Decoder
 import shaderc_lib
 from shaderc_lib import Shaderc
@@ -90,14 +91,25 @@ def translator_hash(spec: Path = SPEC) -> str:
         h.update(f.read_bytes())
     h.update(f"{spec.stat().st_size} {spec.stat().st_mtime_ns}".encode())
     h.update(str(os.environ.get("SM86_SPEC", "0") == "1").encode())  # glsl/core.py SPEC_ON
+    h.update(os.environ.get("SM86_BINDLESS", "0").encode())  # glsl/core.py BINDLESS_ON
     return h.hexdigest()
+
+
+_TMP_SEQ = itertools.count()
+
+
+def own_tmp(path: Path) -> Path:
+    """<name>.<pid>.<n>.tmp beside path: no other worker, and no other call of this one, writes the same."""
+    return path.with_name(f"{path.name}.{os.getpid()}.{next(_TMP_SEQ)}.tmp")
 
 
 def put(path: Path, data: str | bytes) -> None:
     """The file written beside and renamed over: a setup stopped halfway leaves no half-written output, and an output
     folder seeded with hard links to an older one (an update prepared beside the version still played) never writes
-    through to the older file."""
-    tmp = path.with_name(path.name + ".tmp")
+    through to the older file. The temporary name is this call's own: two programs can share a key (the same control
+    section and code under two sha1s), and two workers writing one <key>.glsl.tmp had the second rename find it gone
+    (#1108, a setup on a Steam Deck)."""
+    tmp = own_tmp(path)
     tmp.write_bytes(data) if isinstance(data, bytes) else tmp.write_text(data)
     os.replace(tmp, path)
 
@@ -105,8 +117,8 @@ def put(path: Path, data: str | bytes) -> None:
 def work(job: tuple[str, str, str, str, bool, str]) -> tuple[str, str]:
     """(sha1, 'ok' or the reason it failed)."""
     sha, stage, shaders, out, full, th = job
-    raw = Path(shaders, f"{sha}.code").read_bytes()
-    code = trim(raw, stage)  # a no-op on extract.py's output; cuts dumps
+    blob = Path(shaders, f"{sha}.code").read_bytes()
+    code = trim(blob, stage)  # a no-op on extract.py's output; cuts dumps
     # File name = the key the runtime computes (runtime/gfx/nvn/procs/nvn2.c nvn2_program_key): sha256 of the 0xd8-byte
     # control section and the code as extract.py cut it.
     ctl = Path(shaders, f"{sha}.ctl").read_bytes()
@@ -124,15 +136,18 @@ def work(job: tuple[str, str, str, str, bool, str]) -> tuple[str, str]:
     # BRX's jump table is unknown and every instruction becomes a case of the switch (mtf-recomp: 9 vertex programs
     # of a match's run, each with one BRX, 17/12/2026). On extract.py's trimmed code constants() finds nothing.
     c1 = Path(shaders, f"{sha}.c1")
+    gsph = Path(shaders, f"{sha}.gsph")
     why, glsl_sum = translate_one(
-        sha, stage, code, key, out, full, ctl, c1.read_bytes() if c1.exists() else constants(ctl, raw), prev_sum
+        sha, stage, code, key, out, full, ctl, c1.read_bytes() if c1.exists() else constants(ctl, blob), prev_sum,
+        gsph.read_bytes() if ctl[0x56] == 7 and gsph.exists() else mesh_primitive_header(ctl, blob),
     )
     put(done, f"{th}\n{why}\n{glsl_sum}")
     return sha, why
 
 
 def translate_one(
-    sha: str, stage: str, code: bytes, key: str, out: str, full: bool, ctl: bytes, c1: bytes = b"", prev_sum: str = ""
+    sha: str, stage: str, code: bytes, key: str, out: str, full: bool, ctl: bytes, c1: bytes = b"", prev_sum: str = "",
+    gsph: bytes = b"",
 ) -> tuple[str, str]:
     """(verdict, sha256 of the GLSL or "" when there is none)."""
     sph, insns = _dec.program(code, stage)
@@ -141,7 +156,11 @@ def translate_one(
         tess = struct.unpack_from("<I", ctl, 0x5C)[0] if stage == "tes" and len(ctl) >= 0x60 else 0
         # a compute program's packed resource table in c0 (runtime gfx_shader_refl.c cs_res): a TEX by a dynamic handle
         table = tuple(ctl[o] for o in (0xB1, 0xB2, 0xB3, 0xB6, 0xA9)) if stage == "cs" and len(ctl) > 0xB6 else None
-        src, refl = glsl.translate(sph, insns, stage, glsl.compute_shape(ctl) if stage == "cs" else None, c1, tess, table)
+        # Older extracted sets may have discarded the passthrough GS header. Keep their legacy
+        # compute wrapper until extraction recovers the per-primitive layout.
+        has_layout = ctl[0x56] == 7 and (not any(ctl[0x64:0x68]) or bool(gsph))
+        src, refl = glsl.translate(sph, insns, stage, glsl.compute_shape(ctl) if stage == "cs" else None, c1, tess,
+                                   table, mesh_control=(ctl, gsph) if has_layout else None)
     except glsl.Unsupported as e:
         return f"unsupported: {e}", ""
     except (KeyError, ValueError, IndexError) as e:  # a translator bug in one program must not stop the census
@@ -187,7 +206,7 @@ def compile_check(gl: Path, spv: Path, stage: str) -> str:
         if code:
             put(spv, code)
     else:
-        tmp = spv.with_name(spv.name + ".tmp")
+        tmp = own_tmp(spv)
         r = subprocess.run([GLSLC, "--target-env=vulkan1.3", f"-fshader-stage={GLSLC_STAGE[stage]}", f"-O{GLSLC_O}", str(gl),
                             "-o", str(tmp)], capture_output=True, text=True, check=False)  # fmt: skip
         err = r.stderr if r.returncode else ""

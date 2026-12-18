@@ -93,6 +93,9 @@ def regs(rng: random.Random, n: int) -> list[int]:
 CLASSES = (lse, ldapr, cas, casp, xpac)
 
 HARNESS = """
+/* The page marks table (RT_MARKS_BASE) is not mapped here: without this every store case segfaulted (page marks,
+   f435b690); before cpu.h, whose helpers expand it. tests/runtime/core/memory/test_memory_marks.py checks the marks. */
+#define RT_MARK(a) ((void)(a))
 #include "cpu.h"
 _Alignas(4096) uint8_t lift_mem[%d];
 size_t cpu_size(void) { return sizeof(Cpu); }
@@ -208,7 +211,8 @@ def main() -> None:
     for w in (0xD65F0BFF, 0xD65F0FFF):  # RETAA, RETAB
         if lift.lift(w, CODE).kind != "ret":
             sys.exit(f"{w:#010x} is not lifted as ret")
-    with tempfile.TemporaryDirectory() as tmp:
+    (ROOT / "scratchpad").mkdir(exist_ok=True)  # ignored by git: a fresh checkout (the CI's) has none
+    with tempfile.TemporaryDirectory(dir=ROOT / "scratchpad") as tmp:
         lib = build(cases, Path(tmp))
         per, fails = {}, 0
         for k, (name, w, align) in enumerate(cases):

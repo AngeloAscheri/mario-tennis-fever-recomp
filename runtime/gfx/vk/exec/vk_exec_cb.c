@@ -17,6 +17,7 @@
 #include "vk_temporal.h"
 #include "vk.h"
 #include "vk_draw_internal.h"
+#include "vk_seg.h"
 #include "vk_exec.h"
 #include "platform/platform.h"
 
@@ -55,6 +56,11 @@ static PlatMutex spare_lock = PLAT_MUTEX_INIT;
 static VkDescriptorPool spare_pool[SPARE_POOLS];
 static Chunk spare_chunk[SPARE_CHUNKS];
 static int nspare_pool, nspare_chunk;
+static int64_t pools_made;   // descriptor pools created: they are kept (spare or in use) until shutdown
+
+void vk_exec_cb_pools(int64_t *made, int *spare) {
+    *made = __atomic_load_n(&pools_made, __ATOMIC_RELAXED), *spare = __atomic_load_n(&nspare_pool, __ATOMIC_RELAXED);
+}
 
 static void written_one(void *ctx, int i) {
     const CbRes *r = ctx;
@@ -100,6 +106,19 @@ CbRes *cb_res_new(VkExec *ex) {
     return cur;
 }
 
+// MKW_SCRATCH_MEM=host|wc|dev (a measurement, default host): where the transient buffers go. host: cached system memory
+// (VMA's choice for HOST_ACCESS_RANDOM); wc: write-combined system memory; dev: device-local host-visible memory (the
+// carve-out of an APU, the BAR of a discrete GPU). The replay only writes them (memcpy), so wc and dev cost the CPU
+// nothing more; the GPU reads uniform blocks, c0 and the bindless rows from them on every draw (bl-scr).
+static int scratch_mem(void) {
+    static int m = -1;
+    if (m < 0) {
+        const char *e = cfg_get("MKW_SCRATCH_MEM");
+        m = e && !strcmp(e, "wc") ? 1 : e && !strcmp(e, "dev") ? 2 : 0;
+    }
+    return m;
+}
+
 uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
     CbRes *r = cb_res(ex);
     size = (size + 255) & ~255ull;
@@ -125,9 +144,12 @@ uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
         VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n,
                                  .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                           VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-        VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
-                                      .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT};
+                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | vk_bda_usage()};
+        int sm = scratch_mem();
+        VmaAllocationCreateInfo ai = {.usage = sm == 2 ? VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE : VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                      .flags = (sm ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
+                                                   : VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT) |
+                                               VMA_ALLOCATION_CREATE_MAPPED_BIT};
         VmaAllocationInfo info;
         VkResult res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &c->buf, &c->alloc, &info);
         if (res != VK_SUCCESS) {   // new.log, 09/11/2026: a 4 MiB chunk ended a capture replay at MKW_GPU_MEM_LIMIT=2048
@@ -135,6 +157,13 @@ uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
             res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &c->buf, &c->alloc, &info);
         }
         if (res != VK_SUCCESS) rt_fatal("vk: transient buffer of %llu bytes failed (%d)", (unsigned long long)n, (int)res);
+        static int logged;
+        if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED)) {
+            VkMemoryPropertyFlags f = 0;
+            vmaGetMemoryTypeProperties(vk_ctx()->vma, info.memoryType, &f);
+            rt_log("vk: transient buffers in memory type %u (flags %#x, MKW_SCRATCH_MEM=%s)", info.memoryType, (unsigned)f,
+                   sm == 2 ? "dev" : sm ? "wc" : "host");
+        }
         c->map = info.pMappedData, c->size = n, c->used = 0;
         r->nchunks++;
     }
@@ -158,7 +187,8 @@ static void wslot_put(CbRes *r, int i) {
 }
 
 // MKW_TRACE_WPAGE=<hex> (diagnosis): each GPU write (a written storage buffer's binding, a copy, a clear, a counter)
-// covering that guest page, with the program and the submission, the first 64: which shader writes what the game
+// covering that guest page, with the program, the submission and the op's position in it, the first 64 (in the
+// MKW_PROBE window if set): which shader writes what the game
 // reads early (ht2: page 0x2a9bdc000, read by main+0x56b520 every ~68 frames, a 6-13 ms wait each). An address off
 // the page start: only the writes covering that byte (the page's every-frame writers would use the 64 up).
 void wpage_note(const VkExec *ex, uint64_t addr, uint64_t size, const char *what) {
@@ -171,12 +201,14 @@ void wpage_note(const VkExec *ex, uint64_t addr, uint64_t size, const char *what
     }
     if (!page || addr >= page + 0x1000 || addr + size <= page) return;
     if ((at & 0xfff) && (at < addr || at >= addr + size)) return;
+    if (cfg_get("MKW_PROBE") && !seqwatch_probe()) return;   // with a probe window, only its writes
     if (__atomic_fetch_add(&n, 1, __ATOMIC_RELAXED) >= 64) return;
     const prog_t *p = ex->prog;
+    // op: the op's position in its submission (where in the frame's work the GPU writes it)
     rt_log("vk: written page %#llx: %s %#llx+%#llx by program %llu (stage 0 code %#llx, %u stages), submission %llu, "
-           "frame %llu", (unsigned long long)page, what, (unsigned long long)addr, (unsigned long long)size,
+           "frame %llu, op %llu", (unsigned long long)page, what, (unsigned long long)addr, (unsigned long long)size,
            p ? (unsigned long long)p->serial : 0ull, p ? (unsigned long long)p->sd[0].data : 0ull, p ? p->nstage : 0u,
-           (unsigned long long)ex->fence, (unsigned long long)vk_exec_presented);
+           (unsigned long long)ex->fence, (unsigned long long)vk_exec_presented, (unsigned long long)vk_exec_op_pos());
 }
 
 void note_written(VkExec *ex, uint64_t addr, uint64_t size) {
@@ -218,19 +250,24 @@ VkDescriptorSet alloc_set(VkExec *ex, VkDescriptorSetLayout layout) {
             if (res == VK_SUCCESS) return set;
             if (res != VK_ERROR_OUT_OF_POOL_MEMORY && res != VK_ERROR_FRAGMENTED_POOL) rt_fatal("vk: descriptor set allocation failed (%d)", (int)res);
         }
+        // 512 sets per pool (2x the earlier 256): halves pool creation/reset churn on heavy chunks with many unique
+        // descriptor sets; pools are recycled through spare_pool once the submission's fence completes.
         static const VkDescriptorPoolSize sizes[] = {
-            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4096}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2048},
-            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4096}, {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1024},
-            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1024}, {VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 256},
-            {VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 256}};
-        VkDescriptorPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 256,
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 8192}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4096},
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8192}, {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 2048},
+            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2048}, {VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 512},
+            {VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 512}};
+        VkDescriptorPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 512,
                                          .poolSizeCount = sizeof sizes / sizeof sizes[0], .pPoolSizes = sizes};
         if (r->npools == r->cpools) r->pools = grow(r->pools, &r->cpools, sizeof *r->pools);
         VkDescriptorPool pool = VK_NULL_HANDLE;
         plat_mutex_lock(&spare_lock);
         if (nspare_pool) pool = spare_pool[--nspare_pool];
         plat_mutex_unlock(&spare_lock);
-        if (!pool && vkCreateDescriptorPool(c->device, &pi, NULL, &pool) != VK_SUCCESS) rt_fatal("vk: descriptor pool failed");
+        if (!pool) {
+            if (vkCreateDescriptorPool(c->device, &pi, NULL, &pool) != VK_SUCCESS) rt_fatal("vk: descriptor pool failed");
+            plat_inc64(&pools_made);
+        }
         r->pools[r->npools++] = pool;
     }
     rt_fatal("vk: descriptor set allocation failed twice");
@@ -316,35 +353,63 @@ void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
     // (vk_mem_gen, read before any resolve), resolves to that buffer again: most draws change one stream or none.
     uint64_t gen = vk_mem_gen();
     int same_gen = B.vb_valid && B.vgen == gen;
+    uint64_t vsnap_max = seg_cap ? 0 : vk_usnap_vbuf_max();   // MKW_SEG keeps a segment's buffers: not a copy's
+    uint32_t vsnap = 0;
     for (int b = 0; b < 17; b++) {
         vb[b] = Z.zbuf, vo[b] = 0, vsz[b] = ZERO_BYTES, vstr[b] = b < 16 ? ex->pipe.vstream[b].stride : 0;
         if (b == VK_PIPE_ZERO_BINDING || !(streams >> b & 1)) continue;
         const NVNbufferRange *r = &ex->vbuf[b];
-        if (same_gen && B.vin_used >> b & 1 && B.vin[b].address == r->address && B.vin[b].size == r->size) {
+        VkDescriptorBufferInfo sbi;   // MKW_USNAP_VBUF: the stream as the submit found it
+        if (vsnap_max && r->address && r->size && r->size <= vsnap_max && vk_usnap_find(r->address, r->size, 4, &sbi)) {
+            vb[b] = sbi.buffer, vo[b] = sbi.offset, vsz[b] = sbi.range, vsnap |= 1u << b;
+            continue;
+        }
+        if (same_gen && B.vin_used >> b & 1 && !(B.vsnap >> b & 1) && B.vin[b].address == r->address && B.vin[b].size == r->size) {
             vb[b] = B.vb[b], vo[b] = B.vo[b], vsz[b] = B.vsz[b], vcls[b] = B.vcls[b], vpool[b] = B.vpool[b];
             continue;
         }
         VkMemSpan sp;
         if (!r->address || !vk_mem_resolve(r->address, 1, &sp)) continue;
+        VkBuffer ob = sp.buffer;
         VK_MEM_USE(sp);
+        if (seg_cap) {   // MKW_SEG: the buffer the segment's secondary binds
+            VkMemSpan o = sp;
+            o.buffer = ob;
+            seg_cap_span(r->address, &o, sp.buffer);
+        }
         uint64_t n = r->size && r->size < sp.avail ? r->size : sp.avail;
         vb[b] = sp.buffer, vo[b] = sp.offset, vsz[b] = n, vcls[b] = sp.cls, vpool[b] = sp.pool;
     }
     memcpy(B.vcls, vcls, sizeof vcls), memcpy(B.vpool, vpool, sizeof vpool);
     memcpy(B.vin, ex->vbuf, sizeof B.vin);
     B.vin_used = streams;
+    B.vsnap = vsnap;
     B.vgen = gen;
-    if (B.vb_valid && !memcmp(B.vb, vb, sizeof vb) && !memcmp(B.vo, vo, sizeof vo) && !memcmp(B.vsz, vsz, sizeof vsz) &&
-        (dyn || !memcmp(B.vstr, vstr, sizeof vstr)))
-        return;
-    vkCmdBindVertexBuffers2(ex->cb, 0, 17, vb, vo, vsz, dyn ? NULL : vstr);
+    // Rebind only the contiguous dirty subrange [first, last] once B.vb_valid is set: most draws change 1-2 streams,
+    // and Vulkan leaves bindings outside [first, first+cnt) untouched in the command buffer.
+    int first = 0, last = 16;
+    if (B.vb_valid) {
+        first = 17, last = -1;
+        for (int b = 0; b < 17; b++) {
+            if (B.vb[b] != vb[b] || B.vo[b] != vo[b] || B.vsz[b] != vsz[b] || (!dyn && B.vstr[b] != vstr[b])) {
+                if (first > b) first = b;
+                last = b;
+            }
+        }
+        if (last < 0) return;
+    }
+    uint32_t cnt = (uint32_t)(last - first + 1);
+    vkCmdBindVertexBuffers2(ex->cb, (uint32_t)first, cnt, vb + first, vo + first, vsz + first, dyn ? NULL : vstr + first);
     ex->recorded++;
-    for (int b = 0; b < 17; b++)
+    for (int b = first; b <= last; b++)
         if (vcls[b]) vk_mem_count(vcls[b], VK_MUSE_VB, vsz[b]);
     if (vk_dirty_census)
-        for (int b = 0; b < 17; b++)
+        for (int b = first; b <= last; b++)
             if (vpool[b]) vk_mem_bound_note(vpool[b]);
-    memcpy(B.vb, vb, sizeof vb), memcpy(B.vo, vo, sizeof vo), memcpy(B.vsz, vsz, sizeof vsz), memcpy(B.vstr, vstr, sizeof vstr);
+    memcpy(B.vb + first, vb + first, cnt * sizeof *vb);
+    memcpy(B.vo + first, vo + first, cnt * sizeof *vo);
+    memcpy(B.vsz + first, vsz + first, cnt * sizeof *vsz);
+    if (!dyn || !B.vb_valid) memcpy(B.vstr + first, vstr + first, cnt * sizeof *vstr);
     B.vb_valid = 1;
 }
 
@@ -360,6 +425,7 @@ void feedback_barrier(VkExec *ex) {
                            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
     VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT,
                            .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
+    if (seg_cap) seg_bad(SEGB_FEEDBACK);   // MKW_SEG: no barrier in a secondary of a segment
     vkCmdPipelineBarrier2(ex->cb, &di);
     ex->recorded++;
     ex->fb_dirty = 0;
@@ -370,7 +436,12 @@ void feedback_barrier(VkExec *ex) {
 // depth writes or the stencil test on.
 void feedback_written(VkExec *ex, const VkPipeState *s) {
     if (vk_ctx()->feedback == VK_FEEDBACK_OFF) return;
-    if (ex->depth.image && !(ex->fb_dirty & 0x100) && ((s->ds.dt && s->ds.dw) || s->ds.st)) ex->fb_dirty |= 0x100;
+    ex->fb_dirty |= feedback_wmask(ex, s);
+}
+
+uint32_t feedback_wmask(const VkExec *ex, const VkPipeState *s) {
+    uint32_t m = ex->depth.image && ((s->ds.dt && s->ds.dw) || s->ds.st) ? 0x100 : 0;
     for (uint32_t i = 0; i < ex->pass_ncolor; i++)
-        if (ex->color[i].image && !(ex->fb_dirty >> i & 1) && vk_pipeline_target_wmask(s, (int)i)) ex->fb_dirty |= 1u << i;
+        if (ex->color[i].image && vk_pipeline_target_wmask(s, (int)i)) m |= 1u << i;
+    return m;
 }

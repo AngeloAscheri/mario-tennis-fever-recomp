@@ -31,9 +31,11 @@ from glsl.head import (
     gs_main,
     mesh_head,
     mesh_head_cs,
+    mesh_output_cs,
     task_head,
     task_head_cs,
 )
+from glsl import bindless
 from glsl.mem import MemOps
 from glsl.tex import TexOps
 from glsl.thread import ThreadOps
@@ -42,6 +44,8 @@ from glsl.thread import ThreadOps
 # variants. Off by default: on the Radeon 660M the variants left the GPU time as it was (sp-ab2, 01/11/2026) and the
 # constants make the SPIR-V 43 % larger.
 SPEC_ON = os.environ.get("SM86_SPEC", "0") == "1"
+# SM86_BINDLESS=1: constant banks and storage buffers through a per-draw table of buffer addresses (glsl/bindless.py)
+BINDLESS_ON = int(os.environ.get("SM86_BINDLESS", "0") or 0)   # 2: textures by index too
 
 
 class Builder(AluOps, MemOps, TexOps, ThreadOps):
@@ -464,6 +468,7 @@ def translate(
     c1: bytes = b"",
     tess_mode: int = 0,
     cs_table: tuple[int, ...] | None = None,
+    mesh_control: tuple[bytes, bytes] | None = None,
 ) -> tuple[str, dict]:
     """shape: compute_shape() of a compute program; without it the workgroup is 1x1x1 (a census without controls).
     c1: the program's own constants (extract.py <sha1>.c1), where a BRX's jump table is.
@@ -622,11 +627,14 @@ def translate(
     first_form = 0  # an append counter reset by the first invocation only (glsl/first_store.py)
     if structured is not None and stage == "cs" and shape and any("atomic" in x for x in structured):
         structured, first_form = first_store.split(structured, shape)
+        if first_form:
+            b.cbufs.add(0)  # the split's guard reads the original grid dimensions
     gsearch = b.global_search_fns() + b.ipa_dyn_fns()  # before the declarations: it reads bank 0 and may mark buffers written
     head = declarations(b, stage, shape)
     if first_form:
         head.append(first_store.declaration())
         b.reflection["first_store"] = first_form
+        b.reflection["first_store_indirect"] = 1
     regs = ", ".join([f"r{n} = 0u" for n in sorted(b.regs)] + [f"ur{n} = 0u" for n in sorted(b.uregs)]
                      + [f"uaddr{n} = 0u" for n in sorted(b.ur_handle_decl)]) or "rdummy = 0u"
     preds = ", ".join([f"p{n} = false" for n in range(7)] + [f"up{n} = false" for n in range(7)])
@@ -651,6 +659,9 @@ def translate(
         tail_task = TASK_MAIN
     elif b.mesh:
         head_cs, tail_cs = mesh_head_cs(head), MESH_MAIN_CS
+        if mesh_control and sph:
+            head_cs, tail_cs, layout = mesh_output_cs(head, sph.words, *mesh_control)
+            b.reflection["mesh_output"] = layout
         head = mesh_head(head)
         tail_task = MESH_MAIN
     else:
@@ -668,4 +679,7 @@ def translate(
         prog = [entry, *main, *body, "    default: return;", "    }", "    }", "}"]
     if head_cs is not None:
         b.reflection["cs_glsl"] = "\n".join([*head_cs, *prog, tail_cs])
-    return "\n".join([*head, *prog, tail_task]), b.reflection
+    src = "\n".join([*head, *prog, tail_task])
+    if BINDLESS_ON and head_cs is None:
+        src = bindless.apply(src, b.reflection, stage, BINDLESS_ON)
+    return src, b.reflection

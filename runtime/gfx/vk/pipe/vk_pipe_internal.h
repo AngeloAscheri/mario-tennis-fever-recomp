@@ -17,7 +17,8 @@ typedef struct {
     PlatMutex lock;
     volatile int32_t ready;
     VkDevice device;
-    VkPipelineCache cache;
+    VkPipelineCache cache;             // vk_pipe_cache.c: the cache file as loaded (with an index: not saved again)
+    VkPipelineCache delta, delta_old;  // what this run builds that the file has not got; the one before a compaction
     uint32_t max_push;
     int draw_cache;                    // MKW_DRAW_CACHE: no push sets, uniform buffers dynamic (vk_exec_dcache.c)
     uint32_t smem_limit;               // workgroup memory for spirv_clamp_shared (MKW_VK_SHARED_LIMIT lowers it)
@@ -58,12 +59,14 @@ typedef struct Layout {
     VkPipelineLayout layout;
     int push;
     VkShaderStageFlags pc_stages;      // Bindings.pc_stages
+    int bl;                            // Bindings.bl: 2 with the global texture set at set 2
     uint32_t n;
     VkDescriptorSetLayout set1;        // independent layouts: the fragment set (set 1); VK_NULL_HANDLE otherwise
     int push1;                         // set 1 is a push-descriptor set
     uint32_t n0;                       // independent layouts: b[0..n0) are set 0, the rest set 1
     VkPipelineLayout half[2];          // GPL libraries: {set 0, null}, {null, set 1} (made on first use)
     VkDescriptorUpdateTemplate tpl[2]; // per set (make_tpl); VK_NULL_HANDLE: written with write structs
+    uint8_t row[MAX_BINDINGS];         // VkPipeBinding.row of b[i]: in the replay's packed descriptors, not in the layout
     VkDescriptorSetLayoutBinding b[];
 } Layout;
 
@@ -87,6 +90,7 @@ typedef struct Pipe {
 typedef struct {
     uint32_t n;
     VkShaderStageFlags pc_stages;      // stages with the MESH_PC_BYTES push constants of task/mesh as compute, 0 none
+    int bl;                            // a stage is bindless (gfx_shader_bindless): its row address in the push constants
     VkDescriptorSetLayoutBinding b[MAX_BINDINGS];
     VkPipeBinding pb[MAX_BINDINGS];
 } Bindings;
@@ -220,6 +224,12 @@ int ensure_init(void);
 void pin_subgroup32(VkPipelineShaderStageCreateInfo *st, VkPipelineShaderStageRequiredSubgroupSizeCreateInfo *rq,
                            const uint32_t *w, uint64_t words);
 VkShaderModule make_module(const uint32_t *w, uint64_t words);
+// NEAR_IS_MINUS_W depth (minus_w) on a device without VK_EXT_depth_clip_control: the module of sh that writes the
+// position, converted (vk_spirv_depth.c). 0: nothing to do; 1: *code and *words are the malloc'd copy now in *owned
+// (the copy it held before freed); -1: it cannot be converted (logged): no pipeline, rather than draws at a wrong depth.
+int depth_convert(int minus_w, const GfxShader *sh, const uint32_t **code, uint64_t *words, uint32_t **owned);
+// The viewport state's pNext for minus_w: VK_EXT_depth_clip_control's struct where the device has it, else NULL
+const void *depth_clip_next(const VkPipelineViewportDepthClipControlCreateInfoEXT *clip);
 uint32_t binding_span(const GfxShader *s);
 int add_stage(Bindings *B, const GfxShader *s, uint32_t off);
 int layout_covers(const VkPipeState *s, const Layout *l, uint32_t fs_off, char *why, size_t cap);
@@ -261,11 +271,33 @@ VkPipeline gpl_link(const VkPipeState *s, const GKey *k, const Layout *lc, int b
 void libs_destroy(void);
 void keys_flush(void);
 void keys_open(void);
+// vk_pipe_cache.c: the pipeline cache file
+void cache_load(VkCtx *c);   // under P.lock, at ensure_init
+void cache_save(void);
+void cache_destroy(void);
+// The cache a pipeline or library is created with, by an id stable across runs (cache_id_*), and its record after a
+// successful creation with the feedback chained by cache_feedback (fb may be NULL).
+uint64_t cache_id_gkey(const GKey *k);
+uint64_t cache_id_lib(int kind, const void *key);
+uint64_t cache_id_cs(const GfxShader *cs, uint32_t first);
+VkPipelineCache cache_for(uint64_t id);
+const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineCreationFeedback *fb, const void *next);
+void cache_built(uint64_t id, VkPipelineCache used, const VkPipelineCreationFeedback *fb);
 void workers_drain(void);
 VkPipeline pipe_graphics(const VkPipeState *s, const VkPipeInfo **info, int async, int *pending, uint32_t wait_ms,
                            int low);
 void prebuild_start(void);
+void prewarm_progress_set(VkPrewarmPhase phase, uint32_t done, uint32_t total);
+void prewarm_progress_inc(VkPrewarmPhase phase);
 // vk_pipe_pairs.c: the shader libraries of every program pair in pipeline-pairs.bin, at boot
 void pairs_prewarm(void);
 int vk_pipeline_compute_warm(const GfxShader *cs, uint32_t first);   // caller holds P.lock (released while it builds)
-void pairs_release(void);   // after vk_pipeline_prewarm: the SPIR-V only the pairs prewarm read
+// A build back from the driver, before it takes P.lock again: a pairs prewarm thread lowered by the stall gets its
+// normal priority back, so the lock it then holds does not keep the game waiting on an idle-priority thread
+void pairs_build_returned(void);
+void pairs_release(void);
+// vk_pipe_stuck.c: the compute programs stuck in this driver at an earlier prewarm's stall (pipeline-pairs.stuck)
+void stuck_load(const char *pairs_path);
+int stuck_has(const uint8_t key[32], uint32_t first);
+void stuck_add(const uint8_t key[32], uint32_t first);
+void stuck_write(void);   // after vk_pipeline_prewarm: the SPIR-V only the prewarms read (not the records' after a stall)

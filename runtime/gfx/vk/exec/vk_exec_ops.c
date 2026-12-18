@@ -15,14 +15,25 @@
 #include "vk_temporal.h"
 #include "vk.h"
 #include "vk_draw_internal.h"
+#include "vk_seg.h"
 #include "vk_exec.h"
 #include "vk_reuse.h"
 #include "platform/platform.h"
 
 static int prepare_draw(VkExec *ex, int prim, int32_t count, int restart) { return prepare_draw_ex(ex, prim, count, restart, 0); }
 
+// A bind op's effect, as vk_exec_op_draw has it (MKW_SEG's hits apply theirs so): 0 when op is not one.
+int vk_exec_seg_bind(VkExec *ex, uint32_t op, const void *payload) {
+    if (!vk_exec_bind_state(ex, op, payload)) return 0;
+    if (op == OP_BIND_PROGRAM || op == OP_BIND_UBO || op == OP_BIND_SSBO || op == OP_BIND_TEX || op == OP_BIND_IMG ||
+        op == OP_PUSH_CONST)
+        bind_gen++;
+    return 1;
+}
+
 static void bind_index(VkExec *ex, const void *data, uint64_t bytes, VkIndexType type) {
     if (ru_cap) ru_note_bad(RUB_SCRATCH_INDEX);   // indices made at record time into this command buffer's scratch
+    if (seg_cap) seg_bad(SEGB_INDEX);
     VkBuffer b;
     VkDeviceSize o;
     memcpy(scratch(ex, bytes, &b, &o), data, bytes);
@@ -147,7 +158,9 @@ static void op_draw_idx(VkExec *ex, const p_draw_idx *d) {
     } else if (sp.offset % isize[d->itype]) {
         return warn_once(W_INDEX, "index buffer %#llx is not aligned to its index size: draw skipped", (unsigned long long)d->ibuf);
     } else {
+        VkMemSpan o = sp;
         VK_MEM_USE(sp);
+        if (seg_cap) seg_cap_span(d->ibuf, &o, sp.buffer);   // MKW_SEG: the index buffer its secondary binds
         vkCmdBindIndexBuffer(ex->cb, sp.buffer, sp.offset, d->itype == NVN_INDEX_TYPE_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
         ex->recorded++;
         vk_mem_count(sp.cls, VK_MUSE_IB, bytes);
@@ -310,26 +323,29 @@ static void mark_compute_writes(VkExec *ex, const VkPipeInfo *info) {
 // dispatch of one workgroup of its own before the rest, behind a barrier. In one dispatch nothing orders workgroup 0
 // ahead of the others: a later one that appended before the reset lost its entries, and trees and bushes went in
 // and out frame by frame (nxnative docs/reference/shaders.md, "A store only a dispatch's first invocation makes":
-// 50 % of a rebuild lost on Apple GPUs). Direct dispatches only, of the shape the test covers (1 or 2 dimensions).
-static VkPipeline first_store_pre(const GfxShader *cs, const p_dispatch *d, VkPipeline *main) {
+// 50 % of a rebuild lost on Apple GPUs). For an indirect dispatch the shader tests the original grid copied into c0.
+static void dispatch_first_store(VkExec *ex, const GfxShader *cs, const p_dispatch *d) {
     static int mode = -1;
     if (mode < 0) mode = rt_knob("FIRST_STORE", "1");
-    int form = gfx_shader_first_store(cs);
-    if (!form || !RT_KNOB_ON(mode) || d->z != 1 || (form == 1 && d->y != 1)) return VK_NULL_HANDLE;
+    int form = gfx_shader_first_store(cs, !d);
+    if (!form || !RT_KNOB_ON(mode) || (d && (d->z != 1 || (form == 1 && d->y != 1)))) return;
     VkPipeline pre = vk_pipeline_compute_first(cs, 1, NULL), rest = vk_pipeline_compute_first(cs, 2, NULL);
-    if (!pre || !rest) return VK_NULL_HANDLE;
-    static const GfxShader *logged[8];
-    static int nlogged;
+    if (!pre || !rest) return;
+    static _Thread_local const GfxShader *logged[8];
+    static _Thread_local int nlogged;
     int seen = 0;
     for (int i = 0; i < nlogged; i++) seen |= logged[i] == cs;
-    if (!seen && nlogged < 8) {   // racy between chunks at worst a line twice
+    if (!seen && nlogged < 8) {
         logged[nlogged++] = cs;
         const uint8_t *k = gfx_shader_key(cs);
         rt_log("vk: cs %02x%02x%02x%02x: its first invocation's reset dispatched on its own first (MKW_FIRST_STORE)",
                k[0], k[1], k[2], k[3]);
     }
-    *main = rest;
-    return pre;
+    bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, pre);
+    vkCmdDispatch(ex->cb, 1, 1, 1);
+    ex->recorded++;
+    vk_exec_barrier(ex);
+    bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, rest);
 }
 
 static void op_dispatch(VkExec *ex, const p_dispatch *d) {
@@ -361,14 +377,7 @@ static void op_dispatch(VkExec *ex, const p_dispatch *d) {
     if (vk_spec_census_on()) spec_census(ex, cs, NVN_STAGE_CS);
     if (pt && vk_pt_draw_mode()) vk_pt_draw(ex->cb, cs, NULL);
     else if (pt) vk_pt_mark(ex->cb, 1u << 31 | (uint32_t)(ex->prog->serial & 0x7fffffff));
-    VkPipeline rest = VK_NULL_HANDLE, pre = first_store_pre(cs, d, &rest);
-    if (pre) {   // the same layout: the resources bound above stay
-        bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, pre);
-        vkCmdDispatch(ex->cb, 1, 1, 1);
-        ex->recorded++;
-        vk_exec_barrier(ex);
-        bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, rest);
-    }
+    dispatch_first_store(ex, cs, d);
     vk_cs_hash(ex, d->caller, 0, 0);   // MKW_CS_HASH (diag/vk_cs_hash.c)
     uint32_t crumb = vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z, 0, NULL, 0);
     vk_crumb_cs(crumb, gfx_shader_key(cs));
@@ -420,6 +429,7 @@ static void op_dispatch_ind(VkExec *ex, const p_dispatch_ind *d) {
         vk_exec_barrier(ex);
         B.c0_valid[2] = 0;   // the range no longer holds B.c0[2]
     }
+    dispatch_first_store(ex, cs, NULL);
     vk_ubo_watch(ex, NVN_STAGE_CS);   // MKW_UBO_WATCH: uw1/uw2 missed the culling dispatch, an indirect one
     vk_cs_hash(ex, d->caller, d->ind, 0);   // MKW_CS_HASH (diag/vk_cs_hash.c)
     uint32_t crumb = vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, 0, 0, 0, 0, NULL, 0);
@@ -460,22 +470,27 @@ static void op_update_ub(VkExec *ex, const p_update_ub *u) {
 // ---- bind ops
 
 // kind: nvn_handle_in_pools's (0 combined texture, 1 separate sampler, 2 image or separate texture). mtf-recomp: the ids
-// are read in the pools bound now, as the GPU reads them (a game with two pools of either kind).
-static void bind_handles(const VkExec *ex, uint64_t *dst, int cap, const p_bind_handles *b, int kind) {
+// are read in the pools bound now, as the GPU reads them (a game with two pools of either kind). 1 when a slot changed.
+static int bind_handles(const VkExec *ex, uint64_t *dst, int cap, const p_bind_handles *b, int kind) {
     if (b->stage < 0 || b->stage >= NVN_BIND_STAGES || b->first < 0 || b->n < 0 || b->n > 32 || b->first + b->n > cap) {
         warn_once(W_BIND, "a bind of %d handles at %d of stage %d is out of range: ignored", b->n, b->first, b->stage);
-        return;
+        return 0;
     }
-    for (int i = 0; i < b->n; i++) dst[b->first + i] = nvn_handle_in_pools(b->h[i], ex->tex_pool, ex->samp_pool, kind);
+    int changed = 0;
+    for (int i = 0; i < b->n; i++) {
+        uint64_t h = nvn_handle_in_pools(b->h[i], ex->tex_pool, ex->samp_pool, kind);
+        changed |= dst[b->first + i] != h;
+        dst[b->first + i] = h;
+    }
+    return changed;
 }
 
 // DrawMeshTasks without VK_EXT_mesh_shader: the task program (if any) and the mesh
 // program run as compute shaders, the task's into records, the mesh's into vertices and triangles (device-local
 // scratch, vk_mesh_cs.c), and a plain indexed draw of those with the fragment shader of the program. A task workgroup
-// launches MESH_CS_PER_TASK mesh workgroups whether it uses them or not: the unused ones write degenerate triangles.
+// can launch up to MESH_CS_PER_TASK mesh workgroups. The compaction pass emits the actual dispatch and index counts.
 #define MESH_CS_PER_TASK 32
 #define MESH_CS_TASK_REC 1025   // words a task record: the payload, then its mesh count (head.py TASK_REC)
-#define MESH_CS_PRIMS 64
 
 static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
     if (d->count <= 0) return;
@@ -493,13 +508,15 @@ static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
         return warn_once(W_PIPELINE, "a task/mesh compute pipeline could not be created: those draws are skipped");
     // room for every mesh workgroup the tasks could ask for; the compaction launches only those they did
     uint32_t groups = task ? (uint32_t)d->count * MESH_CS_PER_TASK : (uint32_t)d->count;
-    uint64_t nidx = (uint64_t)groups * MESH_CS_PRIMS * 3;
-    struct { VkDeviceAddress trec, mvo, mto, map; uint32_t has_task, pad; } pc = {0, 0, 0, 0, task != NULL, 0};
+    GfxMeshOutput out = gfx_shader_mesh_output(mesh);
+    uint64_t nidx = (uint64_t)groups * out.primitives * 3;
+    VkDeviceSize stride = out.vertex_words * 4, size = (VkDeviceSize)groups * out.vertices * stride;
+    struct { VkDeviceAddress trec, mvo, mto, map; uint32_t has_task, output_layout; } pc = {0, 0, 0, 0, task != NULL, out.version};
     VkBuffer tb, vb, ib, mb, ab = VK_NULL_HANDLE;
     VkDeviceSize to, vo, io, mo, ao = 0;
     VkDeviceAddress aa = 0;
     if (!vk_mesh_cs_alloc(ex->fence, task ? (VkDeviceSize)d->count * MESH_CS_TASK_REC * 4 : 256, &tb, &to, &pc.trec) ||
-        !vk_mesh_cs_alloc(ex->fence, (VkDeviceSize)groups * 32 * MESH_CS_VWORDS * 4, &vb, &vo, &pc.mvo) ||
+        !vk_mesh_cs_alloc(ex->fence, size, &vb, &vo, &pc.mvo) ||
         !vk_mesh_cs_alloc(ex->fence, nidx * 4, &ib, &io, &pc.mto) ||
         !vk_mesh_cs_alloc(ex->fence, (VkDeviceSize)groups * 4, &mb, &mo, &pc.map) ||
         (task && !vk_mesh_cs_alloc(ex->fence, 32, &ab, &ao, &aa)))
@@ -519,7 +536,7 @@ static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
         vkCmdDispatch(ex->cb, (uint32_t)d->count, 1, 1);
         ex->recorded += 2;
         vk_exec_barrier(ex);
-        struct { VkDeviceAddress trec, map, args; uint32_t tasks, pad; } cpc = {pc.trec, pc.map, aa, (uint32_t)d->count, 0};
+        struct { VkDeviceAddress trec, map, args; uint32_t tasks, prims; } cpc = {pc.trec, pc.map, aa, (uint32_t)d->count, out.primitives};
         bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, cp);
         vkCmdPushConstants(ex->cb, cl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof cpc, &cpc);
         vkCmdDispatch(ex->cb, 1, 1, 1);
@@ -536,7 +553,6 @@ static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
     vk_exec_barrier(ex);   // the vertices and triangles are read as vertex and index buffers
     if (nidx > UINT32_MAX || !prepare_draw_ex(ex, NVN_DRAW_PRIMITIVE_TRIANGLES, (int32_t)nidx, 0, 2)) return;
     vk_exec_frame.draws++;
-    VkDeviceSize stride = MESH_CS_VWORDS * 4, size = (VkDeviceSize)groups * 32 * stride;
     vkCmdBindVertexBuffers2(ex->cb, 0, 1, &vb, &vo, &size, vk_pipeline_vertex_input_dynamic() ? NULL : &stride);
     B.vb_valid = 0;   // binding 0 is ours now: the next draw binds its streams again
     vkCmdBindIndexBuffer(ex->cb, ib, io, VK_INDEX_TYPE_UINT32);
@@ -604,8 +620,10 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
     }
     case OP_BIND_TEX: {
         const p_bind_handles *b = payload;
-        bind_handles(ex, b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->tex[b->stage] : NULL, 128, b, 0);
-        ex->tex_serial++;
+        if (bind_handles(ex, b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->tex[b->stage] : NULL, 128, b, 0)) {
+            ex->tex_serial++;
+            if (b->stage == NVN_STAGE_FS) ex->fs_tex_serial++;
+        }
         break;
     }
     case OP_BIND_SAMP: {
@@ -615,8 +633,8 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
     }
     case OP_BIND_IMG: {
         const p_bind_handles *b = payload;
-        bind_handles(ex, b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->img[b->stage] : NULL, 32, b, 2);
-        ex->tex_serial++;   // feedback_scan reads only textures: a rescan at most
+        if (bind_handles(ex, b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->img[b->stage] : NULL, 32, b, 2))
+            ex->tex_serial++;   // feedback_scan reads only FS textures (fs_tex_serial)
         break;
     }
     case OP_PUSH_CONST: {   // the recorder clamped offset and size to the bank (nvn_api_cmd.c push_const)
@@ -627,9 +645,7 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
         const p_push_const *b = payload;
         if (b->stage >= 0 && b->stage < NVN_BIND_STAGES && b->offset >= 0 && b->size >= 0 &&
             (uint32_t)b->offset + (uint32_t)b->size <= NVN_C24_BYTES) {
-            for (int st = 0; st < NVN_BIND_STAGES; st++)
-                if (b->stage == NVN_STAGE_CS ? st == NVN_STAGE_CS : st != NVN_STAGE_CS)
-                    memcpy(ex->c24[st] + b->offset, b->data, (size_t)b->size);
+            memcpy(ex->c24[b->stage == NVN_STAGE_CS] + b->offset, b->data, (size_t)b->size);
         }
         break;
     }
@@ -650,12 +666,7 @@ void vk_exec_op_draw(VkExec *ex, uint32_t op, const void *payload) {
         else op_draw_mesh(ex, payload);
         return;
     }
-    if (vk_exec_bind_state(ex, op, payload)) {
-        if (op == OP_BIND_PROGRAM || op == OP_BIND_UBO || op == OP_BIND_SSBO || op == OP_BIND_TEX || op == OP_BIND_IMG ||
-            op == OP_PUSH_CONST)
-            bind_gen++;
-        return;
-    }
+    if (vk_exec_seg_bind(ex, op, payload)) return;
     // a draw that samples the upscaler's picture after the HUD went over it (the game's last pass) is recorded once
     // more into the picture without the HUD, for frame generation (vk_temporal.c)
     int draw = op == OP_DRAW || op == OP_DRAW_IDX || op == OP_DRAW_IDX_IND;

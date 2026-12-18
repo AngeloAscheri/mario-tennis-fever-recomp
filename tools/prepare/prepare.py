@@ -68,6 +68,7 @@ _LOGGED = _early_log()
 
 import argparse  # noqa: E402
 import hashlib  # noqa: E402
+import http.client
 import json
 import os
 import shutil
@@ -83,7 +84,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamecode import DamagedSource, compile_game, cpu_level
 from gamesource import check, rebuild_engine
 from warmstep import gpu_key, warm
-from gamecopy import BUILD_BYTES, check_space, copy_tree, own_dir, romfs_bytes, tree_bytes
+from gamecopy import BUILD_BYTES, check_space, copy_tree, host_path, own_dir, romfs_bytes, tree_bytes
 from machine import (
     ZIG_CACHE,
     Failed,
@@ -114,6 +115,7 @@ from shaderstep import (  # noqa: F401  (spec_command: tests/tools/prepare/test_
     translator_key,
 )
 import update  # (ca_file)
+import libs  # (refresh: the community's gamepad mappings)
 
 PREP_VERSION = 1  # bump when a step's output changes meaning: every step runs again
 # (build.py put recomp/ on the path)
@@ -243,6 +245,16 @@ ENGINE = [ROOT / "tools/unpack_engine.py", ROOT / "tools/prepare/gamesource.py",
 COMPILER = [*GENERATOR, ROOT / "tools/build/build.py", ROOT / "tools/prepare/gamecode.py"]
 
 
+def gamepad_mappings(game: Path) -> None:
+    """The community's gamepad mappings into the game folder as libs.tsv pins them (input/wheel.c reads them when the
+    player has no gamecontrollerdb.txt of their own); offline or failed, the setup goes on without them."""
+    try:
+        if got := libs.refresh("gamepads", game, libs.this_os()):
+            print(f"gamepads: {', '.join(got)} fetched", file=sys.stderr)
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        print(f"warning: gamepad mappings not fetched: {e}", file=sys.stderr)
+
+
 def clear_work(work: Path) -> None:
     """setup-work emptied but its obj/ and zig-cache/ (the next update compiles only the chunks whose C changed) and
     shaders/ (extract.py's output, named by content: the next update's extract.py writes only new programs, and
@@ -286,7 +298,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
         "--source",
-        type=Path,
+        type=host_path,  # the start screens pass the recorded one, a Wine Z:\ path after a setup under Proton
         help="the folder with the player's exefs/ and romfs/, or one above it (default: the last's)",
     )
     ap.add_argument("--game", type=Path, required=True, help="the game installation folder")
@@ -332,6 +344,7 @@ def main() -> None:
         sys.exit(1)
     # the played version's outputs promote set aside, deleted beside this run's steps (joined at its end)
     removing = Beside("remove-old", lambda _: nextsetup.remove_old(game)) if not args.next else None
+    mappings = Beside("gamepads", lambda _: gamepad_mappings(game))  # a download beside the steps, joined at the end
     state = load_state(game)
     dest = game  # where the outputs the game reads, and the state, are written
     if args.next:  # beside the played version's, the state with them (nextsetup.py)
@@ -344,12 +357,12 @@ def main() -> None:
         if not last:
             emit("error", "source", "no earlier setup in this folder")
             sys.exit(2)
-        args.source = Path(last)
+        args.source = host_path(last)
         args.romfs = args.romfs or state.get("romfs_mode") or state["done"].get("romfs", "copy").split(" ", 1)[0]
         if not args.source.exists():
             # a copy keeps the whole game in this folder: once the player deleted the original files, this folder is
             # the source (#501: "choose it again" was impossible after an update, and choosing the game folder worked)
-            if args.romfs == "copy" and (game / "exefs/main").is_file() and own_dir(game / "romfs", Path(last)):
+            if args.romfs == "copy" and (game / "exefs/main").is_file() and own_dir(game / "romfs", args.source):
                 print(f"setup: {last} is gone; the copy in {game} is the source", file=sys.stderr)
                 args.source = game
             else:
@@ -556,7 +569,7 @@ def main() -> None:
             save_state(dest, state)
             cpu = children_cpu() - c_step  # the CPU of its tools: whether a step leaves cores idle (H1, build/updates)
             print(f"time: {step} {time.monotonic() - t_step:.1f} s, cpu {cpu:.1f} s", file=sys.stderr)
-        for b in (seeding, removing, tidying):
+        for b in (seeding, removing, tidying, mappings):
             if b:
                 b.join()
         print(f"time: setup {time.monotonic() - t_all:.1f} s", file=sys.stderr)

@@ -20,7 +20,10 @@
 #include "cfg.h"
 #include "host.h"
 #include "nvn_api.h"
+#include "prof.h"
 #include "vk.h"
+#include "vk_exec.h"
+#include "vk_gpu_sim.h"
 #include "vk_sync_ts.h"
 #include "platform/platform.h"
 
@@ -90,7 +93,11 @@ static int qhead, qn, qcap;
 // whoever takes the queue lock next submits the waiting parts first (vk_queue_lock), so every other queue operation
 // (upload batches, sparse binds, the present, the submission's last part) still comes after them.
 typedef struct {
-    VkCommandBufferSubmitInfo cbi[2 + VK_SPLIT_EXTRA];
+    // The prologue, the part's own buffer, VK_SPLIT_EXTRA chunk buffers and the timestamp tail: vk_sync_split_with's
+    // count is (pro ? 2 : 1) + nextra + (tail ? 1 : 0), one more than 2 + VK_SPLIT_EXTRA with both. One short, the
+    // memcpy below wrote past the array and the tail buffer was read out of the wait/signal fields (sparse images add
+    // that wait; without them the overflow happened to hold the tail itself).
+    VkCommandBufferSubmitInfo cbi[3 + VK_SPLIT_EXTRA];
     VkSemaphoreSubmitInfo wait, sig[2];
     VkSubmitInfo2 si;
     uint64_t fence, at;   // at: when it was deferred (kern_now_ns), for the wait the perf line gives
@@ -114,6 +121,9 @@ static void (*comp_cb_fn)(void *);
 
 static VkResult queue_submit(VkQueue q, const VkSubmitInfo2 *si) {
     __atomic_store_n(&qsub_since, (int64_t)kern_now_ns(), __ATOMIC_RELAXED);
+    vk_pstate_activity();
+    VkSubmitInfo2 bare;
+    if (vk_sim_on()) bare = *si, bare.commandBufferInfoCount = 0, si = &bare;   // MKW_GPU_SIM: only the semaphores
     VkResult r = vkQueueSubmit2(q, 1, si, VK_NULL_HANDLE);
     __atomic_store_n(&qsub_since, 0, __ATOMIC_RELAXED);
     return r;
@@ -160,6 +170,7 @@ static void submit_main(void *arg) {
 }
 
 PlatThread *vk_sync_submit_thread(void) { return __atomic_load_n(&submit_thread, __ATOMIC_ACQUIRE); }
+PlatThread *vk_sync_completion_thread(void) { return __atomic_load_n(&completion_thread, __ATOMIC_ACQUIRE); }
 
 // Queue lock held, the part's order taken: parts[] gets it, or the queue now when it is full.
 static void part_defer(const VkSubmitInfo2 *si, const VkCommandBufferSubmitInfo *cbi, int ncbi,
@@ -276,16 +287,30 @@ static void completion_main(void *arg) {
             if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
             if (r != VK_SUCCESS && r != VK_TIMEOUT) rt_fatal("vk: vkWaitSemaphores failed (%d; device lost?)", (int)r);
             vkGetSemaphoreCounterValue(c->device, c->timeline, &reached);
+            if (vk_sim_on()) {   // MKW_GPU_SIM: done follows the simulated GPU's clock, behind the real timeline
+                plat_mutex_lock(&st_lock);
+                uint64_t d = done, top = reached < issued ? reached : issued;
+                plat_mutex_unlock(&st_lock);
+                reached = vk_sim_reached(d, top);
+            }
             // A hang the driver never reports as a lost device (NVIDIA 620.70.06 on Linux, Xid 109 "CTX SWITCH
             // TIMEOUT", six times on 13/11/2026: this wait timed out for ever and the log named nothing; #13, #206):
             // after `hang` without the timeline moving, the breadcrumbs say what the GPU had started and not finished.
             // Once per stuck episode: a false report during a long load does not use up a later real one.
             static uint64_t stuck_since;   // this thread only
             static int hang_logged;
+            static uint64_t slow_of, slow_after;   // a reported submission that ended, and the newest issued then
+            uint64_t ended = 0;
             if (reached >= want) {
-                if (hang_logged)   // a long submission, not a hang: 4 of 22 Deck runs (0.1.11, 2 s), all in loads
-                    rt_log("vk: the GPU finished submission %llu after %.1f s: it was slow, not hung",
+                // A long submission, not a hang, in 4 of 22 Deck runs (0.1.11, 2 s), all in loads. But this wait also
+                // ends when the kernel kills the job: amdgpu signals its fence at lockup_timeout (#860: 1.9 s under the
+                // 2 s default, 10.3 s under 10 s; #901: 14.6 s) and the lost device shows at the next submit. So the
+                // verdict waits for a submission made after this one ended to finish.
+                if (hang_logged) {
+                    rt_log("vk: the GPU's wait for submission %llu ended after %.1f s: slow, or the kernel reset the GPU",
                            (unsigned long long)want, (kern_now_ns() - stuck_since) / 1e9);
+                    ended = want;
+                }
                 stuck_since = 0, hang_logged = 0;
             } else if (!stuck_since) stuck_since = kern_now_ns();
             else if (hang && !hang_logged && kern_now_ns() - stuck_since >= hang) {
@@ -297,6 +322,12 @@ static void completion_main(void *arg) {
             plat_mutex_lock(&st_lock);
             if (reached > issued) reached = issued;
             if (reached > done) vk_tl_reached(done, reached, 0);
+            if (ended) slow_of = ended, slow_after = issued;
+            else if (slow_of && reached > slow_after) {   // lastrun.py reads "it was slow, not hung"
+                rt_log("vk: the GPU finished submission %llu after submission %llu: it was slow, not hung",
+                       (unsigned long long)reached, (unsigned long long)slow_of);
+                slow_of = 0;
+            }
         }
         while (qn && queue[qhead].fence <= reached) {
             Pending p = queue[qhead++];
@@ -391,6 +422,8 @@ static int claim_slot(VkCtx *c, uint64_t fence) {
     return nslots++;
 }
 
+int vk_sync_cb_count(void) { return nslots; }   // command buffers made for submissions, never freed (vk_mem_log.c)
+
 static CmdSlot *take_slot(VkCtx *c, uint64_t fence) {
     cur_slot = claim_slot(c, fence);
     return &slots[cur_slot];
@@ -477,12 +510,84 @@ static void ss_log(void) {
 
 VkCommandBuffer vk_sync_split(void) { return vk_sync_split_with(NULL, 0); }
 
+// MKW_EARLY_PART (core/memory/memory_early_sub.c): the ops of its submission the next part's commands hold, set by its
+// caller (vk_exec.c maybe_split, vk_exec_par.c send_ready); the pages early reads wait for that are final there get
+// their write-back in a command buffer of the part (early_part) and the part's value once it is submitted.
+static uint64_t split_cover;   // sub_lock
+void vk_sync_split_cover(uint64_t ops) { split_cover = ops; }
+
+static int part_wait_ns(uint64_t value, uint64_t timeout_ns) {
+    VkCtx *c = vk_ctx();
+    if (!c || !part_sem) return 0;
+    VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
+                              .pSemaphores = &part_sem, .pValues = &value};
+    return vkWaitSemaphores(c->device, &wi, timeout_ns) == VK_SUCCESS;
+}
+
+static int gpu_wait_ns(uint64_t fence, uint64_t timeout_ns) {   // the timeline itself, not the completion thread's done
+    VkCtx *c = vk_ctx();
+    if (!c) return 0;
+    VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
+                              .pSemaphores = &c->timeline, .pValues = &fence};
+    return vkWaitSemaphores(c->device, &wi, timeout_ns) == VK_SUCCESS;
+}
+
+#define EARLY_MAX 32
+// The final pages in pages, their write-back in *cb (a claimed slot) when there is any; their number.
+static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
+    uint64_t ops = split_cover;
+    split_cover = 0;
+    *cb = VK_NULL_HANDLE;
+    int on = mem_early_part_on();
+    if (!ops || on <= 0 || !RT_KNOB_ON(on)) return 0;   // "ab": the A blocks' parts publish nothing
+    static int set;
+    if (!set) set = 1, mem_early_set_part(part_wait_ns, gpu_wait_ns);   // before the first value is published
+    int n = mem_early_part_pages(pages, EARLY_MAX, cur_fence), k = 0;
+    for (int i = 0; i < n; i++)   // the cheap test first: most parts hold no candidate's last write
+        if (vk_exec_early_final(cur_fence, pages[i], pages[i] + 0x1000, ops)) pages[k++] = pages[i];
+    if (!(n = k)) return 0;
+    int ei = claim_slot(c, cur_fence);
+    *cb = slots[ei].cb;
+    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    vkBeginCommandBuffer(*cb, &bi);
+    if (vk_guard_on()) vk_guard_cb_begin(*cb);
+    int cand = n;
+    n = vk_mem_mirror_early(*cb, pages, n, cur_fence, ops);
+    vkEndCommandBuffer(*cb);
+    static uint64_t wp = 1;   // MKW_TRACE_WPAGE (diagnosis): that page's publications, the first 64 (in MKW_PROBE's window)
+    static int nwp;
+    if (wp == 1) wp = cfg_get("MKW_TRACE_WPAGE") ? strtoull(cfg_get("MKW_TRACE_WPAGE"), NULL, 16) & ~0xfffull : 0;
+    uint64_t wpl = wp && (!cfg_get("MKW_PROBE") || seqwatch_probe()) ? wp : 0;   // outside the window: nothing logged
+    for (int i = 0; wpl && i < n; i++)
+        if (pages[i] == wpl && nwp++ < 64)
+            rt_log("vk: early part of fence %llu covers %llu ops, part %llu: page %#llx final (%d candidates final by "
+                   "the walk)", (unsigned long long)cur_fence, (unsigned long long)ops, (unsigned long long)(part_val + 1),
+                   (unsigned long long)pages[i], cand);
+    // MKW_TRACE=perf with MKW_AB: parts that published, and the ops they covered, per block kind (MKW_EARLY_WALK ab:
+    // the early walk should publish at chunk 0's part, ~3 000 ops, against the last, ~36 000)
+    static uint64_t pubs[2], pub_ops[2];
+    if (n && (rt_trace & RT_TRACE_PERF)) {
+        int b = rt_ab() != 0;
+        pubs[b]++, pub_ops[b] += ops;
+        if (pubs[0] + pubs[1] >= 600) {
+            rt_log("perf: early part publications over 600: A %llu at %.0f ops, B %llu at %.0f ops (MKW_EARLY_PART)",
+                   (unsigned long long)pubs[0], pubs[0] ? (double)pub_ops[0] / (double)pubs[0] : 0.0,
+                   (unsigned long long)pubs[1], pubs[1] ? (double)pub_ops[1] / (double)pubs[1] : 0.0);
+            pubs[0] = pubs[1] = pub_ops[0] = pub_ops[1] = 0;
+        }
+    }
+    return n;
+}
+
 VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
+    simtrace("sp", cur_fence, (uint64_t)nextra, 0);   // MKW_SIMTRACE: a part of the submit goes (chunks after it)
     VkCtx *c = vk_ctx();
     VkCommandBuffer cb = slots[cur_slot].cb;
     int ss = (rt_trace & RT_TRACE_PERF) != 0;
     uint64_t q0 = ss ? kern_now_ns() : 0, q1;
     rec_end();   // every command of the part is in cb
+    simtrace("s0", cur_fence, 0, 0);   // MKW_SIMTRACE: the recorder thread caught up
     // The extra command buffers (MKW_REPLAY_PAR's chunks) come from the pools of the threads that recorded them, and
     // those threads ended them: this thread must not record into them or end them, because their thread may already be
     // recording its next chunk from the same pool, and a VkCommandPool is used by one thread at a time (Vulkan's
@@ -509,22 +614,31 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     vk_sparse_order(cur_fence, 2);   // its sparse binds first: the uploads may copy into the levels they bind
     vk_queue_unlock();
     vk_upload_flush(0);   // the uploads this part asked for precede it in queue order
+    simtrace("su", cur_fence, 0, 0);   // MKW_SIMTRACE: uploads flushed
     VkCommandBuffer pro = prologue(c, cur_fence);
+    simtrace("sq", cur_fence, 0, 0);   // prologue made
+    uint64_t epages[EARLY_MAX];
+    VkCommandBuffer ecb;
+    int nep = early_part(c, &ecb, epages);   // after the prologue: it records the bases the early merges read
     if (ss) q1 = kern_now_ns(), ss_ns[SS_SPLIT_PRO] += q1 - q0, q0 = q1;
-    VkCommandBufferSubmitInfo cbi[3 + VK_SPLIT_EXTRA] = {
+    VkCommandBufferSubmitInfo cbi[4 + VK_SPLIT_EXTRA] = {
         {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
         {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb}};
     if (nextra > VK_SPLIT_EXTRA) rt_fatal("vk: %d command buffers after a part (at most %d)", nextra, VK_SPLIT_EXTRA);
     for (int i = 0; i < nextra; i++)
         cbi[2 + i] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = extra[i]};
-    if (tail) cbi[2 + nextra] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = tail};
+    int ncb = 2 + nextra;
+    if (ecb) cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = ecb};
+    if (tail) cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = tail};
     VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-                        .commandBufferInfoCount = (pro ? 2u : 1u) + (uint32_t)nextra + (tail ? 1u : 0u),
+                        .commandBufferInfoCount = (uint32_t)ncb - (pro ? 0u : 1u),
                         .pCommandBufferInfos = pro ? cbi : cbi + 1};
     VkSemaphoreSubmitInfo sig[2] = {{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = part_sem,
                                      .value = part_val + 1, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}};
     wb_wait(cur_fence);
+    simtrace("s1", cur_fence, 0, 0);   // MKW_SIMTRACE: past the write-back wait
     vk_queue_lock();
+    simtrace("s2", cur_fence, 0, 0);   // holding the queue
     VkSparseOrder so = vk_sparse_order(cur_fence, 1);   // sparse binds made for it, behind every earlier submission
     VkSemaphoreSubmitInfo bw = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so.wsem, .value = so.wait,
                                 .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
@@ -543,6 +657,8 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     }
     if (ss) ss_ns[SS_SPLIT_SUBMIT2] += kern_now_ns() - k0, ss_splits++;
     vk_queue_unlock();
+    if (vk_sim_on()) vk_sim_part();
+    for (int i = 0; i < nep; i++) mem_early_part_pub(epages[i], cur_fence, part_val + 1);   // MKW_EARLY_PART
     vk_mem_note_submit(++part_val);   // objects destroyed from here on may be in use by the part just submitted
     if (ss) k0 = kern_now_ns();
     CmdSlot *s = take_slot(c, cur_fence);   // the submitted part keeps its slot until the value is reached
@@ -584,7 +700,9 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     CmdSlot *s = take_slot(c, fence);
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    cpuctr_tick(CPUCTR_REPLAY_OUT);   // MKW_CPU_COUNTERS: the replay thread outside its recordings
     uint64_t t0 = perf_begin();
+    simtrace("rb", fence, (uint64_t)n, 0);   // MKW_SIMTRACE: the replay starts recording this submit
     vkBeginCommandBuffer(s->cb, &bi);
     if (vk_guard_on()) vk_guard_cb_begin(s->cb);
     vk_ts_begin(s->cb);
@@ -597,6 +715,14 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     else vk_ts_drop();
     vkEndCommandBuffer(s->cb);
     perf_replay(t0);
+    // MKW_TRACE_WPAGE with MKW_PROBE (diagnosis): each submission's length in ops in the window, so a write's op
+    // position (vk_exec_cb.c wpage_note) reads as early or late in its submission; serial replay (MKW_REPLAY_PAR=0)
+    if (cfg_get("MKW_TRACE_WPAGE") && cfg_get("MKW_PROBE") && seqwatch_probe())
+        rt_log("vk: submission %llu: %llu ops, frame %llu", (unsigned long long)fence,
+               (unsigned long long)vk_exec_op_pos(), (unsigned long long)vk_exec_presented);
+    simtrace("re", fence, (uint64_t)recorded, 0);
+    cpuctr_tick(CPUCTR_REPLAY);
+    if (t0) cpuctr_add(CPUCTR_REPLAY, CPUCTR_WALL, kern_now_ns() - t0);
     if (ss) q1 = kern_now_ns(), ss_ns[SS_RECORD] += q1 - q0, q0 = q1, ss_ns[SS_RECORD_CPU] += thread_cpu_ns() - c0;
     // After the recording: the uploads it asked for (and every earlier one) precede it in queue order, behind the
     // sparse binds it made (the uploads may copy into the levels they bind).
@@ -636,6 +762,7 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     s->fence = recorded ? fence : 0;
     vk_mem_note_submit(++part_val);
     vk_mem_recording(0);
+    if (vk_sim_on()) vk_sim_issue(fence);
     plat_mutex_lock(&st_lock);
     issued_part = part_val;
     __atomic_store_n(&issued, fence, __ATOMIC_RELEASE);
@@ -699,7 +826,9 @@ static int fence_wait_impl(uint64_t value, uint64_t timeout_ns);
 int vk_sync_fence_wait(uint64_t value, uint64_t timeout_ns) {
     uint64_t p0 = perf_begin();
     int64_t w0 = vk_tl_on() > 0 && vk_sync_fence_done() < value ? (int64_t)plat_now_ns() : 0;
+    simtrace("wb", value, 0, 0);   // MKW_SIMTRACE: 0, a wait for the GPU to reach value (any thread)
     int ok = fence_wait_impl(value, timeout_ns);
+    simtrace("we", value, 0, 0);
     if (w0) vk_tl_wait(value, w0, (int64_t)plat_now_ns());
     perf_end(PERF_FENCE, p0);
     perf_gpu_wait(p0);
@@ -773,6 +902,7 @@ uint64_t vk_sync_issued(void) { return __atomic_load_n(&issued, __ATOMIC_ACQUIRE
 // cv_work). A value the replay will never record (beyond what was handed out) is never reached.
 int vk_sync_issued_wait(uint64_t value, uint64_t timeout_ns) {
     vk_sync_start();
+    simtrace("wb", value, 2, 0);   // MKW_SIMTRACE: 2, a wait for the replay to issue value (MKW_FENCE_EARLY)
     plat_mutex_lock(&st_lock);
     uint64_t t0 = kern_now_ns();
     while (issued < value && value <= reserved) {
@@ -782,6 +912,7 @@ int vk_sync_issued_wait(uint64_t value, uint64_t timeout_ns) {
     }
     int ok = issued >= value;
     plat_mutex_unlock(&st_lock);
+    simtrace("we", value, 2, 0);
     return ok;
 }
 

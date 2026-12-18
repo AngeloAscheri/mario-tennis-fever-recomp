@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <link.h>
 #include <linux/fs.h>
 #include <linux/futex.h>
 #include <linux/userfaultfd.h>
@@ -34,6 +35,8 @@
 #include <unistd.h>
 
 #include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_thread.h>
 
 #include "platform.h"
 #include "linux_int.h"
@@ -80,6 +83,32 @@ PlatThread *plat_thread_new(PlatThreadFn fn, void *arg, const char *name) {
     return plat_thread_new_ex(fn, arg, name, 0);
 }
 
+// glibc places each thread's static TLS (the program's and that of the libraries loaded at start) at the top of the
+// stack it is given, and pthread_create fails with EINVAL when the stack cannot hold it. Ours is 234 KiB (build/mkw's
+// PT_TLS, 12/12/2026), so the 64 KiB threads (classic.c's live switch, linux_sys.c's reaper) never started on Linux. A
+// stack size is the room a thread needs to run plus this: the TLS blocks of every loaded object, each with its
+// alignment, rounded up to whole pages. Measured once; dl_iterate_phdr is safe from any thread. From totk-pc-recomp
+// 233d552 (MIT, Copyright (c) 2026 Valiantsin Dzerakh).
+static int tls_add(struct dl_phdr_info *info, size_t size, void *arg) {
+    (void)size;
+    for (int i = 0; i < info->dlpi_phnum; i++)
+        if (info->dlpi_phdr[i].p_type == PT_TLS) *(size_t *)arg += info->dlpi_phdr[i].p_memsz + info->dlpi_phdr[i].p_align;
+    return 0;
+}
+
+static size_t thread_stack(size_t room) {
+    static size_t tls;   // 0 until measured; every thread that measures it finds the same size
+    size_t n = __atomic_load_n(&tls, __ATOMIC_RELAXED);
+    if (!n) {
+        long page = sysconf(_SC_PAGESIZE);
+        size_t p = page > 0 ? (size_t)page : 4096;
+        dl_iterate_phdr(tls_add, &n);
+        n = (n + p - 1) / p * p + p;   // one page more: the TLS descriptor and the thread's own bookkeeping
+        __atomic_store_n(&tls, n, __ATOMIC_RELAXED);
+    }
+    return room + n;
+}
+
 PlatThread *plat_thread_new_ex(PlatThreadFn fn, void *arg, const char *name, size_t stack) {
     PlatThread *t = calloc(1, sizeof *t);
     if (!t) return NULL;
@@ -90,7 +119,7 @@ PlatThread *plat_thread_new_ex(PlatThreadFn fn, void *arg, const char *name, siz
     pthread_attr_t a;
     pthread_attr_init(&a);
     // The stack is mapped lazily, as Windows reserves it: only the pages a thread touches cost memory.
-    pthread_attr_setstacksize(&a, stack ? stack : PLAT_STACK_DEFAULT);
+    pthread_attr_setstacksize(&a, thread_stack(stack ? stack : PLAT_STACK_DEFAULT));
     int e = pthread_create(&t->t, &a, thread_main, t);
     pthread_attr_destroy(&a);
     if (e) { free(t); return NULL; }
@@ -100,7 +129,26 @@ PlatThread *plat_thread_new_ex(PlatThreadFn fn, void *arg, const char *name, siz
 
 // The physical core of each logical processor is in /sys/devices/system/cpu/cpu<n>/topology/core_id together with its
 // package; the lowest-numbered processor of each (package, core) pair is the core's first.
+// The count of the first call, kept (perf fork): sched_getaffinity(0) is the calling thread's mask, and once
+// MKW_REPLAY_CORE has moved every other thread off the replay thread's core, a later caller saw 5 of 6 cores: MKW_WB_PAR,
+// which asks after the first present, went off on the Steam Machine (no "fence write-backs on 4 threads" line; the
+// Windows side of it is upstream #1035). The first call comes at start, before any placement.
+static int cores_cnt = -1;
+static uint64_t cores_all, cores_first;
+static int cpu_cores_now(uint64_t *all, uint64_t *first);
+
 int plat_cpu_cores(uint64_t *all, uint64_t *first) {
+    if (__atomic_load_n(&cores_cnt, __ATOMIC_ACQUIRE) < 0) {
+        uint64_t a, f;
+        int n = cpu_cores_now(&a, &f);
+        cores_all = a, cores_first = f;
+        __atomic_store_n(&cores_cnt, n, __ATOMIC_RELEASE);
+    }
+    *all = cores_all, *first = cores_first;
+    return cores_cnt;
+}
+
+static int cpu_cores_now(uint64_t *all, uint64_t *first) {
     cpu_set_t set;
     *all = *first = 0;
     if (sched_getaffinity(0, sizeof set, &set)) return 0;
@@ -142,6 +190,27 @@ uint64_t plat_cpu_core_of(int cpu) {
     return m | 1ull << cpu;
 }
 
+// cache/index3/shared_cpu_list: "0-3,8-11".
+uint64_t plat_cpu_l3_of(int cpu) {
+    cpu_set_t set;
+    uint64_t all = 0, mask = 0;
+    if (cpu < 0 || cpu > 63 || sched_getaffinity(0, sizeof set, &set)) return 0;
+    for (int i = 0; i < 64; i++)
+        if (CPU_ISSET(i, &set)) all |= 1ull << i;
+    char path[96], line[256];
+    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cache/index3/shared_cpu_list", cpu);
+    FILE *f = fopen(path, "r");
+    if (f && fgets(line, sizeof line, f))
+        for (char *s = line; *s >= '0' && *s <= '9';) {
+            long a = strtol(s, &s, 10), b = a;
+            if (*s == '-') b = strtol(s + 1, &s, 10);
+            for (long i = a; i <= b && i < 64; i++) mask |= 1ull << i;
+            if (*s == ',') s++;
+        }
+    if (f) fclose(f);
+    return mask & all ? mask & all : all;
+}
+
 // cpufreq's cpuinfo_max_freq per processor: on an i7-14700F 5300-5400 MHz on the performance cores and 4200 on the
 // efficiency cores. Those within 10 % of the highest count as fast: AMD's cores of one kind differ by a few percent
 // (preferred cores), its Zen 5c cores by a third.
@@ -160,6 +229,26 @@ uint64_t plat_cpu_fast(void) {
     for (int i = 0; i < 64; i++)
         if (all >> i & 1 && freq[i] * 10 >= top * 9) fast |= 1ull << i;
     return fast;
+}
+
+// The third speed: the processors more than 10 % below the fastest of those that are not fast, such as Panther Lake's
+// low-power E-cores (3.3 GHz, no L3) under its E-cores (3.7) and P-cores (4.7-4.8; #1081). 0 with two speeds or fewer.
+uint64_t plat_cpu_slow(void) {
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof set, &set)) return 0;
+    uint64_t freq[64] = {0}, top = 0, mid = 0, slow = 0;
+    for (int i = 0; i < 64; i++) {
+        if (!CPU_ISSET(i, &set)) continue;
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+        if (!read_u64_file(path, &freq[i]) || !freq[i]) return 0;
+        if (freq[i] > top) top = freq[i];
+    }
+    for (int i = 0; i < 64; i++)
+        if (freq[i] * 10 < top * 9 && freq[i] > mid) mid = freq[i];
+    for (int i = 0; i < 64; i++)
+        if (freq[i] && freq[i] * 10 < mid * 9) slow |= 1ull << i;
+    return slow;
 }
 
 // Background threads (plat_thread_background): their ids, kept out of plat_process_affinity, and the processors the
@@ -224,6 +313,44 @@ int plat_process_affinity(uint64_t mask) {
     pthread_mutex_unlock(&bg_lock);
     closedir(d);
     return ok;
+}
+
+// The descriptors this process was started with (beyond stdin, stdout and stderr), noted before main: what the program
+// that started it handed down, such as the AppImage runtime's pipe that keeps its mount alive. They stay inherited.
+enum { BORN_FDS = 1024 };
+static unsigned char born_fd[BORN_FDS / 8];
+
+__attribute__((constructor)) static void note_born_fds(void) {
+    DIR *d = opendir("/proc/self/fd");
+    if (!d) return;
+    for (struct dirent *e; (e = readdir(d));) {
+        int fd = atoi(e->d_name);
+        if (fd > 2 && fd < BORN_FDS && fd != dirfd(d)) born_fd[fd / 8] |= (unsigned char)(1u << (fd % 8));
+    }
+    closedir(d);
+}
+
+// What a program this thread becomes (plat_reexec) would inherit from the game. Every descriptor above stderr that
+// the game opened is marked close-on-exec: the window's and the GPU's, the save folder's lock, a mod's sockets
+// (another thread may open more meanwhile; the runtime's own opens are O_CLOEXEC). Those the process was started with
+// stay (from the AppImage: closing its runtime's pipe ends the mount, and the start screen's own libraries with it).
+// And this thread goes back to the processors the process started with: a new program's threads all inherit the mask
+// of the thread that became it.
+void plat_exec_fresh(void) {
+    DIR *d = opendir("/proc/self/fd");
+    if (d) {
+        for (struct dirent *e; (e = readdir(d));) {
+            int fd = atoi(e->d_name);
+            const int born = fd > 2 && fd < BORN_FDS && (born_fd[fd / 8] >> (fd % 8) & 1);
+            if (fd > 2 && fd != dirfd(d) && !born) fcntl(fd, F_SETFD, FD_CLOEXEC);
+        }
+        closedir(d);
+    }
+    pthread_mutex_lock(&bg_lock);
+    cpu_set_t s = bg_set;
+    int known = bg_set_known;
+    pthread_mutex_unlock(&bg_lock);
+    if (known) sched_setaffinity(0, sizeof s, &s);
 }
 
 uint64_t plat_self_cpu_ns(void) {
@@ -580,6 +707,7 @@ static void renice(pid_t tid, int prio) {
 void plat_thread_priority(int prio) { renice((pid_t)syscall(SYS_gettid), prio); }
 
 void plat_thread_set_priority(PlatThread *t, int prio) { renice(__atomic_load_n(&t->tid, __ATOMIC_ACQUIRE), prio); }
+void plat_thread_set_priority_tid(uint32_t tid, int prio) { renice((pid_t)tid, prio); }
 
 int plat_thread_priority_get(void) {
     errno = 0;
@@ -588,6 +716,57 @@ int plat_thread_priority_get(void) {
     return nice >= 19 ? PLAT_PRIO_IDLE : nice >= 4 ? PLAT_PRIO_LOWEST : nice >= 2 ? PLAT_PRIO_BELOW_NORMAL
          : nice >= 0 ? PLAT_PRIO_NORMAL : nice >= -2 ? PLAT_PRIO_ABOVE_NORMAL : nice >= -5 ? PLAT_PRIO_HIGHEST
          : PLAT_PRIO_TIME_CRITICAL;
+}
+
+// Real time for a thread that must run every few ms. nice values need a right no desktop gives (RLIMIT_NICE is 0) and
+// only count between threads of one control group: RealtimeKit (or the desktop portal), asked by SDL, gives
+// SCHED_RR, which PipeWire's own threads have, and needs neither. How late a 5 ms thread ran at most on an i7-14700F
+// (28 processors, 22/11/2026), at normal priority, at rtkit's nice -15 and in SCHED_RR: against 84 busy processes in
+// one other group 9.7, 11.9 and 0.03 ms; against 84 busy threads of its own process 15.4, 2.8 and 0.01; against four
+// and eight groups of 56, 26-47 and 51-91 ms at normal priority and 0.01 in SCHED_RR (the output queues about 26 ms).
+// rtkit takes only a process with RLIMIT_RTTIME (SDL sets it): past 100 ms of CPU without sleeping the kernel sends
+// SIGXCPU, past 200 SIGKILL. The handler puts the thread back to normal, so a stall costs its priority, not the game.
+// In the game, booting against 336 busy processes in six groups: 9 and 6 gaps without it, 2 and 1 with it (40-55 s).
+// The caller decides whether to ask (audren.c: only with MKW_RTKIT=1).
+static pid_t rt_tid;   // the real-time thread; 0 none, -1 it was put back to normal (nothing asks again)
+
+static void rt_overrun(int sig) {
+    pid_t tid = __atomic_load_n(&rt_tid, __ATOMIC_ACQUIRE);
+    int keep = errno;
+    if (tid < 0) return;
+    if (!tid) {   // another limit (ulimit -t): its default, the process ends
+        signal(sig, SIG_DFL);
+        raise(sig);
+        return;
+    }
+    __atomic_store_n(&rt_tid, -1, __ATOMIC_RELEASE);
+    struct sched_param sp = {0};
+    static const char told[] = "platform: a real-time thread ran 100 ms without sleeping: back to normal priority\n";
+    sched_setscheduler(0, SCHED_OTHER | SCHED_RESET_ON_FORK, &sp);   // the offender, if it is another (PipeWire's)
+    if (!sched_setscheduler(tid, SCHED_OTHER | SCHED_RESET_ON_FORK, &sp) && write(2, told, sizeof told - 1) < 0) errno = 0;
+    errno = keep;
+}
+
+int plat_thread_realtime(void) {
+    pid_t free_slot = 0, tid = (pid_t)syscall(SYS_gettid);
+    if (!__atomic_compare_exchange_n(&rt_tid, &free_slot, tid, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return 0;
+    struct sigaction sa = {.sa_handler = rt_overrun, .sa_flags = SA_RESTART}, was;
+    sigemptyset(&sa.sa_mask);
+    if (!sigaction(SIGXCPU, &sa, &was)) {
+        SDL_SetHint(SDL_HINT_THREAD_FORCE_REALTIME_TIME_CRITICAL, "1");
+        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
+        SDL_ResetHint(SDL_HINT_THREAD_FORCE_REALTIME_TIME_CRITICAL);   // SDL's own threads keep its default
+        int policy = sched_getscheduler(0) & ~SCHED_RESET_ON_FORK;
+        if (policy == SCHED_RR || policy == SCHED_FIFO) return 1;
+        sigaction(SIGXCPU, &was, NULL);
+    }
+    __atomic_store_n(&rt_tid, 0, __ATOMIC_RELEASE);
+    return 0;
+}
+
+void plat_thread_realtime_end(void) {
+    pid_t tid = (pid_t)syscall(SYS_gettid);
+    __atomic_compare_exchange_n(&rt_tid, &tid, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
 }
 
 void plat_yield(void) { sched_yield(); }

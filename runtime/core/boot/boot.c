@@ -399,10 +399,31 @@ static void lock_profile(void) {
     rt_fatal("boot: %s (%s is held)", msg, p);
 }
 
+// Waits for the boot prewarm thread. If it is still running after a 250 ms grace period (cold cache, driver update,
+// or a warm cache that still takes seconds — measured 1.9-11.8 s warm and 14-22 s cold on RTX 4050 Laptop), opens
+// the window and draws its live progress until it finishes (#1166); starts that finish within 250 ms skip the card.
+#define PREWARM_UI_GRACE_NS 250000000ull   // 250 ms
+#define PREWARM_UI_STEP_NS   50000000ull   // 50 ms (~20 Hz)
+static void wait_prewarm(PlatThread *warm) {
+    const char *gpu = rt_config()->gpu;
+    if (!warm || (gpu && !strcmp(gpu, "null"))) {
+        if (warm) plat_thread_join(warm);
+        else vk_pipeline_prewarm();
+        return;
+    }
+    if (plat_thread_join_ns(warm, PREWARM_UI_GRACE_NS)) return;
+    do {
+        VkPrewarmProgress p;
+        vk_pipeline_prewarm_progress(&p);
+        gfx_window_prewarm((int)p.phase, p.done, p.total);
+    } while (!plat_thread_join_ns(warm, PREWARM_UI_STEP_NS));
+}
+
 void rt_boot(void) {
     lock_profile();
     check_npdm();
     presence_start();   // core/presence: Discord Rich Presence, on a thread of its own
+    power_hold_start();   // power_hold.c: the "performance" power profile on Linux, on a thread of its own
     if (!rt_config()->shot) vk_pipeline_async_enable();   // a --shot image must not depend on build timing
     // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
     PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");
@@ -412,6 +433,7 @@ void rt_boot(void) {
     seqwatch_init();
     if (rt_game()->npatch_sets) race_scene_init(rt_game()->patch_page);   // after seqwatch: it reads those slots
     impcensus_init();
+    fncensus_init();
     cb_addr[0] = hostfn_register("<rtld loader_ready>", cb_loader_ready);
     cb_addr[1] = hostfn_register("<rtld module_inits>", cb_module_inits);
     cb_addr[2] = hostfn_register("<rtld module_finis>", cb_module_finis);
@@ -419,11 +441,14 @@ void rt_boot(void) {
     hostfn_seal();
     plugins_started();
     uint64_t held = plat_now_ms();
-    if (warm) plat_thread_join(warm);
-    else vk_pipeline_prewarm();
+    wait_prewarm(warm);
     held = plat_now_ms() - held;
     rt_log("boot: guest starts %llu ms after process start (%llu ms of it waiting for the prewarm)",
            (unsigned long long)(plat_process_uptime_ns() / 1000000), (unsigned long long)held);
+    // The autosave from here, not from the first present (vk_backend.c): what the prewarm built is saved while the game
+    // loads. A start that ended before its first frame compiled it all again at the next (#1071, RX 6600 on Windows:
+    // 4262 pipelines in 120 s, then a mod's RomFS fatal, with no "cache saved" line).
+    vk_pipeline_autosave();
     gfx_window_early();
     rt_guest_start_ns = kern_now_ns();
     kern_run_on_guest_main(guest_main);

@@ -82,7 +82,17 @@ def https_context() -> ssl.SSLContext:
     unreadable to this Python), explicitly: on Windows the default context reads the system store whatever the variable
     says, and a certificate in it Python cannot parse stops every download (issue #456)."""
     ca = os.environ.get("SSL_CERT_FILE")
-    return ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+    if ca:
+        return ssl.create_default_context(cafile=ca)
+    ctx = ssl.create_default_context()
+    # Windows keeps few roots and fetches the others when a chain needs them, which Python's ssl cannot ask for, so a
+    # store with roots can still miss the issuer (issue #853): pip's bundled roots go in too, as in update.py.
+    for pat in ("lib*/python3*/site-packages/pip/_vendor/certifi/cacert.pem",
+                "Lib/site-packages/pip/_vendor/certifi/cacert.pem"):  # fmt: skip
+        for pem in Path(sys.prefix).glob(pat):
+            ctx.load_verify_locations(cafile=str(pem))
+            return ctx
+    return ctx
 
 
 def download(url: str, part: Path) -> str:
@@ -143,6 +153,29 @@ def tool(name: str, cache: Path) -> Path:
             shutil.copyfileobj(src, dst)
     exe.chmod(0o755)
     return exe
+
+
+RECORD = re.compile(rb"\n<0x([0-9a-f]+) 0x([0-9a-f]+) (\d+)>\n")
+
+
+def clear_stray(data: bytes) -> bytes:
+    """The capture with the instruction text's stray bytes zeroed. nvdisasm hands that text over in 9989-byte copies
+    from one buffer, each 9988 bytes of text and one byte that is not (a pointer's byte, so it changes with ASLR):
+    when it is printable, strings() keeps it and funnel.py glues it into a name ("R_CUDA_IMNSTRUCTION64",
+    "BITS}_8_71_64_Rc"), and the parser rejects the capture. On Windows 5 of 6 captures (03/12/2026), 8 of 8 in a
+    setup. With the byte zeroed, a rejected capture and an accepted one give the same text (same sha256)."""
+    out = bytearray(data)
+    records = []  # (src, offset of the record's last byte), walked by the logged sizes: the bytes may hold anything
+    pos = 0
+    while m := RECORD.search(data, pos):
+        size = int(m.group(3))
+        records.append((m.group(2), m.end() + size - 1, data[m.end() : m.end() + size]))
+        pos = m.end() + size
+    text = next((src for src, _, body in records if b"ARCHITECTURE" in body), None)
+    for src, last, body in records:
+        if src == text and body and last < len(out):
+            out[last] = 0
+    return bytes(out)
 
 
 def strings(data: bytes) -> str:
@@ -230,9 +263,12 @@ def inject(proc: subprocess.Popen, dll: Path) -> None:
 
 def run_nvdisasm(nvdisasm: Path, lib: Path, cubin: Path) -> bytes:
     if not WINDOWS:
-        env = dict(os.environ, LD_PRELOAD=str(lib), OMP_NUM_THREADS="1", OMP_THREAD_LIMIT="1")
-        p = subprocess.run([str(nvdisasm), str(cubin)], env=env, capture_output=True, check=True,
-                           preexec_fn=no_aslr)  # fmt: skip
+        # ld.so splits LD_PRELOAD at spaces and colons, so a folder like "Recomp Library" cut the path in two and the
+        # library never loaded (issue #904, fix by QguAr71): nvdisasm runs in the library's folder and LD_PRELOAD names
+        # it relative to it ("./": a bare name would be searched in the library path, not the working folder).
+        env = dict(os.environ, LD_PRELOAD="./" + lib.name, OMP_NUM_THREADS="1", OMP_THREAD_LIMIT="1")
+        p = subprocess.run([str(nvdisasm.resolve()), str(cubin.resolve())], env=env, capture_output=True, check=True,
+                           preexec_fn=no_aslr, cwd=lib.parent)  # fmt: skip
         if not MARK.search(p.stdout):
             # ld.so skips a library it cannot map ("cannot be preloaded"), and nvdisasm then prints plain SASS
             raise OSError(
@@ -262,7 +298,7 @@ def capture(nvdisasm: Path, lib: Path, work: Path, out: Path) -> str:
     broken instructions.json in out/ that every later setup reused, since the shaders step only checks that it exists
     (issue #325)."""
     dump = run_nvdisasm(nvdisasm, lib, work / "sm_86.cubin")
-    (work / "sm_86_intercept.txt").write_text(strings(dump), encoding="ascii")
+    (work / "sm_86_intercept.txt").write_text(strings(clear_stray(dump)), encoding="ascii")
     # funnel.py is kept as DocumentSASS has it: its "\d" strings warn on Python 3.12+, and that warning hid the real
     # error in the report's first line (issue #810)
     p = subprocess.run([sys.executable, "-W", "ignore::SyntaxWarning", str(HERE / "funnel.py"),
@@ -303,8 +339,8 @@ def build(out: Path, cache: Path, cc: list[str], crt: Path | None) -> None:
         (work / "k.ptx").write_text(PTX)
         subprocess.run([str(ptxas), "-arch=sm_86", str(work / "k.ptx"), "-o", str(work / "sm_86.cubin")], check=True)
         lib = intercept_lib(cc, work, crt)
-        # A garbled capture is still possible (see no_aslr; Windows keeps ASLR) and the parser has caught every one: a
-        # few tries, ~3 s each.
+        # A garbled capture is still possible (see no_aslr; Windows keeps ASLR; clear_stray mends the one known
+        # cause) and the parser has caught every one: a few tries, ~3 s each.
         for attempt in range(1, TRIES + 1):
             err = capture(nvdisasm, lib, work, out)
             if not err:

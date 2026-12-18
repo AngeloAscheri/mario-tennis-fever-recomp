@@ -10,7 +10,7 @@
 //
 // Placement: the workers are background threads (plat_thread_background), on every processor the process had, a hybrid
 // CPU's efficiency cores included, whoever starts them. Left to inheritance they took the mask of their creator: the
-// replay thread's one processor once it presents (vk_backend.c replay_core), or every processor when a background
+// replay thread's one processor once it presents (vk_place.c vk_replay_place), or every processor when a background
 // thread made the device (the pipeline prewarm did, in a Grand Prix run, texpar, 17/11/2026, frame's threads on 0-13).
 // Items are claimed one by one, so a slower core takes fewer of them and holds the job up by one item at
 // most, and during a load these stay off the fast cores the game's threads are busy on. The replays that measured the
@@ -79,9 +79,12 @@ int tex_par_threads(void) {
     return P.threads + 1;
 }
 
+static _Thread_local int solo;
+void tex_par_solo_here(void) { solo = 1; }
+
 void tex_par_for(uint32_t n, TexParFn *fn, void *ctx) {
-    if (n > 1) tex_par_start();
-    if (n < 2 || !P.threads || !plat_mutex_trylock(&P.busy)) {
+    if (n > 1 && !solo) tex_par_start();
+    if (n < 2 || solo || !P.threads || !plat_mutex_trylock(&P.busy)) {
         for (uint32_t i = 0; i < n; i++) fn(ctx, i);
         return;
     }

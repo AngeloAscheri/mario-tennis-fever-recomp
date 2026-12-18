@@ -30,6 +30,10 @@ int romfs_owns(const char *path);                          // path is on the mou
 int romfs_handle(uint64_t h);                              // h is a RomFS file handle
 uint32_t romfs_mount(const char *name);                    // nn::fs::MountRom; a second name is fatal
 uint32_t romfs_open(uint64_t *out, const char *path, int mode);
+// romfs_music.c: the RomFS path to serve for the title theme's path (MKW_TITLE_MUSIC=random, discussion #790), NULL
+// for any other path or the original; romfs_title_music_pick, the pool's entry for a seed
+const char *romfs_title_music(const char *path);
+const char *romfs_title_music_pick(uint64_t seed);
 uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size);
 uint32_t romfs_size(int64_t *out, uint64_t h);
 void romfs_close(uint64_t h);
@@ -58,6 +62,8 @@ void fs_trace(const char *what, const char *path);         // MKW_TRACE=fs: one 
 // ---- fs_host.c
 void fs_host_set_profile(const char *dir);                 // profile directory; before the first storage mount only
                                                            // (default rt_config()->profile)
+void fs_host_migrate_profile(const char *from, const char *to);   // from's profile copied into to when to has no
+                                                           // account.uid and from has one (RecompLauncher, #1096)
 int fs_save_busy(void);                                    // a save is being written: a save file open for writing,
                                                            // or save data changed in the last 3 s and not committed
 void fs_save_flush(void);                                  // wait for a save Commit still running in the background;

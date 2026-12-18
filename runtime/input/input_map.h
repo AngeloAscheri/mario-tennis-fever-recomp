@@ -1,17 +1,26 @@
 // Keyboard, mouse and gamepad bindings, free of any window system: the tables map platform-neutral key and pad ids to
 // Switch actions. input_sdl.c translates SDL scancodes and buttons to these ids (one place). The remapping rows of the menu's Controls tab (ui/menu/binds_page.cpp) edits a copy of the tables and writes
-// the bind_ lines; input_sdl.c applies changed lines while the game runs. Layout in docs/controls.md.
+// the bind_ lines; input_sdl.c applies changed lines while the game runs. Layout in runtime/input/README.md.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 
 // Actions are the bit numbers of libnx HidNpadButton (input.h); 16..23 are the stick directions, which keys drive as
-// stick deflection.
+// stick deflection; 24 is the host's mute toggle and 25 its first-person camera toggle (keys and gamepad buttons, never
+// a button of the game: menu_mute_key, menu_fpcam_key, menu_host_press); 26 shakes the player's controller while held
+// (its motion sensor: input_shake_ns, ov_input.c six_fill; discussion #1203), never a button of the game either.
 enum {
     B_A = 0, B_B, B_X, B_Y, B_STICK_L, B_STICK_R, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN,
-    B_SL_LEFT = 16, B_SL_UP, B_SL_RIGHT, B_SL_DOWN, B_SR_LEFT, B_SR_UP, B_SR_RIGHT, B_SR_DOWN,
-    ACTION_COUNT = 24
+    B_SL_LEFT = 16, B_SL_UP, B_SL_RIGHT, B_SL_DOWN, B_SR_LEFT, B_SR_UP, B_SR_RIGHT, B_SR_DOWN, B_MUTE, B_FPCAM, B_SHAKE,
+    ACTION_COUNT = 27
 };
+// The shake action's bit: a key or a gamepad button bound to it shakes that player's controller and is taken from the
+// game (input.c shake_take)
+#define INPUT_SHAKE_BIT (1ull << B_SHAKE)
+// The host's actions: a gamepad button bound to one does it and is taken from the game (input.c poll_merged)
+#define INPUT_HOST_BITS (1ull << B_MUTE | 1ull << B_FPCAM)
+// Actions a gamepad button can be bound to: the game's buttons and the host's; the stick directions stay sticks
+static inline int input_pad_bindable(int action) { return action < B_SL_LEFT || action >= B_MUTE; }
 
 // Keys and mouse buttons. F1, F10, F11 and Esc belong to the menu and the window, F8 to the flight recorder: no ids.
 enum {
@@ -57,7 +66,7 @@ typedef struct InputMap {
     int npads[PAD_LAYOUT_COUNT];
 } InputMap;
 
-// The tables in effect. Defaults are the layout in docs/controls.md; input_map_reset restores them.
+// The tables in effect. Defaults are the layout in runtime/input/README.md; input_map_reset restores them.
 extern InputMap input_map;
 
 void input_map_reset(void);
@@ -78,14 +87,23 @@ void input_map_configure(void);
 // The layout for a MKW_PAD_LAYOUT value: "nintendo" or "xbox" (any case); anything else ("auto", NULL) picks Nintendo
 // when the pad's east button is labelled A (a Switch Pro Controller, a GuliKit) and Xbox otherwise.
 int input_pad_layout_pick(const char *setting, int east_labelled_a);
-// down[pad] != 0 for the gamepad inputs held. Returns the Switch button bits (0..15) the layout's pad table presses.
+// down[pad] != 0 for the gamepad inputs held. Returns the Switch button bits (0..15) the layout's pad table presses,
+// and the host's (INPUT_HOST_BITS), which the caller takes out before the game sees them.
 uint64_t input_map_pad_buttons(const uint8_t down[PAD_COUNT], int layout);
 
-// down[key] != 0 for the keys held. Returns the Switch button bits (0..15) the table presses.
+// down[key] != 0 for the keys held. Returns the Switch button bits (0..15) the table presses, and INPUT_SHAKE_BIT,
+// which the caller takes out before the game sees it.
 uint64_t input_map_buttons(const uint8_t down[KEY_COUNT]);
 // out = x, y of the stick (0 left, 1 right) from its four direction actions; up is +y; a diagonal is scaled to the
 // unit circle.
 void input_map_stick(const uint8_t down[KEY_COUNT], int stick, int32_t out[2]);
+// The keys' right stick (key, from input_map_stick) less what only echoes the pad's left stick (pad_l: 0 0 with no
+// pad): a direction whose key went down while the pad's left stick already pointed that way past a quarter of its
+// travel is dropped until that key is released. A mapper that turns the left stick into arrow keys (Steam's desktop
+// layout with Steam Input off for the game, #52: an Elite 2 on Bazzite) moved the camera with every turn. echo keeps
+// the state between calls: zero it at start.
+typedef struct { int8_t prev[2], drop[2]; } InputKeyEcho;
+void input_key_echo(InputKeyEcho *echo, const int32_t pad_l[2], int32_t key[2]);
 // Mouse motion in raw counts over dt_s seconds to right-stick deflection: full deflection at 3000 / sens counts/s.
 // Clamped to the unit circle, up (negative dy) is +y.
 void input_mouse_stick(int32_t dx, int32_t dy, double dt_s, float sens, int32_t out[2]);

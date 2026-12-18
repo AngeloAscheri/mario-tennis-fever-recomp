@@ -16,21 +16,30 @@ where it is the only target and ninja comes from PATH or else MSYS2 UCRT64 (C:/m
 Objects go to build/obj-win. The window, input, keyboard and menu are SDL3 on both systems; platform/win32.c replaces
 platform/linux.c.
 
+--pgo (profile-guided game code, tools/build/pgo.py): "gen" instruments the generated C (objects in build/obj-pgogen,
+build/obj-win-pgogen; build/mkw or build/mkw.exe writes build/pgo/raw/mkw-<pid>.profraw when it exits), a .profdata
+file compiles it at -O2 with that profile (objects in build/obj-pgo, build/obj-win-pgo). The runtime stays as it is.
+On Windows "gen" builds build/mkw.exe only (not --dist: the game code DLL's counts are not written at exit); a profile
+also builds --dist, being compile flags alone.
+
 Usage: uv run tools/build/build.py [--target linux|windows] [--gen DIR] [--exefs DIR] [--romfs DIR]
-       [--jobs N] [--frame-pointers] [--dry-run]
+       [--jobs N] [--frame-pointers] [--pgo gen|FILE.profdata] [--dry-run]
 Heavy (all cores, several GB): our runs go through tools/run/job.sh. --gen defaults to the dump's version
 (recomp/versions.py: build/generated, build/generated-180).
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,7 +86,7 @@ def check_gen(gen: Path, exefs: Path) -> None:
     layout = gen / "layout.json"
     if not layout.is_file():
         sys.exit(f"{gen} has no layout.json: run `make generated EXEFS={exefs}` first"
-                 + (f" (1.8.0 writes {versions.gen_dir_for(v)})" if v.number != 100 else ""))
+                 + (f" ({v.name} writes {versions.gen_dir_for(v)})" if v.number != 100 else ""))
     gen_mods, exefs_mods = set(gen_modules(gen)), set(versions.modules(exefs))
     if gen_mods != exefs_mods:
         want = versions.gen_dir_for(v)
@@ -125,7 +134,10 @@ LINUX = Target(
     "clang", "clang++", "llvm-ar", ROOT / "build/mkw",
     ["-D_GNU_SOURCE"],
     # -no-pie: the function tables (hundreds of thousands of pointers) need no load-time relocation.
-    ["-fuse-ld=lld", "-no-pie", "-Wl,-z,noexecstack", "-Wl,-Map=$builddir/mkw.map"],
+    # -rpath $ORIGIN/lib: ./mkw finds the lib/ beside it (libvpx.so.6, SDL3 ...) without the AppRun's LD_LIBRARY_PATH, as a
+    # launcher that unpacks the AppImage and runs mkw itself does (#825, #839, #840: code 127 on a distro without libvpx.so.6).
+    # Quoted for the shell, $$ for ninja; LD_LIBRARY_PATH still comes first (a RUNPATH, not an RPATH).
+    ["-fuse-ld=lld", "-no-pie", "-Wl,-z,noexecstack", "-Wl,-Map=$builddir/mkw.map", "'-Wl,-rpath,$$ORIGIN/lib'"],
     ["-lvulkan", "-lSDL3", "-lopus", "-lvpx", "-lzstd", "-l:libstdc++.a", "-lm", "-lpthread", "-ldl"],
     ROOT / "scratchpad/vma",  # vk_mem_alloc.h 3.4.0 (AUR only on Arch); fetched as in tools/build/README.md
 )  # fmt: skip
@@ -195,6 +207,103 @@ def game_id() -> str:
     return h.hexdigest()[:16]
 
 
+# -O1 without its module passes for the game code (Longshot's LIGHT_PASSES, GPL-3.0: the idea only, nx2/build.py before
+# its 3072dda4): the inliner, interprocedural constant propagation, globalopt and the function attributes, which LLVM
+# marks optional. 24 chunks (07/12/2026, clang 23, -j12): 27 % less compile CPU (323 → 234 s), 5 % less memory, 0.7 %
+# fewer instructions; the largest functions (1.6 MB of C) 8-30 % faster too. runtime/cpu/cpu.h's helpers are
+# always_inline, so they stay expanded without the inliner. MKW_LIGHT_PASSES=0 keeps every pass; only at -O1 (not with
+# a profile or --gen-opt). Out of game_id(): the code means the same, and the id must not change with the setting.
+LIGHT_PASSES = (
+    "ipsccp", "called-value-propagation", "globalopt", "openmp-opt", "deadargelim", "globaldce", "elim-avail-extern",
+    "rpo-function-attrs", "function-attrs", "constmerge", "cg-profile", "rel-lookup-table-converter", "inline",
+    "inliner-ml-advisor-release",
+)  # fmt: skip
+LIGHT_FLAGS = ["-mllvm", "-opt-disable=" + ",".join(LIGHT_PASSES), "-mllvm", "-opt-bisect-verbose=false"]
+
+
+def light_flags(cc: list[str]) -> list[str]:
+    """LIGHT_FLAGS when they apply (the game code at -O1, MKW_LIGHT_PASSES not 0) and cc takes them: -opt-disable is
+    LLVM 22's, and a from-source build with an older clang would fail every chunk with it."""
+    if GEN_FLAGS[0] != "-O1" or os.environ.get("MKW_LIGHT_PASSES", "1") == "0":
+        return []
+    return list(LIGHT_FLAGS) if _takes_light(tuple(cc)) else []
+
+
+def cc_argv(cc: str, windows: bool = os.name == "nt") -> list[str]:
+    """A compiler command as its arguments, split on a Windows host by Windows' rules. POSIX rules take a backslash
+    for an escape and drop it: llvm-mingw's clang lost every separator of its path, the light flags' probe
+    (_takes_light) could not start it, and every Windows-host build at -O1 since f3ed6911 stopped with
+    FileNotFoundError before compiling (08/12/2026)."""
+    return shlex.split(cc, posix=not windows)
+
+
+@functools.cache
+def _takes_light(cc: tuple[str, ...]) -> bool:
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "light.c"
+        src.write_text("int light(int x) { return x + 1; }\n")
+        r = subprocess.run([*cc, "-O1", *LIGHT_FLAGS, "-c", str(src), "-o", str(Path(tmp) / "light.o")],
+                           capture_output=True, check=False)  # fmt: skip
+        return r.returncode == 0
+
+
+def profile_runtime(target: "Target") -> Path:
+    """clang's profile runtime: MKW_PROFILE_RT, else for Windows llvm-mingw's libclang_rt.profile-x86_64.a (build/win,
+    windeps.py), else clang's resource directory, else build/toolchain/compiler-rt/lib (extracted from the
+    distribution's compiler-rt package without installing it)."""
+    cands = [Path(os.environ["MKW_PROFILE_RT"])] if os.environ.get("MKW_PROFILE_RT") else []
+    if target is WINDOWS:
+        cands += sorted((WIN / "llvm-mingw/lib/clang").glob("*/lib/windows/libclang_rt.profile-x86_64.a"))
+    else:
+        rd = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True, check=False)
+        rd = rd.stdout.strip()
+        if rd:
+            # this machine's only: a multilib clang lists lib/i386-pc-linux-gnu first, which lld rejects (26/11/2026)
+            cands += sorted(Path(rd).glob(f"lib/{platform.machine()}*/libclang_rt.profile.a"))
+        cands.append(ROOT / "build/toolchain/compiler-rt/lib/libclang_rt.profile.a")
+    for c in cands:
+        if c.is_file():
+            return c
+    sys.exit("--pgo gen: no clang profile runtime (install compiler-rt, or set MKW_PROFILE_RT to it)")
+
+
+def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[str]]:
+    """--pgo: the game code's flags (GEN_FLAGS, in place, so game_id() follows), and the link flags and the libraries
+    after the objects it needs. gen: instrumented (-fprofile-instr-generate), each run writing
+    build/pgo/raw/mkw-<pid>.profraw at exit (plat_exit calls __llvm_profile_write_file: it ends with _exit or
+    ExitProcess, which skip the atexit handler that would). The driver puts its own runtime path on the link line,
+    absent without compiler-rt installed, so only the compiles carry the flag and the link names the runtime itself.
+    On Windows the runtime goes after the objects (the PE linker resolves in order) and MKW_PGO_GEN tells plat_exit to
+    call it (COFF has no weak symbol to test); only build/mkw.exe for now: with --dist the game code is mkwgame.dll and
+    its counts would be the DLL's own runtime's, which plat_exit in mkw.exe does not write. A profile: -O2 with it
+    (totk-pc-recomp docs/pgo.md: -O2 and a trained profile, 11-12 % a frame there), from a copy named after its
+    digest, so a new profile changes the flags and Ninja rebuilds every chunk (a function whose code changed loses its
+    counts silently: the warnings say so, and are off)."""
+    if pgo == "gen":
+        if target is WINDOWS and dist:
+            sys.exit("--pgo gen: Windows builds build/mkw.exe only for now (no --dist: the game code DLL's counts are "
+                     "not written at exit)")  # fmt: skip
+        raw = ROOT / "build/pgo/raw"
+        raw.mkdir(parents=True, exist_ok=True)
+        GEN_FLAGS.append(f"-fprofile-instr-generate={(raw / 'mkw-%p.profraw').as_posix()}")
+        if target is WINDOWS:
+            RT_FLAGS.append("-DMKW_PGO_GEN=1")
+            return ["-Wl,-u,__llvm_profile_runtime"], [str(profile_runtime(target))]
+        return ["-u", "__llvm_profile_runtime", str(profile_runtime(target))], []
+    src = Path(pgo)
+    if not src.is_file():
+        sys.exit(f"--pgo: {src} not found")
+    data = src.read_bytes()
+    dst = ROOT / "build/pgo" / f"use-{hashlib.sha256(data).hexdigest()[:16]}.profdata"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if not dst.exists():
+        dst.write_bytes(data)
+    GEN_FLAGS[0] = "-O2"
+    GEN_FLAGS.extend([f"-fprofile-instr-use={dst.as_posix()}", "-Wno-profile-instr-unprofiled",
+                      "-Wno-profile-instr-out-of-date", "-Wno-backend-plugin"])  # fmt: skip
+    return [], []
+
+
 def module_glue(gen: Path, exefs: Path, library: bool) -> str:
     """modules.c: the game code's tables (runtime/core/boot/gamelib.h): layout, function tables, the SHA-256 of each ExeFS
     file read now from the game copy, the patch sets of the generated patches.h, and the data the generated code reads
@@ -221,15 +330,24 @@ def module_glue(gen: Path, exefs: Path, library: bool) -> str:
             "static const RtImagePatch image_patches[] = {",
             "#define X(m, off, b, n) {m, off, (const uint8_t *)b, n},", "    RT_IMAGE_PATCHES(X)", "#undef X", "};",
             "#else", "#undef RT_IMAGE_PATCH_COUNT", "#define RT_IMAGE_PATCH_COUNT 0",
-            "static const RtImagePatch *const image_patches = 0;", "#endif", "",
+            "static const RtImagePatch *const image_patches = 0;", "#endif",
+            # the patch page's derived floats (slot lines), for the runtime to fill when the logic rate changes
+            "#if defined(RT_PATCH_SLOT_COUNT) && RT_PATCH_SLOT_COUNT",
+            "static const RtPatchSlot patch_slots[] = {",
+            "#define X(off, rule, bits) {off, rule, bits},", "    RT_PATCH_SLOTS(X)", "#undef X", "};",
+            "#else", "#undef RT_PATCH_SLOT_COUNT", "#define RT_PATCH_SLOT_COUNT 0",
+            "static const RtPatchSlot *const patch_slots = 0;", "#endif", "",
             # RtGame.version: recomp/versions.py's number for the dump (100: 1.0.0, 180: 1.8.0)
             "volatile int g_fnprof;", "uint8_t rt_patch_on[RT_MAX_PATCH_SETS];", "",
             "static const RtGame game = {RT_GAME_ABI, RT_GAME_ID, modules, sizeof modules / sizeof *modules,",
             "                            exefs_sha256, sizeof exefs_sha256 / sizeof *exefs_sha256, patch_sets,",
             f"                            RT_PATCH_COUNT, RT_PATCH_PAGE, {detect_version(exefs).number}, &g_fnprof, rt_patch_on,",
-            "                            image_patches, RT_IMAGE_PATCH_COUNT};", "",
+            "                            image_patches, RT_IMAGE_PATCH_COUNT, patch_slots, RT_PATCH_SLOT_COUNT};", "",
             "RT_GAME_EXPORT const RtGame *mkwgame_tables(void) { return &game; }" if library
-            else "const RtGame *rt_game_builtin(void) { return &game; }", ""]  # fmt: skip
+            else "const RtGame *rt_game_builtin(void) { return &game; }", "",
+            # mkwgame.dll: what it calls in the runtime, filled by the runtime when it loads it (cpu.h RtImports)
+            "#ifdef RT_GAME_IMPORTS", "RtImports rt_imports;",
+            "RT_GAME_EXPORT RtImports *mkwgame_imports(void) { return &rt_imports; }", "#endif", ""]  # fmt: skip
     return "\n".join(out)
 
 
@@ -254,42 +372,49 @@ def defaults_glue(exefs: Path, romfs: Path, dist: bool) -> str:
     return "\n".join(out)
 
 
-# What the game code library calls in the runtime (runtime/cpu/cpu.h): the executable exports them.
-RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit")
+# What the game code library calls in the runtime (runtime/cpu/cpu.h RtImports): mkw exports them for mkwgame.so; mkw.exe
+# fills mkwgame.dll's table instead (core/boot/gamelib.c).
+RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit",
+              "rt_fpcr_directed")
 
 
 def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str], dist: Path | None,
                runtime_only: bool = False, ld_extra: list[str] | None = None,
-               sys_flags: list[str] | None = None) -> str:  # fmt: skip
+               sys_flags: list[str] | None = None, ld_libs: list[str] | None = None) -> str:  # fmt: skip
     """dist: the player's build into that folder, the runtime (mkw, mkw.exe) and the game code apart (mkwgame.so,
     mkwgame.dll); else build/mkw with the game code linked in. runtime_only (with dist): the runtime alone, what a
-    release ships and the CI builds, without the game's generated C."""
-    # third-party headers as system headers: their warnings are not ours to fix (mkw-recomp 0b3f7404, #1102)
+    release ships and the CI builds, without the game's generated C. ld_libs: libraries the link names after the
+    objects (the PE linker resolves in order: clang's profile runtime of --pgo gen on Windows)."""
+    libs = " ".join([*(ld_libs or []), *target.link_libs])
     ffx_api = RUNTIME / "third_party/ffx_sdk"
     inc = " ".join(
         f"-isystem {d}" if d.is_relative_to(ffx_api) else f"-I{d}"
         for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")})
     )
+    # the FidelityFX SDK's FSR 3 upscaler built into the Linux runtime (runtime/gfx/vk/exec/vk_ffxsdk_*.cpp)
+    ffx = ROOT / "third_party/FidelityFX"
+    inc += "".join(f" -I{ffx / d}" for d in ("sdk/include", "sdk/src/shared", "sdk/src/backends/shared", "spirv"))
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
-    pic = ["-fPIC"] if dist and target is LINUX else []
+    # the game code of the player's build: position-independent in mkwgame.so; in mkwgame.dll it calls the runtime
+    # through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
+    gen_extra = (["-fPIC"] if target is LINUX else ["-DRT_GAME_IMPORTS"]) if dist else []
     link_flags = list(target.link_flags) + (ld_extra or [])
     if dist and target is LINUX:
         link_flags += [f"-Wl,--export-dynamic-symbol={s}" for s in RT_EXPORTS]
-    elif dist:  # the exports (a .def file lld reads as an input) and the import library the game code links against
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "mkw.def").write_text("EXPORTS\n" + "".join(f"    {s}\n" for s in RT_EXPORTS))
+    elif dist:  # nothing exported: mkwgame.dll gets the runtime's services through rt_imports (runtime/cpu/cpu.h)
         # GUI subsystem: started from Explorer or a shortcut, no console window opens (main() stays the entry)
-        link_flags += [str(out / "mkw.def"), f"-Wl,--out-implib,{out / 'libmkw.dll.a'}", "-Wl,--subsystem,windows"]
+        link_flags += ["-Wl,--subsystem,windows"]
     # ccache before the C compilers (MKW_CCACHE=0 leaves it out): a folder move changes every runtime command's -I list
     # and a comment in runtime/cpu recompiles all the game code; ninja rebuilds both, ccache hands back the objects
     # (07/11/2026: ~12 min per step of a bisection). Not for C++: menu_look.cpp #embeds a file ccache may not track.
     cc = f"ccache {target.cc}" if os.environ.get("MKW_CCACHE", "1") != "0" and shutil.which("ccache") else target.cc
+    light = light_flags(cc_argv(target.cc))
     lines = [
         f"builddir = {out}",
-        f"genflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
+        f"genflags = {' '.join(GEN_FLAGS + light + gen_extra + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
         f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
-        f"tabflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
+        f"tabflags = {' '.join(GEN_FLAGS + light + gen_extra + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
         (
             f"rule cc\n  command = {cc} $genflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d\n  deps = gcc"
@@ -308,7 +433,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
             "  depfile = $out.d\n  deps = gcc\n  description = cc $in"
         ),
         *(
-            windows_host_rules(target)
+            windows_host_rules(target, libs)
             if HOST_WINDOWS
             else [
                 f"rule ar\n  command = rm -f $out && {target.ar} rcs $out $in\n  description = ar $out",
@@ -317,7 +442,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
                     "\n  description = link $out"
                 ),
                 (
-                    f"rule link\n  command = {target.cxx} $ldflags -o $out $in {' '.join(target.link_libs)}"
+                    f"rule link\n  command = {target.cxx} $ldflags -o $out $in {libs}"
                     "\n  description = link $out"
                 ),
             ]
@@ -360,7 +485,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     exe = dist / target.exe.name
     tab = out / "rt/modules.o"
     if runtime_only:
-        lines.append(f"build {exe}{f' | {out}/libmkw.dll.a' if target is WINDOWS else ''}: link {' '.join(rt_objs)}")
+        lines.append(f"build {exe}: link {' '.join(rt_objs)}")
         return "\n".join(lines) + "\n"
     lines.append(f"build {tab}: tabcc {out / 'rt/modules.c'}")
     if target is LINUX:
@@ -368,14 +493,13 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
         lines.append(f"build {dist / 'mkwgame.so'}: solink {tab} {' '.join(libs)}")
         lines.append("  solibs = -Wl,-z,noexecstack")
     else:
-        implib = out / "libmkw.dll.a"
-        lines.append(f"build {exe} | {implib}: link {' '.join(rt_objs)}")
-        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)} | {implib}")
-        lines.append(f"  solibs = {implib}")
+        lines.append(f"build {exe}: link {' '.join(rt_objs)}")
+        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)}")
+        lines.append("  solibs =")
     return "\n".join(lines) + "\n"
 
 
-def windows_host_rules(target: Target) -> list[str]:
+def windows_host_rules(target: Target, libs: str) -> list[str]:
     """ar, solink and link when Ninja runs on Windows. No shell: "rm -f $out && ..." would hand rm the "&&", the
     archiver and every object as files to delete. The object lists go through response files (the game's archive and
     the link pass the 32 K command-line limit); clang reads a response file the GNU way by default, where a backslash
@@ -390,7 +514,7 @@ def windows_host_rules(target: Target) -> list[str]:
         ),
         (
             f"rule link\n  command = {target.cxx} $ldflags --rsp-quoting=windows -o $out @$out.rsp"
-            f" {' '.join(target.link_libs)}{rsp}\n  description = link $out"
+            f" {libs}{rsp}\n  description = link $out"
         ),
     ]
 
@@ -428,17 +552,22 @@ def main() -> None:
         "--sysroot", type=Path,
         help="Linux: compile and link against this sysroot (tools/build/sysroot.py: glibc 2.31, the release)",
     )  # fmt: skip
+    ap.add_argument("--gen-opt", choices=("1", "2", "3"), default="1",
+                    help="optimization level of the generated C (a measurement; with its own --out: the default "
+                         "objects stay for the next default build)")  # fmt: skip
     ap.add_argument("--dry-run", action="store_true", help="write build.ninja and show what would run")
     ap.add_argument(
         "--frame-pointers",
         action="store_true",
         help="runtime with frame pointers: perf call graphs (-g) of where threads block, e.g. -e cs",
     )
+    ap.add_argument("--pgo", help="gen: game code instrumented for a profile; FILE.profdata: compiled with it (-O2)")
     ap.add_argument(
         "--werror", action="store_true",
-        help="runtime warnings fail the build (the CI, issue #10; from mkw-recomp 5880b449)",
+        help="runtime warnings fail the build (the CI: #1102 found 921 on Windows that nobody had seen)",
     )  # fmt: skip
     args = ap.parse_args()
+    GEN_BASE_FLAGS[0] = GEN_FLAGS[0] = f"-O{args.gen_opt}"
     if args.gen is None and not args.runtime_only:
         try:
             args.gen = versions.default_gen(args.exefs)
@@ -459,11 +588,16 @@ def main() -> None:
     if args.cpu == "noavx2" and args.arch != "x86_64":
         ap.error("--cpu noavx2 is x86_64 only")
     set_arch(args.arch, args.cpu == "noavx2")
+    pgo_ld, pgo_libs = pgo_flags(args.pgo, target, args.dist) if args.pgo else ([], [])
+    if args.pgo and not args.out:  # its own objects: the plain -O1 ones stay for the next plain build
+        win = "-win" if target is WINDOWS else ""
+        args.out = ROOT / (f"build/obj{win}-pgogen" if args.pgo == "gen" else f"build/obj{win}-pgo")
     if args.sysroot and target is WINDOWS:
         ap.error("--sysroot is for Linux")
     # zstd and xxhash.h of the sysroot sit in its usr/local (tools/build/sysroot.py), whose include clang already reads
     sys_flags = [f"--target={ARCH}-linux-gnu", f"--sysroot={args.sysroot.resolve()}"] if args.sysroot else []
     sys_ld = [*sys_flags, f"-L{args.sysroot.resolve()}/usr/local/lib"] if args.sysroot else []
+    sys_ld += pgo_ld
     cross = ARCH != HOST_ARCH and target is LINUX  # another CPU's build: its own dist and object folders
     nov = "-noavx2" if args.cpu == "noavx2" else ""
     dist = ROOT / "build/dist" / (args.target + (f"-{ARCH}" if cross else "") + nov) if args.dist else None
@@ -500,8 +634,9 @@ def main() -> None:
     ninja = (
         # the lifted code and its library take the sysroot only for another CPU: an x86-64 release's stay as they were
         ninja_file(
-            target, args.gen, args.out, fp + sys_flags, dist, args.runtime_only, sys_ld, sys_flags if cross else None
-        )
+            target, args.gen, args.out, fp + sys_flags, dist, args.runtime_only, sys_ld, sys_flags if cross else None,
+            pgo_libs,
+        )  # fmt: skip
     )
     (args.out / "build.ninja").write_text(windows_host_ninja(ninja) if HOST_WINDOWS else ninja)
     if target is LINUX and not dist:

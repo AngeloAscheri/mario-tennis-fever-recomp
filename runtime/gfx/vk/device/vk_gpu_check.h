@@ -9,12 +9,12 @@
 extern "C" {
 #endif
 
-enum { VK_GPU_REPORT_MAX = 8 };
+enum { VK_GPU_REPORT_MAX = 8, VK_GPU_EXT_MAX = 160 };
 
 typedef enum {
     VK_GPU_OK,         // the game can run on it
     VK_GPU_OLD,        // its driver offers Vulkan below 1.3
-    VK_GPU_EXT,        // its driver lacks a required extension (ext)
+    VK_GPU_EXT,        // its driver lacks required extensions (ext)
     VK_GPU_QUEUE,      // no queue family does graphics and compute
     VK_GPU_SKIPPED,    // MKW_GPU_INDEX or MKW_GPU_NAME names another
 } VkGpuWhy;
@@ -25,7 +25,10 @@ typedef struct {
     uint32_t api;                                                          // VK_MAKE_API_VERSION
     VkPhysicalDeviceType type;
     VkGpuWhy why;
-    const char *ext;                                                       // VK_GPU_EXT: the first one missing
+    char ext[VK_GPU_EXT_MAX];                                              // VK_GPU_EXT: every one missing ("a, b")
+    // what a VkPipelineCache's header names (vk_pipeline.c cache_load): data from another driver is dropped
+    uint32_t vendor, device;
+    uint8_t cache_uuid[VK_UUID_SIZE];
 } VkGpuInfo;
 
 typedef struct {
@@ -38,6 +41,14 @@ typedef struct {
 // window's present support is not asked (no window yet): a device that does graphics and compute and cannot present
 // is not known to exist.
 void vk_gpu_report(VkInstance inst, VkGpuReport *r);
+
+enum { VK_GPU_CACHE_KEY_MAX = 64 };   // "vendor:device:" (up to 8 hex digits each) and the 32 of the UUID
+// The device and driver the game's pipeline caches belong to, "vendor:device:pipelineCacheUUID" in hex, of the device
+// pick_device would take (vk_gpu_check.c): a new driver gives another UUID, and the caches the setup's warm step filled
+// are then dropped. 0 (out empty) without a usable device or Vulkan driver.
+int vk_gpu_cache_key(char *out, size_t cap);
+// The same key of a device's properties (the pairs prewarm's stuck list, vk_pipe_stuck.c); cap >= VK_GPU_CACHE_KEY_MAX.
+void vk_gpu_key_of(const VkPhysicalDeviceProperties *p, char *out, size_t cap);
 
 #ifdef __cplusplus
 }

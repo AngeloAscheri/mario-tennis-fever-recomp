@@ -14,6 +14,7 @@ typedef enum {
     UI_MENU_TAB_SCREEN, UI_MENU_TAB_SOUND, UI_MENU_TAB_CONTROLS, UI_MENU_TAB_GENERAL,
     UI_MENU_TAB_ADVANCED, UI_MENU_TAB_GRAPHICS,
     UI_MENU_CONTINUE, UI_MENU_QUIT,
+    UI_MENU_RESTART,          // Restart game: the game ends as with Quit game and starts again (both menus)
     UI_MENU_ON, UI_MENU_OFF, UI_MENU_AUTO, UI_MENU_DEFAULT_MARK,      // "default" beside the default value
     UI_MENU_AFTER_RESTART,    // note on a setting that is read at start
     UI_MENU_SET_BY_ENV,       // note on a setting an environment variable fixes
@@ -26,6 +27,9 @@ typedef enum {
     UI_MENU_RESOLUTION, UI_MENU_RESOLUTION_DESC, UI_MENU_RESOLUTION_ORIGINAL,
     UI_MENU_ASPECT, UI_MENU_ASPECT_DESC, UI_MENU_ASPECT_WINDOW,
     UI_MENU_HUD_POSITION, UI_MENU_HUD_POSITION_DESC, UI_MENU_HUD_POSITION_16X9, UI_MENU_HUD_POSITION_EDGES,
+    UI_MENU_FPCAM, UI_MENU_FPCAM_DESC, UI_MENU_FPCAM_SHAKE, UI_MENU_FPCAM_SHAKE_DESC,
+    UI_MENU_FPCAM_HEIGHT, UI_MENU_FPCAM_HEIGHT_DESC, UI_MENU_FPCAM_AHEAD, UI_MENU_FPCAM_AHEAD_DESC,
+    UI_MENU_FPCAM_PITCH, UI_MENU_FPCAM_PITCH_DESC,
     UI_MENU_QUALITY, UI_MENU_QUALITY_DESC, UI_MENU_QUALITY_CUSTOM,
     UI_MENU_PRESENT, UI_MENU_PRESENT_DESC, UI_MENU_PRESENT_MAILBOX, UI_MENU_PRESENT_VSYNC, UI_MENU_PRESENT_IMMEDIATE,
     UI_MENU_PRESENT_IN_USE,   // "in use: %s" under the value when the swapchain got another mode than the setting
@@ -34,20 +38,26 @@ typedef enum {
     UI_PERF_LINE_FPS,
     UI_PERF_LINE_FPS_FG,   // the same with frame generation on: game frames / frames shown
     UI_MENU_FPS, UI_MENU_FPS_DESC, UI_MENU_FPS_AUTO,
+    UI_MENU_FPS_LOCKED,   // the Frame rate row greyed out while a plugin locks the hacks (game.c fps_setting)
     UI_MENU_LOGIC_HZ, UI_MENU_LOGIC_HZ_DESC,   // values: 60 Hz..240 Hz
     UI_MENU_FRAMEGEN, UI_MENU_FRAMEGEN_DESC,   // values: UI_MENU_PERF_OFF, UI_MENU_FPS_AUTO, 2x..4x
     UI_MENU_FRAMEGEN_UNEVEN, UI_MENU_VRR, UI_MENU_VRR_DESC,
     UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC,
+    UI_MENU_POWER_PROFILE, UI_MENU_POWER_PROFILE_DESC,
     UI_MENU_FG_ENGINE, UI_MENU_FG_ENGINE_DESC,   // values: the port's own, DLSS Frame Generation, FSR 3.1
     UI_MENU_REFLEX, UI_MENU_REFLEX_DESC,         // values: off, on, on + boost
     UI_MENU_REFLEX_BOOST,
-    UI_MENU_TEMPORAL, UI_MENU_TEMPORAL_DESC,     // values: off (the game's own), DLSS, FSR 3.1
-    UI_MENU_NOT_AVAILABLE,                       // note under the upscaler, frame generation engine and Reflex rows
+    UI_MENU_ANTILAG, UI_MENU_ANTILAG_DESC,       // values: off, on
+    UI_MENU_TEMPORAL, UI_MENU_TEMPORAL_DESC,     // values: off (the game's own), DLSS, FSR 3.1, FSR 4
+    UI_MENU_NOT_AVAILABLE,                       // note under the upscaler, frame generation engine, Reflex and Anti-Lag rows
+    UI_MENU_VRAM_FULL,                           // note under the internal resolution: the GPU's memory is full
     UI_MENU_LIB_FETCHING,                        // the same rows while their library downloads: %s name, %d percent
     UI_MENU_LIB_FAILED,                          // the download failed: %s name, %s libs.py's message
     UI_MENU_LIB_READY,                           // downloaded by this run: %s name
+    UI_MENU_FSR4_LINUX_LIBRARY,                  // note under the upscaler, Linux: FSR 4 picked, its library not found
     UI_MENU_TEMPORAL_QUALITY, UI_MENU_TEMPORAL_QUALITY_DESC,
     UI_MENU_TQ_NATIVE, UI_MENU_TQ_QUALITY, UI_MENU_TQ_BALANCED, UI_MENU_TQ_PERFORMANCE, UI_MENU_TQ_ULTRA,
+    UI_MENU_TQ_NATIVE_AA,                        // the 100 % entry with FSR 3.1 or FSR 4 picked: AMD's name for it
     UI_MENU_DLSS_PRESET, UI_MENU_DLSS_PRESET_DESC, UI_MENU_DLSS_PRESET_DEFAULT,
     UI_MENU_CAS, UI_MENU_CAS_DESC,               // values: off, on
     UI_MENU_CAS_SHARPNESS, UI_MENU_CAS_SHARPNESS_DESC,
@@ -75,10 +85,12 @@ typedef enum {
 
     // Hacks
     UI_MENU_TAB_HACKS, UI_MENU_HACKS_WARNING,
+    UI_MENU_HACKS_LOCKED,                        // a Hacks row greyed out while a plugin locks them (lock.c)
     UI_MENU_TURBO, UI_MENU_TURBO_DESC, UI_MENU_TURBO_HOLD, UI_MENU_TURBO_TOGGLE, UI_MENU_TURBO_SPEED,
     UI_MENU_TURBO_SPEED_DESC, UI_MENU_SKIP_MOVIES, UI_MENU_SKIP_MOVIES_DESC, UI_MENU_SEED, UI_MENU_SEED_DESC,
     UI_MENU_UNLOCK_ALL, UI_MENU_UNLOCK_ALL_DESC, UI_MENU_QUICK_RACE, UI_MENU_QUICK_RACE_DESC, UI_MENU_QUICK_RACE_TT,
     UI_MENU_QUICK_RACE_GP, UI_MENU_QUICK_RACE_FREE, UI_MENU_FREEZE_KEYS, UI_MENU_FREEZE_KEYS_DESC,
+    UI_MENU_HACK_PAD, UI_MENU_HACK_PAD_DESC, UI_MENU_HACK_PAD_MINUS, UI_MENU_HACK_PAD_LSTICK,
     UI_MENU_CLASSIC_GP, UI_MENU_CLASSIC_GP_DESC, UI_MENU_CLASSIC_VS, UI_MENU_CLASSIC_VS_DESC,
 
     // Game
@@ -87,9 +99,11 @@ typedef enum {
     UI_MENU_LAN, UI_MENU_LAN_DESC, UI_MENU_LAN_NET, UI_MENU_LAN_NET_DESC,
 
     // Sound
-    UI_MENU_VOLUME, UI_MENU_VOLUME_DESC,
+    UI_MENU_VOLUME, UI_MENU_VOLUME_DESC, UI_MENU_MUSIC_VOLUME, UI_MENU_MUSIC_VOLUME_DESC, UI_MENU_EFFECTS_VOLUME,
+    UI_MENU_EFFECTS_VOLUME_DESC, UI_MENU_VOICE_VOLUME, UI_MENU_VOICE_VOLUME_DESC,   // audio/audio_tags.c (#834)
     UI_MENU_SPEAKERS, UI_MENU_SPEAKERS_DESC, UI_MENU_SPEAKERS_STEREO, UI_MENU_SPEAKERS_51,   // and UI_MENU_FPS_AUTO
-    UI_MENU_BACKGROUND_MUTE, UI_MENU_BACKGROUND_MUTE_DESC,
+    UI_MENU_TITLE_MUSIC, UI_MENU_TITLE_MUSIC_DESC, UI_MENU_TITLE_MUSIC_ORIGINAL, UI_MENU_TITLE_MUSIC_RANDOM,   // #790
+    UI_MENU_BACKGROUND_MUTE, UI_MENU_BACKGROUND_MUTE_DESC, UI_MENU_MUTE, UI_MENU_MUTE_DESC,
 
     // Controls
     UI_MENU_MOTION, UI_MENU_MOTION_DESC,
@@ -100,14 +114,40 @@ typedef enum {
     UI_MENU_PAD_LAYOUT, UI_MENU_PAD_LAYOUT_DESC, UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO,
     UI_MENU_PAD_LAYOUT_XBOX, UI_MENU_PAD_LAYOUT_IN_USE,
     UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC,
+    UI_MENU_TOUCH, UI_MENU_TOUCH_DESC, UI_MENU_MOUSE_TOUCH, UI_MENU_MOUSE_TOUCH_DESC,   // MKW_TOUCH, MKW_MOUSE_TOUCH
     UI_MENU_MOUSE_SENS, UI_MENU_MOUSE_SENS_DESC,
     UI_MENU_STICK_DEADZONE, UI_MENU_STICK_DEADZONE_DESC,
     UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC,
     UI_MENU_DSU, UI_MENU_DSU_DESC,   // Cemuhook / DSU motion (input/dsu.c)
+    UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC,   // MKW_JOYCON_COMBINE (gfx_window_sdl.c), at the next start
+    UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC,   // MKW_PAD_P2 (input.c), live
     UI_MENU_BUTTON_ICONS, UI_MENU_BUTTON_ICONS_DESC, UI_MENU_ICONS_NINTENDO, UI_MENU_ICONS_XBOX,
     UI_MENU_ICONS_PLAYSTATION, UI_MENU_ICONS_KEYBOARD, UI_MENU_ICONS_IN_USE,   // "in use: %s"
     UI_MENU_MENU_SHORTCUT, UI_MENU_MENU_SHORTCUT_DESC, UI_MENU_SHORTCUT_MINUS_PLUS, UI_MENU_SHORTCUT_GUIDE,
-    UI_MENU_SHORTCUT_STEAM_NOTE,
+    UI_MENU_SHORTCUT_STEAM_NOTE, UI_MENU_MENU_TOUCHPAD, UI_MENU_MENU_TOUCHPAD_DESC,
+    UI_MENU_MENU_ESC, UI_MENU_MENU_ESC_DESC,   // MKW_MENU_ESC (ui/menu/menu_sdl.cpp), live
+    // Controls tab: racing wheels (ui/menu/wheel_page.cpp, input/wheel.c)
+    UI_MENU_WHEEL, UI_MENU_WHEEL_DEVICE_DESC, UI_MENU_WHEEL_LIVE, UI_MENU_WHEEL_PEDALS_LIVE, UI_MENU_WHEEL_NOT_SET,
+    UI_MENU_WHEEL_FFB_YES, UI_MENU_WHEEL_FFB_NO, UI_MENU_WHEEL_NO_FFB, UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC,
+    UI_MENU_WHEEL_CALIBRATE,
+    UI_MENU_WHEEL_CALIBRATE_DESC, UI_MENU_WHEEL_CAL_REST, UI_MENU_WHEEL_CAL_THROTTLE, UI_MENU_WHEEL_CAL_BRAKE,
+    UI_MENU_WHEEL_CAL_CLUTCH, UI_MENU_WHEEL_CAL_PADDLE_R, UI_MENU_WHEEL_CAL_PADDLE_L, UI_MENU_WHEEL_CAL_BTN_A,
+    UI_MENU_WHEEL_CAL_BTN_B, UI_MENU_WHEEL_CAL_BTN_PLUS, UI_MENU_WHEEL_BUTTONS_HELD,
+    UI_MENU_WHEEL_BUTTONS_HELD_DESC, UI_MENU_WHEEL_AXES, UI_MENU_WHEEL_AXES_DESC, UI_MENU_WHEEL_USES,
+    UI_MENU_WHEEL_CAL_DONE,
+    UI_MENU_WHEEL_CAL_NONE, UI_MENU_WHEEL_CAL_AXIS, UI_MENU_WHEEL_CAL_BUTTON, UI_MENU_WHEEL_NEXT,
+    UI_MENU_WHEEL_SKIP, UI_MENU_WHEEL_CANCEL, UI_MENU_WHEEL_STEERING, UI_MENU_WHEEL_RANGE, UI_MENU_WHEEL_RANGE_DESC,
+    UI_MENU_WHEEL_LOCK, UI_MENU_WHEEL_LOCK_DESC, UI_MENU_WHEEL_DZ_IN, UI_MENU_WHEEL_DZ_IN_DESC, UI_MENU_WHEEL_LINEARITY,
+    UI_MENU_WHEEL_LINEARITY_DESC, UI_MENU_WHEEL_INVERT, UI_MENU_WHEEL_INVERT_DESC, UI_MENU_WHEEL_PEDALS,
+    UI_MENU_WHEEL_THROTTLE_ON, UI_MENU_WHEEL_THROTTLE_ON_DESC, UI_MENU_WHEEL_THROTTLE_PULSE,
+    UI_MENU_WHEEL_THROTTLE_PULSE_DESC, UI_MENU_WHEEL_BRAKE_ON, UI_MENU_WHEEL_BRAKE_ON_DESC, UI_MENU_WHEEL_CLUTCH,
+    UI_MENU_WHEEL_CLUTCH_DESC, UI_MENU_WHEEL_PADDLE_RIGHT, UI_MENU_WHEEL_PADDLE_LEFT, UI_MENU_WHEEL_PADDLE_DESC,
+    UI_MENU_WHEEL_ACT_NONE, UI_MENU_WHEEL_ACT_DRIFT, UI_MENU_WHEEL_ACT_ITEM, UI_MENU_WHEEL_ACT_BRAKE,
+    UI_MENU_WHEEL_ACT_ACCEL, UI_MENU_WHEEL_FFB_GROUP, UI_MENU_WHEEL_FFB_ON, UI_MENU_WHEEL_FFB_ON_DESC,
+    UI_MENU_WHEEL_FFB, UI_MENU_WHEEL_FFB_DESC, UI_MENU_WHEEL_FFB_SPRING, UI_MENU_WHEEL_FFB_SPRING_DESC,
+    UI_MENU_WHEEL_FFB_ROAD, UI_MENU_WHEEL_FFB_ROAD_DESC, UI_MENU_WHEEL_FFB_BUMPS, UI_MENU_WHEEL_FFB_BUMPS_DESC,
+    UI_MENU_WHEEL_FFB_RUMBLE, UI_MENU_WHEEL_FFB_RUMBLE_DESC, UI_MENU_WHEEL_FFB_SOFTLOCK,
+    UI_MENU_WHEEL_FFB_SOFTLOCK_DESC, UI_MENU_WHEEL_FFB_INVERT, UI_MENU_WHEEL_FFB_INVERT_DESC,
 
     // Controls tab: the remapping rows (ui/menu/binds_page.cpp)
     UI_BINDS_HELP, UI_BINDS_COL_KEY1, UI_BINDS_COL_KEY2, UI_BINDS_COL_PAD,
@@ -131,11 +171,13 @@ typedef enum {
     UI_BIND_A, UI_BIND_B, UI_BIND_X, UI_BIND_Y, UI_BIND_LCLICK, UI_BIND_RCLICK, UI_BIND_L, UI_BIND_R, UI_BIND_ZL,
     UI_BIND_ZR, UI_BIND_PLUS, UI_BIND_MINUS, UI_BIND_LEFT, UI_BIND_UP, UI_BIND_RIGHT, UI_BIND_DOWN,
     UI_BIND_LSTICK_LEFT, UI_BIND_LSTICK_UP, UI_BIND_LSTICK_RIGHT, UI_BIND_LSTICK_DOWN,
-    UI_BIND_RSTICK_LEFT, UI_BIND_RSTICK_UP, UI_BIND_RSTICK_RIGHT, UI_BIND_RSTICK_DOWN,
+    UI_BIND_RSTICK_LEFT, UI_BIND_RSTICK_UP, UI_BIND_RSTICK_RIGHT, UI_BIND_RSTICK_DOWN, UI_BIND_MUTE, UI_BIND_FPCAM,
+    UI_BIND_SHAKE,
     // what an action does in the world, in action order up to Minus
     UI_BIND_DESC_A, UI_BIND_DESC_B, UI_BIND_DESC_X, UI_BIND_DESC_Y, UI_BIND_DESC_LCLICK, UI_BIND_DESC_RCLICK,
     UI_BIND_DESC_L, UI_BIND_DESC_R, UI_BIND_DESC_ZL, UI_BIND_DESC_ZR, UI_BIND_DESC_PLUS, UI_BIND_DESC_MINUS,
-    UI_BIND_DESC_DPAD, UI_BIND_DESC_MOVE, UI_BIND_DESC_CAMERA,
+    UI_BIND_DESC_DPAD, UI_BIND_DESC_MOVE, UI_BIND_DESC_CAMERA, UI_BIND_DESC_MUTE, UI_BIND_DESC_FPCAM,
+    UI_BIND_DESC_SHAKE,
     // key names, in key id order KEY_SPACE .. KEY_PAGEDOWN (letters, digits, F keys and punctuation show as themselves)
     UI_KEY_SPACE, UI_KEY_TAB, UI_KEY_LSHIFT, UI_KEY_LCTRL, UI_KEY_UP, UI_KEY_DOWN, UI_KEY_LEFT, UI_KEY_RIGHT,
     UI_KEY_MOUSE_L, UI_KEY_MOUSE_R, UI_KEY_MOUSE_M, UI_KEY_MOUSE_X1, UI_KEY_MOUSE_X2,
@@ -160,7 +202,11 @@ typedef enum {
     UI_MENU_LANGNAME_TR, UI_MENU_LANGNAME_UK,
     // game language added by update 1.7.0 (Polish came in 1.5.0): offered when the RomFS ships its Mals folder
     UI_MENU_LANGNAME_TH,
-    UI_MENU_LANGNAME_LAST = UI_MENU_LANGNAME_TH,
+    // menu languages the game does not ship (its texts rebuilt over the English)
+    UI_MENU_LANGNAME_VI, UI_MENU_LANGNAME_ID, UI_MENU_LANGNAME_AR, UI_MENU_LANGNAME_HI,
+    // the game's regional variants, in the game language list only (discussion #1291)
+    UI_MENU_LANGNAME_EN_GB, UI_MENU_LANGNAME_FR_CA,
+    UI_MENU_LANGNAME_LAST = UI_MENU_LANGNAME_FR_CA,
 
     // Advanced
     UI_MENU_ADV_WARNING,
@@ -214,6 +260,11 @@ typedef enum {
     UI_MENU_OV_FMT_SIZE,      // "%ux%u"
     UI_MENU_OV_FMT_FSR,       // "AMD FSR 1, sharpness %d%%"
     UI_MENU_OV_SCALE_NONE, UI_MENU_OV_SCALE_BILINEAR,
+    UI_MENU_OV_UPSCALER,      // the overlay's row of the AI upscaler (DLSS, FSR 3.1)
+    UI_MENU_OV_FMT_UPSCALE,   // "%s %ux%u -> %ux%u": engine, the 3D size it took, its picture
+    UI_MENU_OV_FMT_3D_PCT,    // "3D %.0f%%": over the graph of the 3D height as a share of the picture's
+    UI_MENU_OV_DEFAULT,       // "default": after the DLSS model NVIDIA's default picks
+    UI_MENU_OV_REQUESTED,     // "requested": after the DLSS model the game asks for (a driver override may differ)
 
     // Start screen (ui/launcher/launcher.cpp)
     UI_LAUNCH_SUBTITLE, UI_LAUNCH_PLAY, UI_LAUNCH_SETTINGS, UI_LAUNCH_FILES, UI_LAUNCH_QUIT, UI_LAUNCH_BACK,
@@ -260,12 +311,14 @@ typedef enum {
     UI_LAUNCH_NO_SOURCE, UI_LAUNCH_ROMFS_COPY_NOTE, UI_LAUNCH_ROMFS_LINK_NOTE, UI_LAUNCH_INSTALLS_TO,
     UI_LAUNCH_INFO_VERSION, UI_LAUNCH_INFO_PORT, UI_LAUNCH_INFO_ROMFS, UI_LAUNCH_ROMFS_COPIED, UI_LAUNCH_ROMFS_LINKED,
     UI_LAUNCH_OPEN_FOLDER, UI_LAUNCH_SETUP_AGAIN_HINT,
-    // the Tools page (BACKUP_NOTE: the player's name; BACKUP_DONE: the zip; VERSION, UNDO_ROW, UNDO_ASK: a version;
-    // FAILED: why)
+    // the Tools page (BACKUP_NOTE, IMPORT_NOTE: the player's name; BACKUP_DONE, IMPORT_DONE: the zip; IMPORT_NOSAVE: the
+    // folder; VERSION, UNDO_ROW, UNDO_ASK: a version; FAILED: why)
     UI_LAUNCH_TOOLS, UI_TOOLS_SAVES, UI_TOOLS_BACKUP, UI_TOOLS_BACKUP_NOTE, UI_TOOLS_BACKUP_DONE, UI_TOOLS_BACKUP_BUTTON,
+    UI_TOOLS_IMPORT, UI_TOOLS_IMPORT_NOTE, UI_TOOLS_IMPORT_BUTTON, UI_TOOLS_IMPORT_DONE, UI_TOOLS_IMPORT_DONE_FIRST,
+    UI_TOOLS_IMPORT_NOSAVE, UI_TOOLS_IMPORT_SAME,
     UI_TOOLS_SAVES_FOLDERS, UI_TOOLS_OPEN_SAVES, UI_TOOLS_OPEN_BACKUPS, UI_TOOLS_SHORTCUTS, UI_TOOLS_STEAM,
-    UI_TOOLS_STEAM_NOTE, UI_TOOLS_ADD, UI_TOOLS_STEAM_DONE, UI_TOOLS_STEAM_RESTART,
-    UI_TOOLS_STEAM_PARTIAL, UI_TOOLS_STEAM_PARTIAL_RESTART, UI_TOOLS_STEAM_NONE, UI_TOOLS_UPDATES,
+    UI_TOOLS_STEAM_NOTE, UI_TOOLS_ADD, UI_TOOLS_STEAM_DONE, UI_TOOLS_STEAM_RUNNING,
+    UI_TOOLS_STEAM_PARTIAL, UI_TOOLS_STEAM_NONE, UI_TOOLS_UPDATES,
     UI_TOOLS_VERSION, UI_TOOLS_CHECK, UI_TOOLS_CHECKING, UI_TOOLS_UPDATE_CURRENT, UI_TOOLS_UNDO_ROW, UI_TOOLS_UNDO_NOTE,
     UI_TOOLS_UNDO,
     UI_TOOLS_UNDO_ASK, UI_TOOLS_PROBLEMS, UI_TOOLS_REPORT, UI_TOOLS_REPORT_NOTE, UI_TOOLS_REPORT_BUTTON,
@@ -296,14 +349,74 @@ typedef enum {
     // HELP what to install (HELP_WIN on Windows, where Mesa and the Linux releases mean nothing)
     UI_LAUNCH_GPU_NONE, UI_LAUNCH_GPU_OLD, UI_LAUNCH_GPU_EXT, UI_LAUNCH_GPU_QUEUE, UI_LAUNCH_GPU_SKIPPED,
     UI_LAUNCH_GPU_SOFTWARE, UI_LAUNCH_GPU_NO_DRIVER, UI_LAUNCH_GPU_HELP, UI_LAUNCH_GPU_HELP_WIN,
-    UI_MENU_LAST_ID = UI_LAUNCH_GPU_HELP_WIN,
+    // the start screen's own file browser (launcher_browse.cpp): pick the folder shown, a folder with nothing to show,
+    // one that cannot be listed
+    UI_BROWSE_USE, UI_BROWSE_EMPTY, UI_BROWSE_UNREADABLE,
+    // the native start screen's smaller pages (ui/pages: setup, update, profiles, whats_new, about, tools): their
+    // header titles, the welcome of a first run, Rename, and the About and What's new pages' own lines (What's new: the
+    // link to every release, a release card's marks, the line while the releases are asked for and when none is known);
+    // CREDIT_* name who made what
+    UI_PAGE_ABOUT, UI_PAGE_DONE, UI_SETUP_WELCOME, UI_PLAYER_RENAME,
+    UI_ABOUT_NOT_AFFILIATED, UI_ABOUT_LICENCES, UI_ABOUT_LICENCE_FILES, UI_ABOUT_CREDITS, UI_ABOUT_CREDIT_RECOMP,
+    UI_ABOUT_CREDIT_UI,
+    UI_WHATS_NEW_ALL, UI_WHATS_NEW_THIS, UI_WHATS_NEW_UNRELEASED, UI_WHATS_NEW_PRERELEASE, UI_WHATS_NEW_LOADING,
+    UI_WHATS_NEW_EMPTY,
+    // the native start screen's home (ui/pages/home/home.cpp): the Get Mods tile, a tile's Ready and Needs attention marks,
+    // the update tile's New, the dock's Window (out of fullscreen); and the shell's toast when a mod's pages faulted
+    UI_HOME_GET_MODS, UI_HOME_READY, UI_HOME_ATTENTION, UI_HOME_NEW, UI_HOME_WINDOW, UI_SHELL_MOD_FAULT,
+    // the native Mods page (ui/pages/mods/mods_view.cpp): its filters, a line's Update button and Code mark, its
+    // hints, and a mod's details
+    UI_MODS_FILTER_ALL, UI_MODS_FILTER_UPDATES, UI_MODS_FILTER_NONE, UI_MODS_RESTART, UI_MODS_UPDATE, UI_MODS_CODE,
+    UI_MODS_THEME, UI_MODS_THEME_NOW,
+    UI_MODS_HINT_TOGGLE, UI_MODS_ALL_OFF, UI_MODS_ALL_ON, UI_MODS_ENABLED, UI_MODS_ABOUT, UI_MODS_CONTENTS,
+    // the native Get Mods page (ui/pages/get_mods/get_mods_view.cpp): a mod's sections, the pager's buttons, the blurred
+    // pictures' note, the order's label, and the install's card and result (the rest are the older tab's UI_GB_*)
+    UI_GB_FILES, UI_GB_DESCRIPTION, UI_GB_PREV, UI_GB_NEXT, UI_GB_BLURRED, UI_GB_SORT, UI_GB_DOWNLOADING,
+    UI_GB_INSTALLING, UI_GB_INSTALLED, UI_GB_FAILED,
+    // the category of GameBanana's sounds (listed with its mods) and a sound's audio preview: the X hint, a card's pill
+    // and the line of its page
+    UI_GB_KIND_SOUNDS, UI_GB_PREVIEW, UI_GB_PREVIEW_PLAY, UI_GB_PREVIEW_PAUSE, UI_GB_PREVIEW_PLAYING,
+    UI_GB_PREVIEW_PAUSED, UI_GB_PREVIEW_LOADING, UI_GB_PREVIEW_FAILED,
+    // the native in-game overlay (ui/overlay/overlay_view.cpp): its Game tab, the tile that goes back to the game and
+    // the tile's mark, the line under the question before Quit game, and the note over the Mods tab's list
+    UI_OVERLAY_GAME, UI_OVERLAY_BACK_TO_GAME, UI_OVERLAY_IN_GAME, UI_OVERLAY_QUIT_BODY, UI_OVERLAY_MODS_NOTE,
+    // the two answers of that question when a start screen started the game: the game alone ends and the start
+    // screen comes back, or everything ends
+    UI_OVERLAY_CLOSE_GAME, UI_OVERLAY_QUIT_APP,
+    // the line under the question before Restart game
+    UI_OVERLAY_RESTART_BODY,
+    // an address a mod asked to open in the browser and the system could not (ui/shell/view/shell_feed.cpp): the card's
+    // title over the address, and its button that puts the address on the clipboard
+    UI_SHELL_URL_TITLE, UI_SHELL_URL_COPY,
+    // the native UI's file explorer (ui/pages/explorer/explorer.cpp): the path row, the columns, the footer's button that opens
+    // the folder in the system's file manager, why a list is empty, the places, the hints, and what each pick asks for
+    UI_EXPL_UP, UI_EXPL_GO, UI_EXPL_PATH_TITLE, UI_EXPL_PLACES, UI_EXPL_COL_NAME, UI_EXPL_COL_MODIFIED, UI_EXPL_COL_SIZE,
+    UI_EXPL_OPEN_SYSTEM, UI_EXPL_EMPTY_FOLDER, UI_EXPL_EMPTY_HIDDEN, UI_EXPL_DENIED, UI_EXPL_MISSING, UI_EXPL_NOT_FOUND,
+    UI_EXPL_TRUNCATED, UI_EXPL_FOLDER_ONLY, UI_EXPL_HOME, UI_EXPL_DOWNLOADS, UI_EXPL_DESKTOP, UI_EXPL_DOCUMENTS, UI_EXPL_STEAM,
+    UI_EXPL_ROOT, UI_EXPL_COMPUTER, UI_EXPL_DRIVE, UI_EXPL_REMOVABLE, UI_EXPL_NETWORK, UI_EXPL_FREE, UI_EXPL_HINT_PLACES,
+    UI_EXPL_HINT_LIST, UI_EXPL_HINT_ALL, UI_EXPL_HINT_FEWER, UI_EXPL_HINT_USE, UI_EXPL_HINT_SYSTEM, UI_EXPL_NOTE_ZIP,
+    UI_EXPL_NOTE_FOLDER, UI_EXPL_NOTE_GAME, UI_EXPL_NOTE_CONTENT,
+    // a mod's details (ui/pages/mods/mods_view.cpp) from what GameBanana said of it when it was installed
+    UI_MODS_VERSION, UI_MODS_CATEGORY, UI_MODS_INSTALLED_FILE, UI_MODS_INSTALLED_ON, UI_MODS_LIKES, UI_MODS_DOWNLOADS,
+    UI_MODS_VIEWS,
+    // which start screen and menu (settings_tabs.cpp tab_general, mkw.ini [ui] shell: the classic one or the new one),
+    // the new one's theme and contrast, and the classic start screen's card that offers the new one (launcher.cpp)
+    UI_MENU_SHELL, UI_MENU_SHELL_DESC, UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE, UI_MENU_UI_THEME,
+    UI_MENU_UI_THEME_DESC, UI_MENU_THEME_LIGHT, UI_MENU_THEME_DARK, UI_MENU_UI_CONTRAST, UI_MENU_UI_CONTRAST_DESC,
+    UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH, UI_MENU_CONTRAST_HIGHER,
+    UI_MENU_MENU_FPS, UI_MENU_MENU_FPS_DESC, UI_MENU_MENU_FPS_GAME,
+    UI_LAUNCH_NEWUI_TITLE, UI_LAUNCH_NEWUI_BODY, UI_LAUNCH_NEWUI_TRY,
+    // boot prewarm progress screen in the game window (ui/menu/menu.cpp, #1166)
+    UI_PREWARM_TITLE, UI_PREWARM_LOADING, UI_PREWARM_PAIRS, UI_PREWARM_KEYS, UI_PREWARM_NOTE,
+    UI_MENU_LAST_ID = UI_PREWARM_NOTE,
     UI_TEXT_COUNT
 } UiTextId;
 
 // UTF-8 text for id in the language of ov_language(); English when the catalog has no row for that language.
 const char *ui_text(UiTextId id);
 // The same for an explicit catalog language ("en", "ja", "fr", "de", "it", "es", "nl", "pt", "pt-BR", "ru",
-// "zh-Hans", "zh-Hant", "ko", "es-419", "ca", "gl", "eu", "pl", "tr", "uk", "th"); an empty entry gives the English text.
+// "zh-Hans", "zh-Hant", "ko", "es-419", "ca", "gl", "eu", "pl", "tr", "uk", "th", "vi", "id", "ar",
+// "hi"); an empty entry gives the English text.
 const char *ui_text_in(const char *lang, UiTextId id);
 // 1 when the row of lang has its own text for id (no fallback to English), for the probe.
 int ui_text_defined(const char *lang, UiTextId id);

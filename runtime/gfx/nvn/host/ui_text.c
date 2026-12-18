@@ -18,7 +18,8 @@ static const Row rows[] = {
     {"en", text_en}, {"ja", text_ja}, {"fr", text_fr}, {"de", text_de}, {"it", text_it}, {"es", text_es},
     {"nl", text_nl}, {"pt", text_pt}, {"pt-BR", text_pt_br}, {"ru", text_ru}, {"zh-Hans", text_zh_hans},
     {"zh-Hant", text_zh_hant}, {"ko", text_ko}, {"es-419", text_es_419}, {"ca", text_ca}, {"gl", text_gl},
-    {"eu", text_eu}, {"pl", text_pl}, {"tr", text_tr}, {"uk", text_uk}, {"th", text_th},
+    {"eu", text_eu}, {"pl", text_pl}, {"tr", text_tr}, {"uk", text_uk}, {"th", text_th}, {"vi", text_vi}, {"id", text_id},
+    {"ar", text_ar}, {"hi", text_hi},
 };
 
 const char *ui_text_lang(const char *code) {
@@ -41,9 +42,15 @@ int ui_text_defined(const char *lang, UiTextId id) {
     return (unsigned)id < UI_TEXT_COUNT && r && r->text[id] && *r->text[id];
 }
 
+// The language a missing text is taken from before English: Spain's Spanish falls back to Latin America's (Adrià
+// 16/12/2026), then English.
+static const char *fallback_of(const char *lang) { return !strcmp(lang, "es") ? "es-419" : NULL; }
+
 const char *ui_text_in(const char *lang, UiTextId id) {
     if ((unsigned)id >= UI_TEXT_COUNT) return "";
-    return ui_text_defined(lang, id) ? find_row(lang)->text[id] : rows[0].text[id];
+    for (const char *l = lang; l; l = fallback_of(l))
+        if (ui_text_defined(l, id)) return find_row(l)->text[id];
+    return rows[0].text[id];
 }
 
 const char *ui_text(UiTextId id) { return ui_text_in(ui_text_lang(ov_language()), id); }

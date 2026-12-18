@@ -118,6 +118,7 @@ static void env_default(const char *name, const char *value) {
 
 int cap_replay_main(int argc, char **argv) {
     if (argc < 1) return usage();
+    vk_tex_prefetch_replay();
     const char *dir = argv[0], *outdir = NULL, *tag = NULL;
     for (int i = 1; i < argc; i++) {
         if (i + 1 < argc && !strcmp(argv[i], "--out")) outdir = argv[++i];
@@ -154,9 +155,18 @@ int cap_replay_main(int argc, char **argv) {
     cap_in_read(in, &m, sizeof m);
     const RtGuestLayout *L = mem_layout();
     if (m.magic != CAP_MAGIC || m.version != CAP_VERSION) rt_fatal("cap: %s is not a version %u capture", path, CAP_VERSION);
-    if (m.heap_base != L->heap.base || m.alias_base != L->alias.base || m.stack_base != L->stack.base)
-        rt_fatal("cap: guest layout differs from the capture's (heap %#llx here, %#llx there)",
-                 (unsigned long long)L->heap.base, (unsigned long long)m.heap_base);
+    if (m.heap_base != L->heap.base || m.alias_base != L->alias.base || m.stack_base != L->stack.base) {
+        // The low block and alias region are searched at the boot, so another process can land them elsewhere
+        // (storm2, 30/11/2026, Windows: a game run's capture against a fresh replay run, every retry): start over
+        // asking for the capture's bases (MKW_MEM_AT) before giving up.
+        rt_log("cap: guest layout differs from the capture's (heap %#llx here, %#llx there; alias %#llx/%#llx): "
+               "starting over with the capture's bases",
+               (unsigned long long)L->heap.base, (unsigned long long)m.heap_base,
+               (unsigned long long)L->alias.base, (unsigned long long)m.alias_base);
+        if (!mem_relayout_reexec(m.heap_base, m.alias_base))
+            rt_fatal("cap: guest layout differs from the capture's (heap %#llx here, %#llx there)",
+                     (unsigned long long)L->heap.base, (unsigned long long)m.heap_base);
+    }
     // DeviceSetDepthMode runs once at the boot: without it a z = -w full-screen quad (the final upscale) is clipped
     // and the frame is black (the title and race captures, 07/11/2026).
     nvn_depth_minus_w_set((int)m.depth_minus_w);
@@ -324,6 +334,7 @@ int cap_replay_main(int argc, char **argv) {
             rt_log("cap: frame %llu: submits %.1f ms (CPU %.1f ms)%s", (unsigned long long)(m.first_frame + presents),
                    (double)(sub_ns - frame_sub0) / 1e6, (double)(sub_cpu - frame_cpu0) / 1e6, gs);
             frame_cpu0 = sub_cpu;
+            vk_tex_timing_frame(m.first_frame + presents);
             // And what holds the GPU memory, with the objects waiting for their submission: the chunked replay peaked at
             // ~12 GB against the serial one (ht1: destroyed objects tied to the value being recorded).
             if (rt_trace & RT_TRACE_PERF) {
@@ -429,6 +440,7 @@ int cap_replay_main(int argc, char **argv) {
                           (unsigned long long)type_n[t]);
     printf("replay: %s: time by record:%s\n", tag, times);
     vk_usnap_summary();   // the uniform snapshot's per-submission costs, which a run logs every 3600 submissions
+    vk_tex_dup_log();     // MKW_TEX_DUP: the replay ends without shutting the device down
     {   // MKW_LOCK_PROF=1: the lock waits of the whole replay (a run logs them every 1200 submissions, vk_sync.c)
         char lb[1024];
         if (plat_lock_report(0, lb, sizeof lb)) printf("replay: %s: lock waits (MKW_LOCK_PROF):%s\n", tag, lb);

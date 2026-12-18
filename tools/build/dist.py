@@ -14,7 +14,6 @@ Layout of build/dist/<target>/ (after build.py --dist):
     setup/clang/                    (Linux x86-64, Windows) LLVM's own clang of zig's version: llvm_clang.py
     setup/src/                      recomp/, sm86/, tools/{build,prepare,romfs,shaders}, runtime/{cpu,core/boot/gamelib.h}
     setup/src/FILES                 the list of those files: the only ones prepare.py's keys count
-    setup/lib/libmkw.dll.a          (Windows) the runtime's import library the game code library links against
     setup/lib/crt/                  (Windows) zig's C runtime for the target, prebuilt, and link.json: windows_crt()
 The desktop shortcut is the start screen's (a .desktop on Linux, a .lnk on Windows: platform.h).
 
@@ -33,6 +32,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -126,12 +126,13 @@ PINS = {
 }  # fmt: skip
 # The sources the setup runs, from the repository (tools/prepare/prepare.py imports and runs them; tools/prepare/
 # steam.py draws Steam's library images with tools/build/icon.py).
-# tools/mod: the Mods page's import, merge, GameBanana and .ips tools (the launcher runs them; tests/launcher/test_setup.py checks
+# tools/mod: the Mods page's import, merge, GameBanana and .ips tools (the launcher runs them; tests/tools/prepare/test_prepare.py checks
 # every tool it names is here: until 13/11/2026 none was, and the page failed with "no setup tools" in every package)
 # mtf-recomp: Tennis's setup also rebuilds the engine (unpack_engine.py) and reads the archive 42 (cra.py); Mario
 # Kart World's mods, resolution overlay, game texts, tone mapper and known-error list are not its
 SOURCES = ["recomp", "sm86", "tools/build/build.py", "tools/build/icon.py", "tools/prepare",
-           "tools/unpack_engine.py", "tools/cra.py", "tools/i18n/catalog.py",
+           "tools/unpack_engine.py", "tools/cra.py", "tools/i18n/catalog.py", "tools/i18n/arabic.py",
+           "tools/i18n/devanagari.py", "i18n/syllables",
            "tools/make_shared_fonts.py", "runtime/ui/fonts/Roboto-Medium.ttf", "runtime/ui/fonts/LICENSE-Roboto.txt",
            "tools/shaders/extract.py", "tools/shaders/translate.py", "tools/shaders/shaderc_lib.py",
            "tools/shaders/pipeline_pairs.py", "tools/shaders/pack.py",
@@ -142,16 +143,15 @@ WIN_DLLS = ["SDL3.dll", "libopus-0.dll", "libusb-1.0.dll"]   # libusb: SDL3.dll 
 
 
 def sha256(path: Path) -> str:
-    h = hashlib.sha256()
     with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def fetch(url: str, want: str, name: str = "") -> Path:
-    """url into build/dist/dl (as name when given: files of the same name from different places), checked."""
-    path = DL / (name or url.rsplit("/", 1)[1].replace("%2B", "+"))
+def fetch(url: str, want: str, name: str = "", dl: Path = DL) -> Path:
+    """url into dl, build/dist/dl by default (as name when given: files of the same name from different places),
+    checked against its sha256 (windeps.py downloads through it too, into build/win/dl)."""
+    path = dl / (name or urllib.parse.unquote(url.rsplit("/", 1)[1]))
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         print(f"get {url}", flush=True)
         part = path.with_suffix(path.suffix + ".part")
@@ -297,7 +297,6 @@ def main() -> None:
             if p.suffix in (".exe", ".dll"):
                 shutil.copy2(p, glslc / p.name)
         (setup / "lib").mkdir(exist_ok=True)
-        shutil.copy2(ROOT / "build/obj-dist-win/libmkw.dll.a", setup / "lib/libmkw.dll.a")
         windows_crt(setup / "lib/crt")
         for dll in WIN_DLLS:
             shutil.copy2(ROOT / "build/win/deps/bin" / dll, out / dll)

@@ -95,7 +95,7 @@ static struct {
 static struct { uint64_t key; RuEnt *e; uint32_t gen; } *tab;
 static uint32_t cur_gen;
 static struct { uint64_t tsc[2], lap[5], vlap[2], klap, hits, armed, stored, bad[8], nocap, miss_none, miss_inputs, miss_destroy, miss_dep, miss_mem, miss_tex, miss_samp, miss_set,
-                check_ok, check_bad, check_hash, win_why[64], slap, alap, sets, sets_memo; } RS2;
+                check_ok, check_bad, check_hash, win_why[128], slap, alap, sets, sets_memo; } RS2;
 
 static uint64_t mix(uint64_t h, uint64_t w) { return (h ^ w) * 0xBF58476D1CE4E5B9ull ^ ((h ^ w) >> 31); }
 
@@ -253,6 +253,7 @@ static uint64_t draw_key(const VkExec *ex, uint32_t op, const void *payload, siz
     // only matters while drawing is disabled, and then nothing is reused (active).
     h = mix(mix(h, (uint64_t)ex->in_pass | (uint64_t)ex->fbl_mask << 8 | (uint64_t)fb_key(ex) << 32), (uint64_t)ex->nfbl);
     h = hbytes(h, ex->fbl_img, sizeof ex->fbl_img[0] * (size_t)ex->nfbl);
+    h = mix(h, (uint64_t)(uintptr_t)ex->dopt_img);   // a draw sampling it restarts the pass (feedback_prepare)
     h = mix(h, (uint64_t)vk_exec_oq_state());
     return hbytes(h, payload, bytes) | 1;
 }
@@ -273,7 +274,8 @@ static void key_parts(const VkExec *ex, uint64_t p[WHY_N]) {
     p[6] = hbytes(0, ps.blend, sizeof ps.blend);
     p[7] = hbytes(0, &ps.color, offsetof(VkPipeState, vattr) - offsetof(VkPipeState, color));
     p[8] = hbytes(0, ex->pipe.vattr, sizeof ex->pipe.vattr + sizeof ex->pipe.vstream);
-    p[9] = (uint64_t)ex->in_pass | (uint64_t)ex->fbl_mask << 8 | (uint64_t)fb_key(ex) << 32 | (uint64_t)ex->nfbl << 48;
+    p[9] = (uint64_t)ex->in_pass | (uint64_t)ex->fbl_mask << 8 | (uint64_t)fb_key(ex) << 32 | (uint64_t)ex->nfbl << 48 |
+           (uint64_t)!!ex->dopt_img << 63;
     p[10] = (uint64_t)vk_exec_oq_state();
     p[11] = (uint64_t)(uint32_t)ex->prog_stages;
 }
@@ -650,7 +652,7 @@ static void ru_store_end(VkExec *ex, RuCap *c, int ok) {
         return;
     }
     if (c->bad) return (void)RS2.bad[c->bad & 7]++;
-    if (!ok) return (void)RS2.bad[0]++, (void)RS2.win_why[rec_cap_why() & 63]++;
+    if (!ok) return (void)RS2.bad[0]++, (void)RS2.win_why[rec_cap_why() & 127]++;
     store(ex, c);
 }
 
@@ -727,11 +729,17 @@ void ru_log(void) {
                (double)RS2.lap[4] / RS2.hits);
     char why[512];
     int k = 0;
-    for (int i = 0; i < 64; i++)
+    for (int i = 0; i < 128; i++)
         if (RS2.win_why[i] && k < (int)sizeof why - 40)
             k += snprintf(why + k, sizeof why - (size_t)k, " %s %llu",
-                          i == 1 ? "new-part" : i == 2 ? "fallback" : i < 5 ? "arrays" : i == 5 ? "pairs" : i == 63 ? "size" : i == 62 ? "last"
-                                                                                          : rec_op_name((uint32_t)i),
+                          i >= REC_WHY_OP ? rec_op_name((uint32_t)(i - REC_WHY_OP))
+                          : i == 1        ? "new-part"
+                          : i == 2        ? "fallback"
+                          : i < 5         ? "arrays"
+                          : i == 5        ? "pairs"
+                          : i == 62       ? "last"
+                          : i == 63       ? "size"
+                                          : "?",
                           (unsigned long long)RS2.win_why[i]);
     if (k) rt_log("perf: reuse: windows not kept by cause:%s", why);
     if (why_seen) {

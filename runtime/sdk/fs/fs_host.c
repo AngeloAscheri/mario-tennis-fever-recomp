@@ -111,9 +111,15 @@ int fs_save_busy(void) {
 }
 
 // ---- host directories
+// A link or junction to a directory: a save folder a player moved elsewhere (#1154).
+static int link_to_dir(const char *p) {
+    char real[1100];
+    return plat_fs_kind(p) == PLAT_FS_LINK && plat_fs_real_path(p, real, sizeof real) && plat_fs_kind(real) == PLAT_FS_DIR;
+}
+
 static int make_dir(const char *p) {
     int e = plat_fs_mkdir(p);
-    return !e || (e == PLAT_FS_EXISTS && plat_fs_kind(p) == PLAT_FS_DIR);
+    return !e || (e == PLAT_FS_EXISTS && (plat_fs_kind(p) == PLAT_FS_DIR || link_to_dir(p)));
 }
 
 // p and every missing parent.
@@ -394,8 +400,13 @@ static void rotate_backup(void) {
         while (strcmp(name, newest) <= 0 && k < 100000);
     }
     char *dst = join(backup_root, name);
-    if (move_dir(old_root, dst, MOVE_TRIES)) {
-        rt_log("fs: cannot move the replaced save to save-backup; deleted");
+    if (move_dir(old_root, dst, MOVE_TRIES)) {   // a save folder on another drive (save_follow_link) is copied
+        int n = 0, linked = 0;
+        uint64_t bytes = 0;
+        if (copy_tree(old_root, dst, NULL, 1, &n, &linked, &bytes)) {
+            rt_log("fs: cannot move the replaced save to save-backup; deleted");
+            remove_tree(dst);
+        }
         remove_tree(old_root);
     }
     free(dst);
@@ -597,6 +608,79 @@ static uint32_t save_commit(void) {
     return commit_run();
 }
 
+// ---- the profile RecompLauncher's game folder left behind
+// 0.1.19 (#830) moved the game folder under RecompLauncher from its install folder to <install>/recompdata without the
+// profile: a player who updated from 0.1.18 or older started with a new account and an empty save while theirs stayed
+// in <install>/profile (#1096). The old profile is copied, never moved, when the new one has no account.uid yet: the
+// copy goes to <to>/migrating, its entries are renamed into place, account.uid last, so an interrupted copy starts
+// again at the next start. An entry already in <to> stays (a save RecompLauncher restored: account.c adopts its uid).
+static const char *const MIGRATE_SKIP[] = {"temp", "cache", "save-tx", "migrating", "account.uid"};
+
+void fs_host_migrate_profile(const char *from, const char *to) {
+    char uid_from[PATH_CAP], uid_to[PATH_CAP], stage[PATH_CAP];
+    if (snprintf(uid_from, sizeof uid_from, "%s/account.uid", from) >= (int)sizeof uid_from ||
+        snprintf(uid_to, sizeof uid_to, "%s/account.uid", to) >= (int)sizeof uid_to ||
+        snprintf(stage, sizeof stage, "%s/migrating", to) >= (int)sizeof stage)
+        return;
+    if (!plat_file_exists(uid_from) || exists(uid_to)) return;
+    make_dirs(to);
+    int n = 0, linked = 0;
+    uint64_t bytes = 0;
+    *remove_failed = 0;
+    Listing l;
+    if (remove_tree(stage) || copy_tree(from, stage, NULL, 1, &n, &linked, &bytes) || list_dir(stage, &l)) {
+        rt_log("fs: cannot copy the profile %s to %s (%s); the game starts with a new account", from, to,
+               *remove_failed ? remove_failed : "copy failed");
+        remove_tree(stage);
+        return;
+    }
+    int kept = 0;
+    for (int i = 0; i < l.n; i++) {
+        int skip = 0;
+        for (size_t k = 0; k < sizeof MIGRATE_SKIP / sizeof *MIGRATE_SKIP; k++) skip |= !strcmp(l.e[i].name, MIGRATE_SKIP[k]);
+        char *s = join(stage, l.e[i].name), *d = join(to, l.e[i].name);
+        if (!skip && exists(d)) kept++;
+        else if (!skip && plat_fs_rename(s, d, 1)) rt_log("fs: profile copy: cannot move %s into %s", l.e[i].name, to);
+        free(s);
+        free(d);
+    }
+    listing_free(l.e, l.n);
+    char *s = join(stage, "account.uid");
+    int e = plat_fs_rename(s, uid_to, 1);
+    free(s);
+    remove_tree(stage);
+    rt_log("fs: profile %s copied to %s, the game folder RecompLauncher uses since 0.1.19: %d files, %.1f MiB, %d "
+           "entries already there kept%s",
+           from, to, n, bytes / 1048576.0, kept, e ? "; account.uid not moved, the next start tries again" : "");
+}
+
+// save/<uid>, or save itself, a link or junction to a folder elsewhere (#1154: a Syncthing folder on a Steam Deck). A
+// commit swaps whole directories by renaming them (see "save transactions"), and a rename moves the link, not the
+// folder it points to, and cannot cross drives: the first commit would leave a plain folder where the link was and the
+// synced folder would get no more saves. Then the committed save is the target itself, and the staging (new, ready-<n>,
+// old) goes beside it, in a hidden .mkw-save-tx-<uid> on the same drive. The working copy and save-backup stay in the
+// profile: they are only copied to and from. 1 when the save folder is elsewhere.
+static int save_follow_link(const char *save_dir, const char *uid) {
+    char real[1100];
+    if (plat_fs_kind(save_root) == PLAT_FS_LINK) {
+        if (!plat_fs_real_path(save_root, real, sizeof real) || plat_fs_kind(real) != PLAT_FS_DIR)
+            rt_fatal("fs: the save folder %s is a link to a folder that cannot be reached", save_root);
+    } else if (plat_fs_kind(save_dir) == PLAT_FS_LINK) {
+        char dir[1100];
+        if (!plat_fs_real_path(save_dir, dir, sizeof dir) || plat_fs_kind(dir) != PLAT_FS_DIR)
+            rt_fatal("fs: the save folder %s is a link to a folder that cannot be reached", save_dir);
+        need(snprintf(real, sizeof real, "%s/%s", dir, uid) < (int)sizeof real, "save path");
+    } else
+        return 0;
+    const char *slash = strrchr(real, '/'), *back = strrchr(real, '\\');
+    if (back > slash) slash = back;
+    need(slash != NULL && snprintf(tx_root, sizeof tx_root, "%.*s/.mkw-save-tx-%s", (int)(slash - real), real, uid) <
+                              (int)sizeof tx_root, "save path");
+    rt_log("fs: the save folder %s is a link to %s; commits are staged in %s", save_root, real, tx_root);
+    snprintf(save_root, sizeof save_root, "%s", real);
+    return 1;
+}
+
 // ---- storage roots
 static void storage_init(void *param) {
     (void)param;
@@ -608,12 +692,14 @@ static void storage_init(void *param) {
     account_uid(uid);
     snprintf(p, sizeof p, "%s/save", profile);
     make_dirs(p);
-    need(snprintf(save_root, sizeof save_root, "%s/save/%016llx%016llx", profile, (unsigned long long)uid[1],
-                  (unsigned long long)uid[0]) < (int)sizeof save_root, "save path");
+    char uid_name[40];
+    snprintf(uid_name, sizeof uid_name, "%016llx%016llx", (unsigned long long)uid[1], (unsigned long long)uid[0]);
+    need(snprintf(save_root, sizeof save_root, "%s/%s", p, uid_name) < (int)sizeof save_root, "save path");
     need(snprintf(tx_root, sizeof tx_root, "%s/save-tx", profile) < (int)sizeof tx_root, "save path");
     snprintf(work_root, sizeof work_root, "%s/work", tx_root);
     snprintf(backup_root, sizeof backup_root, "%s/save-backup", profile);
     make_dirs(tx_root);
+    if (save_follow_link(p, uid_name)) make_dirs(tx_root);
     make_dirs(backup_root);
     snprintf(new_root, sizeof new_root, "%s/new", tx_root);
     snprintf(old_root, sizeof old_root, "%s/old", tx_root);
@@ -970,7 +1056,7 @@ static uint32_t write_file(uint64_t h, int64_t offset, const void *buffer, uint6
     if (!plat_file_id(f, &id)) rt_fatal("fs: host save size");
     if ((uint64_t)offset + size > id.size && !(mode & FS_OPEN_APPEND)) return FS_R_APPEND_REQUIRED;
     if (file->save) save_touched();
-    mem_commit_range((uint64_t)(uintptr_t)buffer, size);   // the kernel reads it (Windows' lazy commit, memory.c)
+    mem_io_read((uint64_t)(uintptr_t)buffer, size);   // the kernel reads it: committed, no trapped page (memory.c)
     for (uint64_t done = 0; done < size;) {
         uint32_t chunk = size - done > 0x40000000 ? 0x40000000 : (uint32_t)(size - done);
         int64_t put = plat_file_pwrite(f, (const uint8_t *)buffer + done, chunk, (uint64_t)offset + done);
@@ -1159,9 +1245,20 @@ static void ov_open_file(Cpu *c) { ret_x(c, open_file(arg_p(c, 0), arg_p(c, 1), 
 static void ov_file_size(Cpu *c) { ret_x(c, file_size(arg_p(c, 0), arg_x(c, 1))); }
 static void ov_close_file(Cpu *c) { close_file(arg_x(c, 0)); }
 static void ov_entry_type(Cpu *c) { ret_x(c, entry_type(arg_p(c, 0), arg_p(c, 1))); }
-static void ov_read_file(Cpu *c) { ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4))); }
-static void ov_read_options(Cpu *c) { ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4))); }
-static void ov_read_exact(Cpu *c) { ret_x(c, read_exact(arg_x(c, 0), I64(1), arg_p(c, 2), arg_x(c, 3))); }
+// The reads write the game's buffer on the host: its pages are marked as the lifted code's stores mark theirs (the
+// replay's write tracking, memory_marks.c), for the whole length asked.
+static void ov_read_file(Cpu *c) {
+    ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4)));
+    mem_mark(arg_x(c, 3), arg_x(c, 4));
+}
+static void ov_read_options(Cpu *c) {
+    ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4)));
+    mem_mark(arg_x(c, 3), arg_x(c, 4));
+}
+static void ov_read_exact(Cpu *c) {
+    ret_x(c, read_exact(arg_x(c, 0), I64(1), arg_p(c, 2), arg_x(c, 3)));
+    mem_mark(arg_x(c, 2), arg_x(c, 3));
+}
 static void ov_write_file(Cpu *c) { ret_x(c, write_file(arg_x(c, 0), I64(1), arg_p(c, 2), arg_x(c, 3), arg_p(c, 4))); }
 static void ov_set_file_size(Cpu *c) { ret_x(c, set_file_size(arg_x(c, 0), I64(1))); }
 static void ov_flush_file(Cpu *c) { ret_x(c, flush_file(arg_x(c, 0))); }
@@ -1687,6 +1784,55 @@ static void probe_save_tx(const uint64_t *uid) {
            "times; %d backups\n", steps, olds, news, mixed, backups);
 }
 
+// fs_host_migrate_profile (#1096): an old profile is copied whole into a new one without an account, the old one left
+// as it was; a new one that has an account is not touched, nor an entry already there.
+static void probe_migrate(void) {
+    char tmp[PLAT_PATH_MAX], root[PLAT_PATH_MAX * 2], from[PATH_CAP], to[PATH_CAP], p[PATH_CAP], q[PATH_CAP];
+    need(plat_temp_dir(tmp, sizeof tmp), "temporary directory");
+    snprintf(root, sizeof root, "%s/mkw-probe-migrate-%u", tmp, plat_process_id());
+    remove_tree(root);
+    snprintf(from, sizeof from, "%s/profile", root);
+    snprintf(to, sizeof to, "%s/recompdata/profile", root);
+    static const uint8_t uid[16] = {1, 2, 3}, other[16] = {9};
+    snprintf(p, sizeof p, "%s/save/0000000000000000aaaaaaaaaaaaaaaa", from);
+    make_dirs(p);
+    snprintf(p, sizeof p, "%s/players/2", from);
+    make_dirs(p);
+    snprintf(p, sizeof p, "%s/temp", from);
+    make_dirs(p);
+    snprintf(p, sizeof p, "%s/account.uid", from);
+    need(plat_file_write_atomic(p, uid, sizeof uid), "probe account.uid");
+    snprintf(p, sizeof p, "%s/save/0000000000000000aaaaaaaaaaaaaaaa/slot", from);
+    need(plat_file_write_atomic(p, "progress", 8), "probe save");
+    snprintf(p, sizeof p, "%s/save/x", to);   // a save already there (RecompLauncher's restore) stays
+    make_dirs(p);
+    fs_host_migrate_profile(from, to);
+    uint64_t n = 0;
+    snprintf(p, sizeof p, "%s/account.uid", to);
+    uint8_t *got = plat_file_read(p, &n);
+    CHECK(got && n == sizeof uid && !memcmp(got, uid, sizeof uid), "migrate: account.uid copied");
+    free(got);
+    snprintf(p, sizeof p, "%s/save/x", to);
+    snprintf(q, sizeof q, "%s/save/0000000000000000aaaaaaaaaaaaaaaa/slot", to);
+    CHECK(plat_dir_exists(p) && !exists(q), "migrate: an entry already in the new profile kept as it was");
+    snprintf(p, sizeof p, "%s/players/2", to);
+    snprintf(q, sizeof q, "%s/temp", to);
+    CHECK(plat_dir_exists(p) && !exists(q), "migrate: players copied, temp not");
+    snprintf(p, sizeof p, "%s/migrating", to);
+    snprintf(q, sizeof q, "%s/save/0000000000000000aaaaaaaaaaaaaaaa/slot", from);
+    CHECK(!exists(p) && plat_file_exists(q), "migrate: staging gone, the old profile intact");
+    // a second start, and a new profile with an account of its own: nothing changes
+    snprintf(p, sizeof p, "%s/account.uid", from);
+    need(plat_file_write_atomic(p, other, sizeof other), "probe account.uid");
+    fs_host_migrate_profile(from, to);
+    snprintf(p, sizeof p, "%s/account.uid", to);
+    got = plat_file_read(p, &n);
+    CHECK(got && n == sizeof uid && !memcmp(got, uid, sizeof uid), "migrate: a profile with an account untouched");
+    free(got);
+    remove_tree(root);
+    printf("migrate: an old profile copied into a new one without an account, never over one\n");
+}
+
 static void probe_storage(void) {
     char tmp[PLAT_PATH_MAX * 3], dir[PLAT_PATH_MAX * 3 + 64];
     need(plat_temp_dir(tmp, sizeof tmp), "temporary directory");
@@ -1840,6 +1986,7 @@ int probe_fs(void) {
     for (int r = 19; r < 30; r++) pcpu->x[r] = 0x1900 + r;
     CALL(S_INITIALIZE, 0);   // nn::fs::InitializeForApplication: fs_init again, idempotent
     uint64_t files = probe_romfs();
+    probe_migrate();
     probe_storage();
     int kept = 1;
     for (int r = 19; r < 30; r++) kept &= pcpu->x[r] == 0x1900u + r;
