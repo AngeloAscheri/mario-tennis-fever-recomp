@@ -503,6 +503,7 @@ int gfx_shader_clip(const GfxShader *s) { return s ? s->clip : 0; }
 int gfx_shader_tess_out(const GfxShader *s) { return s ? s->tess_out : 2; }
 
 int gfx_shader_gs_emits(const GfxShader *s) { return s ? s->gs_emits : 0; }
+int gfx_shader_vp_fix(const GfxShader *s) { return s ? s->vp_fix : 0; }
 
 // A copy of s whose specialization constants default to val[k] for each word k with fix[k] (SCU<k> true, SCV<k> =
 // val[k]), the same as spirv-opt --set-spec-const-default-value: the pipeline code sees an ordinary shader, so the

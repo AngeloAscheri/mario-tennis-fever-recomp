@@ -103,7 +103,7 @@ def declarations(b, stage: str, shape: tuple[int, int, int, int] | None) -> list
         if stage == "vs" and not (b.task or b.mesh):
             # NVN's point size (SetPointSize) for the programs that write none; Vulkan leaves gl_PointSize undefined on
             # point lists (VUID topology-08773). Ryujinx's SupportBuffer.PointSize (MIT); the back end fills it.
-            head.append("layout(std140, binding = 0) uniform Support { vec4 pad[87]; float point_size; } support;")
+            head.append(VS_SUPPORT)   # and the viewport transform of VS_MAIN
     # Bindings from 1 (0 is the back end's support buffer), set 0, in this order: constant banks, storage buffers,
     # textures, images; the reflection names each the way runtime/gfx/nvn/host/gfx_shader.c add_res() reads it.
     refl: dict = {"stage": "task" if b.task else "mesh" if b.mesh else stage, "cbufs": [], "sbufs": [], "textures": [], "images": []}
@@ -111,6 +111,11 @@ def declarations(b, stage: str, shape: tuple[int, int, int, int] | None) -> list
         refl["clip"] = b.clip  # the clip distances it writes: a passthrough geometry stage after it passes them on
     if stage == "gs" and getattr(b, "gs_full", False):
         refl["emits"] = 1  # a geometry program that emits its own vertices (mtf-recomp), not a passthrough one
+        refl["vp_fix"] = 1  # through gs_emit, which applies vp_fix
+    elif stage == "gs" and gs_picks_viewport(b):
+        refl["vp_fix"] = 1  # it applies the support buffer's vp_fix (gs_head): the back end may bind legal viewports
+    elif stage == "vs" and not (b.task or b.mesh):
+        refl["vp_fix"] = 1  # it applies vs_fix (VS_MAIN)
     if stage == "tes":  # what a geometry stage after it takes (mtf-recomp): 0 points, 1 lines, 2 triangles
         mode = getattr(b, "tess_mode", 0)
         refl["tess_out"] = 0 if (mode >> 8 & 3) == 0 else 1 if (mode & 3) == 0 else 2
@@ -187,6 +192,47 @@ def declarations(b, stage: str, shape: tuple[int, int, int, int] | None) -> list
 # whose bit is set: GS_VIEWPORTS invocations, NVN's viewport count, each emitting it into its own viewport when its bit
 # is set (the way emulators take it to other GPUs).
 GS_NV_ID, GS_CLIP_ID, GS_ATTRS, GS_VIEWPORTS = 4000, 4001, 32, 16
+# A viewport past the device's limits (maxViewportDimensions, viewportBoundsRange) is drawn through a legal one: the
+# back end binds the part of it on the render target and puts the transform between the two in the support buffer,
+# vp_fix[i] = (sx, sy, bx, by) for viewport i, which the passthrough geometry stage that picks the viewport applies to
+# the clip position (x' = sx x + bx w); (1, 1, 0, 0) for a viewport within the limits. Without a geometry or
+# tessellation stage the vertex program applies vs_fix, viewport 0's (VS_MAIN; the identity in every other pipeline,
+# so a stage before a geometry one leaves the position as it is). mtf-recomp: Mario Tennis Fever's first shadow cascade
+# is 15582x20353 on a 1024x1024 map, drawn with and without a geometry stage (runtime/gfx/vk/exec/vk_exec_cb.c vp_legal).
+VP_FIX_AT = 88  # vec4 index of vp_fix[0] in the support buffer: just past Ryujinx's layout (1408 bytes)
+VS_SUPPORT = "layout(std140, binding = 0) uniform Support { vec4 pad[87]; float point_size; vec4 vp_fix[16]; vec4 vs_fix; } support;"
+# The vertex program's body is sm_main (its EXITs return from it); main applies vs_fix after it. precise: the same bits
+# in two programs that compute one position (core.py's registers are precise for that reason).
+VS_MAIN = """void main() {
+    sm_main();
+    precise vec4 p = gl_Position;
+    p.xy = p.xy * support.vs_fix.xy + support.vs_fix.zw * p.w;
+    gl_Position = p;
+}"""
+
+
+# A geometry program that emits its own vertices emits each through gs_emit: the transform of the viewport it chose
+# (gs_vp_out, its a[0x68]; 0 when it writes none), then gl_ViewportIndex again, as outputs are undefined after
+# EmitVertex in Vulkan while the console keeps them. Mario Tennis Fever's grass blades (VS, TCS, TES, GS) are drawn
+# into the 16525x14445 shadow cascade too (18/12/2026).
+def gs_emit(b) -> list[str]:
+    vp = "gs_vp_out" if "gs_vp_out" in b.gs_writes else "0"
+    return [
+        f"layout(std140, binding = 0) uniform Support {{ vec4 pad[{VP_FIX_AT}]; vec4 vp_fix[{GS_VIEWPORTS}]; }} support;",
+        "int gs_vp_out = 0;",
+        "void gs_emit() {",
+        f"    precise vec4 p = gl_Position; vec4 f = support.vp_fix[{vp} & {GS_VIEWPORTS - 1}];",
+        "    p.xy = p.xy * f.xy + f.zw * p.w;",
+        "    gl_Position = p;",
+        *(["    gl_ViewportIndex = gs_vp_out;"] if vp != "0" else []),
+        "    EmitVertex();",
+        "}",
+    ]
+
+
+def gs_picks_viewport(b) -> bool:
+    """A passthrough geometry stage that sends its primitives to a viewport of its choice (reflection "vp_fix")."""
+    return "gs_viewport_mask" in b.gs_writes or "gs_viewport" in b.gs_writes
 
 
 def gs_head(b) -> list[str]:
@@ -201,6 +247,8 @@ def gs_head(b) -> list[str]:
         *[f"layout(location = {a}) in vec4 in_attr{a}[];" for a in range(GS_ATTRS)],
         *[f"layout(location = {a}) out vec4 out_attr{a};" for a in range(GS_ATTRS)],
         "int gs_layer = 0, gs_viewport = 0, gs_viewport_mask = 0;",
+        *([f"layout(std140, binding = 0) uniform Support {{ vec4 pad[{VP_FIX_AT}]; vec4 vp_fix[{GS_VIEWPORTS}]; }} support;"]
+          if gs_picks_viewport(b) else []),
     ]
 
 
@@ -261,6 +309,8 @@ def vtg_head(b) -> list[str]:
             raise Unsupported(f"{stage}: per-patch attributes")
         q = "patch out" if stage == "tcs" else "patch in"
         head += [f"layout(location = {31 - p}) {q} vec4 patch_attr{p};" for p in sorted(b.patch_attrs)]
+    if stage == "gs":
+        head += gs_emit(b)
     return head
 
 
@@ -282,8 +332,11 @@ def gs_main(b) -> str:
         viewport = "gl_InvocationID"
     elif "gs_viewport" in b.gs_writes:
         viewport = "gs_viewport"
+    position = "        gl_Position = gl_in[v].gl_Position;"
     if viewport:
         per_primitive.append(f"        gl_ViewportIndex = {viewport};")
+        fix = f"support.vp_fix[{viewport} & {GS_VIEWPORTS - 1}]"
+        position += f" {{ vec4 f = {fix}; gl_Position.xy = gl_Position.xy * f.xy + f.zw * gl_Position.w; }}"
     if relative and viewport:
         per_primitive.append(f"        gl_Layer = gs_layer + {viewport};")
     elif "gs_layer" in b.gs_writes:
@@ -293,7 +346,7 @@ def gs_main(b) -> str:
         "    sm_main();",
         *skip,
         "    for (int v = 0; v < GS_NV; v++) {",
-        "        gl_Position = gl_in[v].gl_Position;",
+        position,
         "        gl_PointSize = gl_in[v].gl_PointSize;",   # the vertex stage always writes it (core.py)
         "        for (int c = 0; c < 8; c++) gl_ClipDistance[c] = c < GS_CLIP ? gl_in[v].gl_ClipDistance[c] : 1.0;",
         *[f"        out_attr{a} = in_attr{a}[v];" for a in range(GS_ATTRS)],

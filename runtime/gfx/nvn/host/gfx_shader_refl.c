@@ -286,6 +286,7 @@ void gfx_shader_reflect(GfxShader *s) {
     long clip = json_int(js, js + strlen(js), "clip", 0);   // the clip distances a vertex shader writes (head.py)
     s->clip = (uint8_t)(clip > 0 && clip <= 8 ? clip : 0);
     s->gs_emits = s->stage == GFX_STAGE_GS && json_int(js, js + strlen(js), "emits", 0) == 1;   // a full geometry stage
+    s->vp_fix = json_int(js, js + strlen(js), "vp_fix", 0) == 1;   // head.py: a GS that picks its viewport, a VS
     long tess_out = json_int(js, js + strlen(js), "tess_out", 2);   // a TES's primitives: 0 points, 1 lines, 2 triangles
     s->tess_out = (uint8_t)(tess_out >= 0 && tess_out <= 2 ? tess_out : 2);
     reflect_spirv(s);

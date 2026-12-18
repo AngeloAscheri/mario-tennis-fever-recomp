@@ -525,14 +525,18 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
                       .separate = (uint8_t)separate, .valid = !vk_tmp_memo_skip(image), .image = image, .out = *out};
 }
 
-// What support_fill reads: viewport size, point size and the alpha test's reference (0 with the test off, so a
-// reference the game sets for no test makes no new buffer).
+// What support_fill reads: viewport size, point size, the alpha test's reference (0 with the test off, so a
+// reference the game sets for no test makes no new buffer), the viewports' vp_fix and vs_fix (record_fixed; the
+// identity unless the draw's stage applies them, so other draws make no new buffer for them).
 static void support_in(const VkExec *ex, float in[SUP_IN]) {
     in[0] = ex->in_pass && ex->has_vp ? ex->vp[0][2] : (float)ex->pass_w;
     in[1] = ex->in_pass && ex->has_vp ? ex->vp[0][3] : (float)ex->pass_h;
     in[2] = ex->point_size > 0 ? ex->point_size : 1.0f;
     int at = ex->pipe.color.alpha_func && ex->pipe.color.alpha_func != NVN_ALPHA_FUNC_ALWAYS;
     in[3] = at ? ex->alpha_ref : 0;
+    const float id[4] = {1, 1, 0, 0};
+    for (int i = 0; i < 16; i++) memcpy(&in[4 + 4 * i], ex->vp_fix_on == VK_VP_FIX_GS ? ex->vp_fix[i] : id, sizeof id);
+    memcpy(&in[68], ex->vp_fix_on == VK_VP_FIX_VS ? ex->vp_fix[0] : id, sizeof id);   // vs_fix
 }
 
 static void support_fill(uint8_t *b, const float in[SUP_IN]);
@@ -568,6 +572,7 @@ static void support_fill(uint8_t *b, const float in[SUP_IN]) {
     memcpy(b + 160, size, 16);
     const float one = 1.0f;
     memcpy(b + 1392, &point_size, 4);   // point_size (translator patch 0008): vertex shaders that write none output it
+    memcpy(b + 1408, &in[4], 17 * 16);   // vp_fix[16], vs_fix (mtf-recomp: record_fixed vp_legal, head.py VP_FIX_AT)
     for (int i = 0; i < 73; i++) memcpy(b + 192 + 16 * i, &one, 4);   // render scale 1: the host renders at guest size
 }
 
@@ -739,6 +744,12 @@ static int bind_sig(const VkExec *ex, const VkPipeInfo *info) {
         memcpy(&a, in, 8), memcpy(&b, &in[2], 8);
         PUT(a);
         PUT(b);
+        if (ex->vp_fix_on) {   // mtf-recomp: the viewports' vp_fix (the identity otherwise), as one FNV-1a word
+            uint64_t f = 0xcbf29ce484222325ull;
+            const uint8_t *p = (const uint8_t *)&in[4];
+            for (size_t i = 0; i < sizeof(float) * (SUP_IN - 4); i++) f = (f ^ p[i]) * 0x100000001b3ull;
+            PUT(f);
+        }
     }
     if (l->c0) PUT(c0_binst);
     for (int i = 0; i < l->np; i++) PUT(ubo_ptr(ex, l->p[i].st, l->p[i].res));

@@ -35,6 +35,9 @@ struct GfxShader {
     uint8_t clip;                                          // "clip": clip distances a vertex shader writes, 0-8
     uint8_t tess_out;                                      // "tess_out": a TES's primitives, 0 points 1 lines 2 triangles
     uint8_t gs_emits;                                      // "emits": a geometry stage that emits its own vertices
+    uint8_t vp_fix;                                        // "vp_fix": it applies the support buffer's viewport
+                                                           // transforms (vk_exec_cb.c vp_legal): a passthrough geometry
+                                                           // stage its vp_fix[], a vertex stage vs_fix
     const struct GfxShader *variant_of;                    // gfx_shader_variant: the generic shader; NULL for one
     struct GfxShader *cs_variant;                          // task/mesh: the compute form (gfx_shader_cs_variant)
     int cs_of_mesh;                                        // this is the compute form of a task or mesh program

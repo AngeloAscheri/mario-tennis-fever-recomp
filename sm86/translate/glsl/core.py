@@ -27,6 +27,7 @@ from glsl.head import (
     MESH_MAIN_CS,
     TASK_MAIN,
     TASK_MAIN_CS,
+    VS_MAIN,
     declarations,
     gs_main,
     mesh_head,
@@ -309,7 +310,8 @@ class Builder(AluOps, MemOps, TexOps, ThreadOps):
                 return ""
             if t not in ("EMIT", "CUT", "EMIT_THEN_CUT"):
                 raise Unsupported(f"OUT.{t}")
-            return " ".join((["EmitVertex();"] if "EMIT" in t else []) + (["EndPrimitive();"] if "CUT" in t else []))
+            # gs_emit: EmitVertex with the viewport's transform (head.py GS_EMIT)
+            return " ".join((["gs_emit();"] if "EMIT" in t else []) + (["EndPrimitive();"] if "CUT" in t else []))
         if op == "EXIT":
             # EXIT's own predicate operand, as BRA's: `@!P0 EXIT P1` ends only the lanes where both hold. Mario Tennis
             # Fever's court (mtf-recomp) kills the texels under its alpha threshold with `@P1 KILL` and exits those
@@ -671,7 +673,10 @@ def translate(
         head_cs = [*head_cs, *gsearch]
     if stage == "gs" and not b.gs_full:
         tail_task = gs_main(b)
-    entry = "void sm_main() {" if b.task or b.mesh or (stage == "gs" and not b.gs_full) else "void main() {"
+    plain_vs = stage == "vs" and not (b.task or b.mesh)
+    if plain_vs:
+        tail_task = VS_MAIN   # the viewport transform after the body (head.py vp_fix)
+    entry = "void sm_main() {" if b.task or b.mesh or plain_vs or (stage == "gs" and not b.gs_full) else "void main() {"
     if structured is not None:
         prog = [entry, *decl, *structured, "}"]
     else:

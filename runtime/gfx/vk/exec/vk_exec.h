@@ -72,6 +72,10 @@ typedef struct VkExec {
     p_scissor scissors[16];              // OP_SCISSORS; index 0 is scissor
     uint32_t sc_set;                     // bit i: scissor i set
     uint32_t n_vp;                       // viewports set: one past the highest index of OP_VIEWPORTS (0: none)
+    float vp_fix[16][4];                 // record_fixed: each recorded viewport's transform to the game's (vp_legal),
+                                         // (1, 1, 0, 0) when it is the game's; the support buffer carries it
+    uint8_t vp_fix_on;                   // the viewports were recorded for a stage that applies the transforms:
+                                         // VK_VP_FIX_GS (vp_fix[]), VK_VP_FIX_VS (vs_fix, viewport 0's) or 0 none
     float depth_range[2];                // OP_DEPTH_RANGE: overrides the viewports' near and far
     uint32_t st_vmask[2], st_wmask[2], st_ref[2];   // OP_STENCIL per face (0 front, 1 back): compare mask, write mask, ref
     float point_size;                    // OP_BIND_STATE kind 6: NVN point size for the support buffer; 0 = never set = 1

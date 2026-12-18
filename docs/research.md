@@ -129,7 +129,29 @@ barrier register, `EXIT`, `OUT.FINAL`, `EXIT`):
   and draws the shared casters once, the next three bind one layer each. The program writes no layer, yet each cascade
   must land in its own layer: viewport-relative layer, read here from SPH byte 0x4f bit 0, which only this program sets
   (eden's header calls the byte OmapReserved). The cascade viewports exceed Vulkan's `maxViewportDimensions` (54391
-  wide); RADV draws them right, validation reports it.
+  wide); RADV draws them right, validation reports it. Since 18/12/2026 they are drawn through legal ones
+  ([below](#viewports-past-the-devices-limits-18122026)).
+
+### Viewports past the device's limits (18/12/2026)
+
+The shadow cascades' viewports are much larger than the 1024x1024 map they draw into, a zoom of which only a piece
+lands on the map: in a free match the first cascade is 15582x20353 in most frames and 54391x61604 at x -25511 in some,
+a third 16525x14445 at y -6292. RADV's limits are 16384 a side and positions within +-32768 (NVIDIA's 32768 and
++-65536); Vulkan leaves a viewport past them undefined, so another driver could clamp it and move the shadows. Three
+kinds of draws use them: shadow casters through the passthrough geometry program that picks the cascade (a viewport
+mask), casters with a vertex program alone (the first cascade only), and the court's grass blades (vertex,
+tessellation and a geometry program that emits its own vertices).
+
+The runtime now binds, for such a viewport, the part of it on the render target, and puts the transform between the
+two in the support buffer (`vk_exec_cb.c` `vp_legal`): x' = sx x + bx w on the clip position, with sx = W / W' and
+bx = 2 (ox - ox') / W' (ox the viewport's centre), the same for y. Both viewports map a position to the same pixel,
+and what the legal one clips is off the target or outside the game's viewport. The last stage before the rasterizer
+applies it: a passthrough geometry program to the viewport it sends the primitive to, one that emits its own vertices
+before each `EmitVertex` (with `gl_ViewportIndex` written again there, as Vulkan leaves outputs undefined after it), and
+a vertex program with neither after it through `vs_fix`, which is the identity in every other pipeline. A pipeline
+whose last stage applies nothing (a tessellation evaluation program last, a mesh program) keeps the game's viewport,
+said once in the log. In a free match with validation on, no viewport is reported any more; the shadows look as
+before on RADV, and the frame rate is the same.
 
 SPH output map, VTG layout (byte offsets): 0x35 bit 1 marks a layer output, bits 4-7 the position.
 

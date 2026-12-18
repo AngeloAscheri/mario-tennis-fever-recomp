@@ -541,8 +541,11 @@ class MemOps:
                 return f"{vert}gl_PointSize", "f"
             if addr == 0x5C:
                 return "", ""   # dropped as in attr_word (a per-primitive shading rate)
-            if stage == "gs" and addr in (0x64, 0x68):
-                return ("gl_Layer" if addr == 0x64 else "gl_ViewportIndex"), "i"
+            if stage == "gs" and addr == 0x64:
+                return "gl_Layer", "i"
+            if stage == "gs" and addr == 0x68:   # kept for each vertex it emits (head.py GS_EMIT)
+                self.gs_writes.add("gs_vp_out")
+                return "gs_vp_out", "i"
             raise Unsupported(f"AST a[{addr:#x}] in {stage}")
         v = self.vtg_vertex(i)
         if read_out:   # ALD.O in a TCS: an output vertex

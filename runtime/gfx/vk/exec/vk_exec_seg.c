@@ -43,7 +43,7 @@
 #define SEG_IDLE_FENCES 16    // an entry unused for this many submissions may be taken back (a race frame sends ~4)
 #define SUP_SLOTS 1024
 #define SEEN_TAB 65536        // keys seen once (admission), power of two
-#define SUP_SLOT 1536         // SUPPORT_BYTES rounded up to 256
+#define SUP_SLOT 1792         // SUPPORT_BYTES rounded up to 256
 
 typedef struct { uint64_t addr; VkMemSpan sp; VkBuffer rec; } SegSpan;
 enum { SE_FREE, SE_CAP, SE_LIVE };

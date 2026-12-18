@@ -66,8 +66,9 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       passthrough geometry program selects per draw. Passthrough geometry programs are translated and drawn
       ([research.md](research.md#geometry-programs-27112026)), with every viewport and scissor; the shadow cascades
       come out with them.
-- [ ] The shadow cascades' viewports exceed `maxViewportDimensions` (Vulkan validation): fine on RADV, check other
-      drivers; a fix would scale the transform in the geometry stage.
+- [x] The shadow cascades' viewports exceeded `maxViewportDimensions` (Vulkan validation), undefined on other drivers
+      than RADV: drawn through legal ones, the last stage before the rasterizer applying the difference
+      ([research.md](research.md#viewports-past-the-devices-limits-18122026)).
 - [x] Tessellation: the free match (`tools/run/scripts/match.txt`) draws one program a frame with TCS, TES and a
       geometry stage that emits its own vertices: the grass blades around the players' feet. Translated and drawn
       ([research.md](research.md#tessellation-27112026)); 128 such programs are registered, the others not yet met.

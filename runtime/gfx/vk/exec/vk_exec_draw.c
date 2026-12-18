@@ -888,7 +888,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
         ex->recorded++;
         B.st = s, B.st_valid = B.dyn_valid = 1;
     }
-    record_fixed(ex);
+    record_fixed(ex, &s);
     repeat_stats(ex, info);
     PD_MARK(PD_STATE);
     bind_resources(ex, info);

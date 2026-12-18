@@ -3,6 +3,7 @@
 // ranges the GPU may write; all of it is freed, and the ranges are reported with vk_gpu_written, from one completion
 // callback once the submission's fence is done (the write watch does not see GPU writes). And the state recorded into it
 // outside descriptors: pipeline, fixed-function state, vertex buffers, feedback barriers.
+#include <math.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -284,10 +285,51 @@ void vk_exec_cb_shutdown(void) {
 
 // ---- state recorded outside descriptors
 
-void record_fixed(VkExec *ex) {
+// mtf-recomp: a viewport past the device's limits (maxViewportDimensions, viewportBoundsRange) becomes the part of it
+// on the render target, and fix the transform from the legal one's normalized coordinates to the game's, applied to
+// the clip position by the last stage before the rasterizer (sm86/translate/glsl/head.py vp_fix, vs_fix, gs_emit):
+// x' = sx x + bx w, with sx = W / W' and bx = 2 (ox - ox') / W' (ox the viewport's centre), the same for y. Both viewports map a
+// position to the same pixel, and what the legal one clips lies outside the target or outside the game's viewport.
+// Mario Tennis Fever's first shadow cascade is 15582x20353 on a 1024x1024 map, now and then 54391x61604 at x -25511
+// (18/12/2026; RADV's limits: 16384, bounds +-32768; NVIDIA's 32768): Vulkan leaves such a viewport undefined, and
+// RADV happened to draw it right. 0 when v is within the limits (fix then the identity).
+static int vp_legal(const VkExec *ex, VkViewport *v, float fix[4]) {
+    const VkPhysicalDeviceLimits *L = &vk_ctx()->props.limits;
+    float lo = L->viewportBoundsRange[0], hi = L->viewportBoundsRange[1];
+    float y0 = v->height < 0 ? v->y + v->height : v->y, y1 = v->height < 0 ? v->y : v->y + v->height;   // the y flip
+    fix[0] = fix[1] = 1, fix[2] = fix[3] = 0;
+    if (fabsf(v->width) <= (float)L->maxViewportDimensions[0] && fabsf(v->height) <= (float)L->maxViewportDimensions[1] &&
+        v->x >= lo && v->x + v->width <= hi && y0 >= lo && y1 <= hi)
+        return 0;
+    float cx0 = fmaxf(v->x, 0), cx1 = fminf(v->x + v->width, (float)ex->pass_w);
+    float cy0 = fmaxf(y0, 0), cy1 = fminf(y1, (float)ex->pass_h);
+    VkViewport n = *v;
+    if (cx1 - cx0 < 1 || cy1 - cy0 < 1) {   // nothing of it on the target: a 1x1 viewport whose transform clips all
+        n.x = 0, n.y = v->height < 0 ? 1.0f : 0.0f, n.width = 1, n.height = v->height < 0 ? -1.0f : 1.0f;
+        fix[0] = fix[1] = 0, fix[2] = fix[3] = 2;
+        *v = n;
+        return 1;
+    }
+    n.x = cx0, n.width = cx1 - cx0;
+    n.y = v->height < 0 ? cy1 : cy0, n.height = v->height < 0 ? cy0 - cy1 : cy1 - cy0;
+    fix[0] = v->width / n.width, fix[1] = v->height / n.height;
+    fix[2] = 2 * ((v->x + v->width / 2) - (n.x + n.width / 2)) / n.width;
+    fix[3] = 2 * ((v->y + v->height / 2) - (n.y + n.height / 2)) / n.height;
+    *v = n;
+    return 1;
+}
+
+void record_fixed(VkExec *ex, const VkPipeState *s) {
     VkCommandBuffer cb = ex->cb;
     // mtf-recomp: as many viewports and scissors as the game set (vk_exec_viewport_count), the two counts equal
     uint32_t nvp = vk_exec_viewport_count(ex);
+    // legal viewports need the last stage before the rasterizer to apply the transforms (vp_legal): a geometry stage
+    // (passthrough or emitting its own vertices), or a vertex stage with neither geometry nor tessellation after it
+    uint8_t fix_on = s->gs ? (gfx_shader_vp_fix(s->gs) ? VK_VP_FIX_GS : 0)
+                   : !s->tes && !s->mesh && gfx_shader_mesh_kind(s->vs) == GFX_MESH_NONE && gfx_shader_vp_fix(s->vs)
+                       ? VK_VP_FIX_VS
+                       : 0;
+    if (fix_on != ex->vp_fix_on) ex->vp_fix_on = fix_on, ex->dirty |= VK_EXEC_DIRTY_VIEWPORT;
     if (ex->dirty & VK_EXEC_DIRTY_VIEWPORT) {
         VkViewport v[16];
         for (uint32_t i = 0; i < nvp; i++) {
@@ -299,7 +341,24 @@ void record_fixed(VkExec *ex) {
             if (h < 1) h = 1;
             v[i] = (VkViewport){x, y + h, w, -h, ex->depth_range[0], ex->depth_range[1]};   // the y flip: negative height
             vk_tmp_viewport(ex, &v[i]);   // the temporal upscalers' jitter on the scene's draws (vk_temporal.c)
+            VkViewport legal = v[i];
+            if (!vp_legal(ex, &legal, ex->vp_fix[i])) continue;
+            static volatile char said[3];
+            static const char *const how[3] = {"no stage applies the difference: bound as it is",
+                                               "the geometry stage applies the difference",
+                                               "the vertex stage applies the difference"};
+            if (!__atomic_exchange_n(&said[fix_on], 1, __ATOMIC_RELAXED))
+                rt_log("vk_exec: a viewport past the device's limits (%.0fx%.0f at %.0f,%.0f): %s (stages: vertex%s%s%s)",
+                       v[i].width, fabsf(v[i].height), v[i].x, v[i].height < 0 ? v[i].y + v[i].height : v[i].y,
+                       how[fix_on], s->tes ? ", tessellation" : "",
+                       s->gs ? (gfx_shader_gs_emits(s->gs) ? ", geometry" : ", passthrough geometry") : "",
+                       s->mesh || gfx_shader_mesh_kind(s->vs) != GFX_MESH_NONE ? ", mesh" : "");
+            if (fix_on)
+                v[i] = legal;
+            else   // no stage to apply the difference: the game's viewport, as before
+                ex->vp_fix[i][0] = ex->vp_fix[i][1] = 1, ex->vp_fix[i][2] = ex->vp_fix[i][3] = 0;
         }
+        for (uint32_t i = nvp; i < 16; i++) ex->vp_fix[i][0] = ex->vp_fix[i][1] = 1, ex->vp_fix[i][2] = ex->vp_fix[i][3] = 0;
         vkCmdSetViewportWithCount(cb, nvp, v);
         ex->recorded++;
     }

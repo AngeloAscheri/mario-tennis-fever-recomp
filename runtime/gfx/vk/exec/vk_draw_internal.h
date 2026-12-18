@@ -22,8 +22,9 @@
 #endif
 
 #define ZERO_BYTES 65536u
-#define SUPPORT_BYTES 1408u   // Ryujinx SupportBuffer (std140): alpha_test, is_bgra[8], viewport_inverse, viewport_size, ...
-#define SUP_IN 4               // support_in: viewport width, height, point size, alpha test reference
+#define SUPPORT_BYTES 1680u   // Ryujinx SupportBuffer (std140): alpha_test, is_bgra[8], viewport_inverse, viewport_size, ...
+                              // (1408 bytes), then mtf-recomp's vp_fix[16] and vs_fix (sm86/translate/glsl/head.py VP_FIX_AT)
+#define SUP_IN 72              // support_in: viewport width, height, point size, alpha test reference, vp_fix[16], vs_fix
 #define NVN_STAGE_VS 0
 #define NVN_STAGE_FS 1
 #define NVN_STAGE_GS 2   // NVNshaderStage GEOMETRY (mtf-recomp)
@@ -225,7 +226,8 @@ void note_written(VkExec *ex, uint64_t addr, uint64_t size);
 void vk_exec_wshare_set(uint64_t fence);                                  // the submission shared, 0: none
 int vk_exec_wshare_owner(uint64_t fence, uint64_t addr, uint64_t size);  // 1: this caller reports it at the fence
 VkDescriptorSet alloc_set(VkExec *ex, VkDescriptorSetLayout layout);
-void record_fixed(VkExec *ex);
+enum { VK_VP_FIX_GS = 1, VK_VP_FIX_VS = 2 };   // VkExec.vp_fix_on: which stage applies the viewport transforms
+void record_fixed(VkExec *ex, const VkPipeState *s);   // s: the draw's stages (which one applies vp_legal's transforms)
 void bind_vertex_buffers(VkExec *ex, uint32_t streams);
 uint32_t vk_exec_streams(const VkExec *ex, const VkPipeInfo *info);   // the vertex streams info's attributes read
 void feedback_barrier(VkExec *ex);
