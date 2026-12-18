@@ -404,6 +404,12 @@ translate to valid SPIR-V. The full prewarm, every pair with the driver's cache 
 most 3.7 GB, 632 MB once the prewarm's SPIR-V is released. The libraries themselves were never the problem; the
 setup prewarms again.
 
+The programs a run dumps (`MKW_SPIRV_DUMP`) kept the switch in 9 cases of 847, all vertex programs with one `BRX`:
+`extract.py` writes an archive program's constants apart (`<sha1>.c1`), and a dump has no such file, so the jump table
+was unknown and every instruction became a case. A dump's code is the whole blob, constants included; `translate.py`
+now reads them from it. All 9 are structured; the 3 that are in the archive too come out byte for byte as there, and 3
+of them are drawn in a free match's frame, which looks as before.
+
 ## Sources
 
 Projects we read or take code from. Code only from MIT-compatible ones (CONTRIBUTING.md, "Licenses").

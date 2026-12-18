@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "tools/shaders"))
 
 import glsl
 from glsl import int_hints
-from extract import sph_stage, trim
+from extract import constants, sph_stage, trim
 from program import Decoder
 import shaderc_lib
 from shaderc_lib import Shaderc
@@ -105,7 +105,8 @@ def put(path: Path, data: str | bytes) -> None:
 def work(job: tuple[str, str, str, str, bool, str]) -> tuple[str, str]:
     """(sha1, 'ok' or the reason it failed)."""
     sha, stage, shaders, out, full, th = job
-    code = trim(Path(shaders, f"{sha}.code").read_bytes(), stage)  # a no-op on extract.py's output; cuts dumps
+    raw = Path(shaders, f"{sha}.code").read_bytes()
+    code = trim(raw, stage)  # a no-op on extract.py's output; cuts dumps
     # File name = the key the runtime computes (runtime/gfx/nvn/procs/nvn2.c nvn2_program_key): sha256 of the 0xd8-byte
     # control section and the code as extract.py cut it.
     ctl = Path(shaders, f"{sha}.ctl").read_bytes()
@@ -119,9 +120,12 @@ def work(job: tuple[str, str, str, str, bool, str]) -> tuple[str, str]:
         prev_th, why, prev_sum = (done.read_text().split("\n") + [""])[:3]
         if prev_th == th and (why != "ok" or Path(out, f"{key}.spv").exists()):
             return sha, why
+    # A run's dump (MKW_SPIRV_DUMP) has no <key>.c1: its code is the whole blob, constants included. Without them a
+    # BRX's jump table is unknown and every instruction becomes a case of the switch (mtf-recomp: 9 vertex programs
+    # of a match's run, each with one BRX, 17/12/2026). On extract.py's trimmed code constants() finds nothing.
     c1 = Path(shaders, f"{sha}.c1")
     why, glsl_sum = translate_one(
-        sha, stage, code, key, out, full, ctl, c1.read_bytes() if c1.exists() else b"", prev_sum
+        sha, stage, code, key, out, full, ctl, c1.read_bytes() if c1.exists() else constants(ctl, raw), prev_sum
     )
     put(done, f"{th}\n{why}\n{glsl_sum}")
     return sha, why
