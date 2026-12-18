@@ -109,3 +109,10 @@ HOST_OVERRIDE("_ZN2nn7friends21StartFriendInvitationERKNS_7account3UidEiRKNS0_35
               ov_friends_unavailable);
 HOST_OVERRIDE("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendERKNS_7account3UidEPKNS3_23NetworkServiceAccountIdEi",
               ov_friends_unavailable);
+
+// ==== nn::ngc, offline. Result ProfanityFilter::Initialize(void *work, size_t size): the SDK's opens the ngc service.
+// Mario Tennis Fever's engine initializes a filter (2 call sites) and imports none of its checks, so nothing reads
+// what the service would have set up: success, the object left as its constructor made it. The other results this
+// could give are the service's failures, which the engine has no reason to expect offline.
+static void ov_ngc_init(Cpu *c) { ret_x(c, 0); }
+HOST_OVERRIDE("_ZN2nn3ngc15ProfanityFilter10InitializeEPvm", ov_ngc_init);

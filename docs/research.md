@@ -122,6 +122,16 @@ decoders' are never reached (the runtime refuses their Initialize), and `nn::str
 `nn::time::AsyncEnsureNetworkClockAvailabilityTask` (the engine) and the C library's `fopen`, `stat`, `open`,
 `opendir` (the engine, 12 sites).
 
+The runtime answers those now, but for the C library: `GetDirectoryEntryCount` counts the open directory's entries of
+the kinds asked for, `MountRom(const char *)` is the same mount as the overload with a cache, the one-size
+`InitializeVp9Decoder` the same decoder (and its AV1, VP8 and H.264 siblings stop with the runtime's "only VP9" error
+rather than at the codec service), `ProfanityFilter::Initialize` succeeds without the ngc service (the engine imports
+none of the filter's checks), and the clock correction task is the runtime's whole: the SDK's `Initialize` builds the
+ntc client in the object, so the runtime keeps a finish event at its start, signals it on StartTask and gives it back
+in the destructor. The C library's file calls reach the service through `nn::fs::GetEntryNameLengthMax` and the fs
+error log; no run has called them yet, and they are left until one does. What is left that reaches a service is
+online play, GameShare (`nn::streamplay`) and those.
+
 ### The engine's cache of recorded commands (26/11/2026)
 
 The engine records draw commands once per material and replays them each frame (`basic+0x11a5fe0`): each material has
