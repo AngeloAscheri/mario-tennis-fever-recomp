@@ -3,11 +3,55 @@
   "format": 1,
   "name": "Mario Tennis Fever Recompiled",
   "repo": "AngeloAscheri/mario-tennis-fever-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Decrypted Mario Tennis Fever base game or update 327680 (a folder with exefs and romfs)",
+      "formats": [
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "file": "exefs/main",
+        "ids": [
+          "0400D4201C6EA"
+        ]
+      }
+    }
+  ],
   "start": {
     "program": [
-      "mkw.exe",
-      "mkw"
-    ]
+      "mkw.exe"
+    ],
+    "env": {
+      "MKW_START_SCREEN": "skip"
+    }
+  },
+  "prepare": {
+    "program": [
+      "setup/python/python.exe"
+    ],
+    "args": [
+      "-I",
+      "{install}/setup/src/tools/prepare/prepare.py",
+      "--recomplauncher",
+      "--source={input:game}",
+      "--game",
+      "{data}",
+      "--romfs",
+      "copy"
+    ],
+    "label": "Build the game and shaders from your dump",
+    "done": [
+      "{data}/recomplauncher-ready",
+      "{data}/exefs/main",
+      "{data}/romfs",
+      "{data}/mkwgame.dll",
+      "{data}/mkwgame.id",
+      "{data}/spirv/shaders.pack"
+    ],
+    "keeps_copy": true
   },
   "config": [
     {
@@ -15,30 +59,26 @@
       "format": "ini",
       "file": [
         {
-          "path": "{install}/mkw.ini"
+          "path": "{data}/mkw.ini"
         }
       ]
     }
   ],
   "saves": [
-    "{install}/profile/save",
-    "{install}/profile/players"
+    "{data}/profile"
   ],
   "folders": {
+    "game": [
+      {
+        "path": "{data}/romfs"
+      }
+    ],
     "logs": [
       {
-        "path": "{install}/logs"
+        "path": "{data}/logs"
       }
     ]
   },
-  "actions": [
-    {
-      "id": "mods",
-      "label": "Open Mods Folder",
-      "help": "Each mod is a folder here. Turn mods on in the game's Mods page: hold View / Select on the controller while the game starts.",
-      "open": "mods"
-    }
-  ],
   "settings": [
     {
       "id": "fullscreen",

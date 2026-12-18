@@ -3,6 +3,36 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## 0.3.0
+
+The setup warms the shaders again, so scenes no longer drop draws the first time they appear, and the start screen
+takes in a round of mkw-recomp's work: FSR 3 on Linux, four more menu languages and an optional new start screen.
+
+### Changes
+
+- The setup prewarms every pair of shader programs again (#16): the translator now writes all but 2 of Tennis's
+  programs as structured code instead of its slow switch form, which had run a 32 GB machine out of memory. The game
+  then starts its pipelines from the caches in a fraction of a second.
+- Shader programs the game dumps while it runs read their jump tables from their own code, so the 9 of them that fell
+  back to the switch form are structured too.
+- From mkw-recomp (MIT, up to its cab64b81, taken once): FSR 3 and its frame generation on Linux, Vietnamese,
+  Indonesian, Arabic and Hindi menus, faster texture binding, and fixes to the setup and the update check.
+- A new start screen, off by default (Settings, General: Interface, New (preview)): tiles and a dock, as on a
+  console. Like the classic one it has no Mods page.
+- The setup no longer loses the start of its log, nor writes a false "Timeout" stack dump into it: Python 3.14's
+  multiprocessing reran its log opening in a helper process.
+- The package carries a RecompLauncher setup file: Easy Setup builds the game from a dump folder of the base game or
+  update 327680 into the launcher's own data folder.
+
+### Tested
+
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV): its Easy Setup step on the dump folder of update
+  327680 copied the dump, built the game code and translated and warmed the shaders in 130 s; the game then started
+  with the start screen skipped and played a free match, 60 fps on average with 0 shader programs missing.
+- The new start screen's home and About pages in Spanish, with Mario Tennis Fever's names.
+- `uv run pytest -q` (275 tests), ruff, the content guard and the runtime built with `--werror`.
+
 ## 0.2.0
 
 The first release with a package to install: a Linux AppImage with the start screen and the setup, which builds the

@@ -27,11 +27,9 @@ hand: run the new AppImage, then press **Set up** again (the steps already done 
 
 ## Known issues
 
-- Early work: the game boots and reaches its tutorial court at 60 fps, but many scenes are incomplete or drawn wrong
+- Early work: the game boots, and its tutorial and a free match play at 60 fps, but many scenes are incomplete or drawn wrong
   (see the open issues).
 - About 280 shader programs the engine makes while it runs are not prepared ahead: the draws that use them are missing.
-- No shader warm-up yet: the first time a scene draws, its pipelines compile, and some of its draws are missing for a
-  moment.
 {known}
 
 ## Reporting a problem
