@@ -85,7 +85,6 @@ bool LastRunFatal() {
 
 // View / Select (Minus) held on any gamepad in the first 400 ms: the player asks for the start screen.
 bool StartScreenAsked() {
-    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC); // first: input.c
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return false;
     bool asked = false;
     for (int t = 0; t < 8 && !asked; t++) {

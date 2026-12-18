@@ -99,7 +99,7 @@ bool OpenWindow() {
     if (background) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
     const char *drv = cfg_steam_video_driver(); // as the game's window (cfg.h)
     if (drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, drv);
-    input_wheel_hint();
+    input_mapping_hint();
     SteamKeyboard();
     bool video = SDL_Init(SDL_INIT_VIDEO);
     if (!video && drv) { // the driver asked for Steam's sake: without it
@@ -112,9 +112,7 @@ bool OpenWindow() {
         rt_log("launcher: SDL video init failed: %s", SDL_GetError());
         return false;
     }
-    // the haptic subsystem first, or SDL never lists a DirectInput wheel's force feedback in this process (input.c);
     // without controllers the start screen still opens, for the mouse and the keyboard
-    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
@@ -380,7 +378,6 @@ int shell_run(void) {
                 input.Pads();
                 input_hotplug(); // the settings' list (input.c) follows the same event, when it is running
             }
-            if (e.type == SDL_EVENT_JOYSTICK_ADDED && !SDL_IsGamepad(e.jdevice.which)) input_wheel_map();
             if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat) shell_fullscreen(!FullscreenNow());
             input_sdl_menu_event(H.win, &e); // a binding's capture in Settings > Controls reads the keys (#1080)
             if (H.shot_at) continue;

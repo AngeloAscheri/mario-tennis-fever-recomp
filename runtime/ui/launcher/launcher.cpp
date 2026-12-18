@@ -76,7 +76,6 @@ extern "C" {
 #include "linux_power.h"
 #endif
 #include "platform/platform.h"
-#include "wheel.h"
 #include "sysinfo.h"
 #include "ui_text.h"
 #include "vk_gpu_check.h"
@@ -197,7 +196,6 @@ static void read_setup_info(void) {
 
 // The gamepads SDL sees: their count and the first one's name. Called at start and when one is connected or removed.
 static void pads_refresh(void) {
-    input_wheel_map();   // a wheel SDL has no mapping for, as a gamepad (#488); its GAMEPAD_ADDED calls here again
     int n = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     const char *name = ids && n > 0 ? SDL_GetGamepadNameForID(ids[0]) : nullptr;
@@ -2087,7 +2085,7 @@ static bool open_window(void) {
     if (background) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
     const char *drv = cfg_steam_video_driver();   // as the game's window (cfg.h)
     if (drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, drv);
-    input_wheel_hint();
+    input_mapping_hint();
     steam_keyboard();
     bool video = SDL_Init(SDL_INIT_VIDEO);
     if (!video && drv) {   // the driver asked for Steam's sake: without it
@@ -2101,8 +2099,6 @@ static bool open_window(void) {
         return false;
     }
     // Apart from the video: without controllers the start screen still opens, for the mouse and the keyboard
-    // the haptic subsystem first, or SDL never lists a DirectInput wheel's force feedback in this process (input.c)
-    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
@@ -2205,7 +2201,6 @@ static int last_run_fatal(void) {
 
 // View / Select (Minus) held on any gamepad in the first 400 ms: the player asks for the start screen.
 static int start_screen_asked(void) {
-    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);   // first: input.c
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
     int asked = 0;
     for (int t = 0; t < 8 && !asked; t++) {
@@ -2376,7 +2371,6 @@ extern "C" int launcher_run(void) {
                 pads_refresh();   // the main page's own list
                 input_hotplug();   // the settings' list (input.c) follows the same event, when it is running
             }
-            if (e.type == SDL_EVENT_JOYSTICK_ADDED && !SDL_IsGamepad(e.jdevice.which)) input_wheel_map();
             if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat)
                 SDL_SetWindowFullscreen(L.win, !(SDL_GetWindowFlags(L.win) & SDL_WINDOW_FULLSCREEN));
             input_sdl_menu_event(L.win, &e);   // a binding's capture in Settings > Controls reads the keys (#1080)
@@ -2467,10 +2461,6 @@ extern "C" int launcher_run(void) {
     settings_hdr_window(nullptr);
     input_sdl_menu_event(L.win, NULL);   // nothing held from here reaches the game
     SDL_DestroyWindow(L.win);
-    // The Controls tab starts input.c, and with it the wheel's force feedback thread: SDL_Quit closes the wheel's
-    // haptic device here while that thread could close it too, and SDL frees the same effect twice (#1004, a Moza R5
-    // at Play: SDL_DINPUT_HapticDestroyEffect reading 0x30)
-    wheel_ffb_shutdown();
     input_pads_stop();   // the pads' thread reads the gamepads SDL_Quit frees (input.c)
     SDL_Quit();
     if (L.directory_restart) plat_reexec();

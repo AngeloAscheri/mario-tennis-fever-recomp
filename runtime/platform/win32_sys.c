@@ -19,7 +19,6 @@
 #include "platform.h"
 
 #include "renhdrum_host.h"
-#include "wheel.h"
 #include "win32_int.h"
 
 // ---- process
@@ -33,7 +32,6 @@ extern int __llvm_profile_write_file(void);
 
 void plat_exit(int code) {
     renhdrum_shutdown();   // RenHDrum's worker and the DualSense's haptics stream must stop before ExitProcess (no atexit runs)
-    wheel_ffb_shutdown();  // and a racing wheel's forces: a wheel left under force pulls on after the game (wheel_ffb.c)
 #ifdef MTF_PGO_GEN
     __llvm_profile_write_file();
 #endif

@@ -250,7 +250,7 @@ COMPILER = [*GENERATOR, ROOT / "tools/build/build.py", ROOT / "tools/prepare/gam
 
 
 def gamepad_mappings(game: Path) -> None:
-    """The community's gamepad mappings into the game folder as libs.tsv pins them (input/wheel.c reads them when the
+    """The community's gamepad mappings into the game folder as libs.tsv pins them (input/input.c reads them when the
     player has no gamecontrollerdb.txt of their own); offline or failed, the setup goes on without them."""
     try:
         if got := libs.refresh("gamepads", game, libs.this_os()):

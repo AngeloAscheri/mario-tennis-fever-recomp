@@ -62,7 +62,6 @@ InputMap::~InputMap() {
 }
 
 void InputMap::Pads() {
-    input_wheel_map(); // a wheel SDL has no mapping for, as a gamepad (#488)
     for (SDL_Gamepad *&g : pads_)
         if (g) SDL_CloseGamepad(g), g = nullptr;
     int n = 0;

@@ -15,7 +15,6 @@
 #include "ui/menu/option_rows.h"
 #include "ui/glyphs/glyphs.h"
 #include "ui/menu/settings_tabs.h"
-#include "ui/menu/wheel_page.h"
 #include "ui/shell/host/shell_themes.h"
 #include "ui/launcher/libs_fetch.h"
 #include "plugin/plugin.h"
@@ -668,7 +667,6 @@ static void tab_controls(float scale) {
     opt_slider("MTF_MOUSE_SENS", UI_MENU_MOUSE_SENS, 0, 10, UI_MENU_MOUSE_SENS_DESC, 0.1f, "%.1f");
     opt_toggle("MTF_TOUCH", UI_MENU_TOUCH, UI_MENU_TOUCH_DESC);   // input/input_touch.c, live
     opt_toggle("MTF_MOUSE_TOUCH", UI_MENU_MOUSE_TOUCH, UI_MENU_MOUSE_TOUCH_DESC);   // input_sdl.c, live
-    wheel_rows();   // wheel_page.cpp: only while a racing wheel is connected
     binds_rows(scale);
     opt_end();
     binds_after_page();

@@ -21,7 +21,6 @@
 #include "input_script.h"
 #include "input_wsys.h"
 #include "switch2.h"
-#include "wheel.h"
 #include "nvn_api.h"
 #include "plugin.h"
 #include "renhdrum_host.h"
@@ -81,7 +80,6 @@ static void shake_pad_lost(int player) {
 typedef struct {
     uint64_t generation;      // controller ownership when this sample was read
     uint8_t on;               // a connected gamepad plays this slot
-    uint8_t wheel;            // ... a racing wheel: polled on the caller's thread as before (wheel.c counts the game's polls)
     uint8_t rumble, east_a;   // it has motors; its east face button is labelled A
     uint8_t guide, touch;     // its Guide and touchpad buttons
     uint8_t pd[PAD_COUNT];    // gamepad_physical
@@ -104,7 +102,7 @@ static void pads_main(void *arg);
 // by one (w4p, 01/12/2026): the game's poll waited 198, 284 and 334 ms for this file's lock (the motion thread held it
 // inside SDL_UpdateGamepads, 250 times a second) and once 320 ms in its own SDL_UpdateGamepads; frames of 226 to 740 ms,
 // three or four per gamepad. With the thread a stalled SDL costs the game one wait of SNAP_WAIT_MS and the sample it
-// already had until SDL answers. A racing wheel's slot is still read on the caller's thread.
+// already had until SDL answers.
 static int thread_mode(void) {
     static int mode = -1;
     if (mode < 0) mode = rt_knob("INPUT_THREAD", "1");
@@ -257,6 +255,19 @@ static uint64_t next_motion_scan;
 
 // Before SDL_Init. The list is "0xVVVV/0xPPPP,..." (SDL's own format); the environment outranks a hint of normal
 // priority, so the empty one goes in with SDL_HINT_OVERRIDE.
+// SDL reads one mapping file, and the player's is kept whole as theirs.
+void input_mapping_hint(void) {
+    static const char *const names[] = {"gamecontrollerdb.txt", "sdl-gamecontrollerdb.txt"};
+    char path[CFG_GAME_DIR_MAX + 32];
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        snprintf(path, sizeof path, "%s/%s", cfg_game_dir(), names[i]);
+        if (!plat_file_exists(path)) continue;
+        SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, path);
+        rt_log("input: gamepad mappings from %s", path);
+        return;
+    }
+}
+
 static void steam_reveal(void) {
     const char *e = getenv("SDL_GAMECONTROLLER_IGNORE_DEVICES");
     if (!e || !*e) return;
@@ -379,7 +390,6 @@ static void scan_pads(void) {
             shake_pad_lost(p);
             rt_log("input: gamepad of player %d disconnected", p + 1);
         }
-    input_wheel_map();
     int n = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     const char *p2_cfg = cfg_get("MTF_PAD_P2");
@@ -561,13 +571,8 @@ static void start(void) {
     plat_mutex_unlock(&glock);
     const char *e = cfg_get("MTF_INPUT");
     if (e && !strcmp(e, "none")) { state = -1; rt_log("input: disabled (MTF_INPUT=none)"); return; }
-    input_wheel_hint();
+    input_mapping_hint();
     steam_reveal();
-    // Before the gamepads: SDL adds a DirectInput wheel's force feedback to its haptic list only while the joystick
-    // scan runs with the haptic subsystem already up (SDL_dinputhaptic.c skips game controllers when it starts after
-    // the joysticks), so a haptic subsystem started later finds no wheel to drive (wheel_ffb.c, a T248, 28/11/2026)
-    if (cfg_bool("MTF_WHEEL") && cfg_bool("MTF_WHEEL_FFB_ON") && !SDL_InitSubSystem(SDL_INIT_HAPTIC))
-        rt_log("input: SDL haptic init failed (%s): no wheel force feedback", SDL_GetError());
     if (!SDL_Init(SDL_INIT_GAMEPAD)) { state = -1; rt_log("input: SDL gamepad init failed (%s), keyboard only", SDL_GetError()); }
     else state = 1;
     if (state == 1) {
@@ -580,7 +585,6 @@ static void start(void) {
             snap_publish_locked(0);
         }
         input_power_start();   // its own thread: the low battery notice
-        wheel_ffb_start();     // its own thread: a racing wheel's force feedback, idle without one
         if (!pad) rt_log("input: no gamepad (keyboard only until one is connected)");
     }
     if (state == -1) state = 2;   // keyboard only
@@ -600,8 +604,7 @@ static void pick(int32_t *x, int32_t *y, int32_t kx, int32_t ky) {
 
 // MTF_INPUT_STALL_LOG=1 (diagnosis): a line for every step of reading the gamepads that took over 3 ms, up to 400 of
 // them: a poll's wait for one of this file's locks, the once-a-second scan (SDL_GetGamepads, opens and closes) and
-// SDL_UpdateGamepads, on whichever thread runs them (the pads' thread, or the poll's own with MTF_INPUT_THREAD=0 and
-// for a racing wheel). It found what MTF_INPUT_THREAD is for; with the thread on, the lines that are left say how
+// SDL_UpdateGamepads, on whichever thread runs them (the pads' thread, or the poll's own with MTF_INPUT_THREAD=0). It found what MTF_INPUT_THREAD is for; with the thread on, the lines that are left say how
 // long SDL kept the pads' thread, not the game.
 static int stall_log(void) {
     static int on = -1;
@@ -666,32 +669,15 @@ static void gamepad_physical(SDL_Gamepad *g, uint8_t pd[PAD_COUNT]) {
     pd[PAD_ZR] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > TRIGGER_ON;
 }
 
-// A gamepad's buttons (Switch bits after the layout and the MTF_BIND_* lines) and sticks. A racing wheel (wheel.h) then
-// steers with its angle and adds its pedals, clutch and paddles; player is the one it plays for (-1: the host UI's read,
-// which leaves the wheel's state alone).
+// A gamepad's buttons (Switch bits after the layout and the MTF_BIND_* lines) and sticks; player is the one it plays
+// for (-1: the host UI's read).
 static void gamepad_read(SDL_Gamepad *g, int player, int layout, uint64_t *b, int32_t sl[2], int32_t sr[2]) {
+    (void)player;
     uint8_t pd[PAD_COUNT] = {0};
     gamepad_physical(g, pd);
-    int wheel = wheel_is(g);
-    if (!wheel) wheel_seen_off(g, player);
-    if (wheel)   // a paddle the calibration took does only its own action, not what the by-position mapping made it
-        for (int p = PAD_SOUTH; p < PAD_ZL; p++)
-            if (pd[p] && wheel_claims_button(g, pad_sdl[p])) pd[p] = 0;
     *b |= input_map_pad_buttons(pd, layout);
     stick(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), dead_zone_for(g, 0), sl);
     stick(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), dead_zone_for(g, 1), sr);
-    if (wheel) wheel_read(g, player, b, sl);
-}
-
-int input_wheel_locked(void (*fn)(SDL_Gamepad *g, int player, void *ctx), void *ctx) {
-    int done = 0;
-    plat_mutex_lock(&lock);
-    for (int p = 0; state == 1 && p < INPUT_MAX_PLAYERS && !done; p++) {
-        SDL_Gamepad *g = p ? extra[p] : pad;
-        if (g && SDL_GamepadConnected(g) && wheel_is(g)) fn(g, p, ctx), done = 1;
-    }
-    plat_mutex_unlock(&lock);
-    return done;
 }
 
 // ---- the pads' thread (MTF_INPUT_THREAD, above)
@@ -723,7 +709,6 @@ static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
         if (!g || !SDL_GamepadConnected(g)) continue;
         PadSnap *s = &out[p];
         s->on = 1;
-        s->wheel = (uint8_t)(wheel_is(g) != 0);
         s->rumble = (uint8_t)((p ? extra_rumble[p] : pad_rumble) != 0);
         s->east_a = (uint8_t)((p ? extra_east_a[p] : pad_east_a) != 0);
         gamepad_physical(g, s->pd);
@@ -787,8 +772,7 @@ static void pads_spawn(void) {
     plat_xchg32(&pads_thread, 1);
 }
 
-// The start screen's SDL_Quit frees the gamepads this thread reads (launcher.cpp; wheel_ffb_shutdown stops its thread
-// there for the same reason, #1004): the thread is stopped and joined first, and the game's next poll starts it again.
+// The start screen's SDL_Quit frees the gamepads this thread reads (launcher.cpp, #1004): the thread is stopped and joined first, and the game's next poll starts it again.
 void input_pads_stop(void) {
     if (!__atomic_load_n(&pads_thread, __ATOMIC_ACQUIRE)) return;
     plat_mutex_lock(&lock);            // no poll or swap publishes meanwhile
@@ -824,8 +808,7 @@ static void snap_fresh_locked(void) {
 }
 
 // The start of a poll of player p's gamepad (state 1). 0: *s is its sample, no lock held. 1: the caller reads the
-// gamepad from SDL itself, as before, and holds `lock` until it is done: MTF_INPUT_THREAD=0, or a racing wheel's slot
-// (wheel.c keeps the memory of the game's own polls: the pulsed accelerator counts them).
+// gamepad from SDL itself, as before, and holds `lock` until it is done: MTF_INPUT_THREAD=0.
 static int slot_begin(int p, PadSnap *s) {
     memset(s, 0, sizeof *s);
     if (__atomic_load_n(&pads_again, __ATOMIC_ACQUIRE) && thread_mode()) {   // stopped for the start screen's SDL_Quit
@@ -841,7 +824,7 @@ static int slot_begin(int p, PadSnap *s) {
         snap_fresh_locked();
         *s = snap[p];
         plat_mutex_unlock(&snap_lock);
-        if (!s->on || !s->wheel) return 0;
+        return 0;
     }
     lock_timed(&lock, "a poll's wait for input.c's lock");
     return 1;
@@ -1357,7 +1340,7 @@ int input_rumble(int player, uint16_t low, uint16_t high, uint32_t ms) {
     if (triggers < 0 || seen != cfg_version()) seen = cfg_version(), triggers = input_rumble_triggers_enabled();
     if (thread_on()) {   // the pads' thread sends it: SDL is not called here (the game's thread asks, every 50 ms a player)
         int p = player <= 0 ? 0 : player;
-        if (p >= INPUT_MAX_PLAYERS || wheel_owns_rumble(p)) return 0;   // the wheel's force feedback plays it (wheel_vibration)
+        if (p >= INPUT_MAX_PLAYERS) return 0;
         plat_mutex_lock(&snap_lock);
         ok = snap[p].on && snap[p].rumble;
         if (ok) {
@@ -1371,7 +1354,6 @@ int input_rumble(int player, uint16_t low, uint16_t high, uint32_t ms) {
     plat_mutex_lock(&lock);
     SDL_Gamepad *g = player <= 0 ? pad : player < INPUT_MAX_PLAYERS ? extra[player] : NULL;
     int rumble = player <= 0 ? pad_rumble : player < INPUT_MAX_PLAYERS && extra_rumble[player];
-    if (rumble && wheel_owns_rumble(player < 0 ? 0 : player)) rumble = 0;   // the wheel's force feedback plays it (wheel_vibration)
     if (state == 1 && g && rumble) {
         ok = SDL_RumbleGamepad(g, low, high, ms);
         if (triggers) SDL_RumbleGamepadTriggers(g, high, high, ms);   // unsupported pads return false: ignored
