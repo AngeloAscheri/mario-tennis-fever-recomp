@@ -101,6 +101,27 @@ Of the `nn::*` imports from `sdk`, mkw-recomp's runtime already replaces 124 by 
 `nn::oe`, `nn::time`, `nn::account`). The rest run as lifted SDK code over the Horizon host, as in mkw-recomp. The
 biggest namespaces: `nn::audio` 151, `nn::os` 93, `nn::hid` 55, `nn::util` 45, `nn::async` 44, `nn::movie` 34.
 
+### Which imports reach a service (18/12/2026)
+
+`tools/analysis/missing_overrides.py --reach` follows each import without a replacement through the lifted SDK: its
+direct calls and the SDK's calls through its own PLT stubs (the SDK calls many of its own exports so), stopping at the
+functions the runtime replaces and at the aborts, and says whether an IPC SVC (SendSyncRequest and kin,
+ConnectToNamedPort) is reached. Two traps of the lifted C: a name split over two string literals in a `HOST_OVERRIDE`
+was not seen as replaced (`GetVibrationDeviceHandles`, `GetSixAxisSensorHandles`), and after a call to `AbortImpl`
+the lifter carries on into the next function's code, which read as a call (`StartSixAxisSensor` then "called"
+`StopSixAxisSensor`, `IsSixAxisSensorFusionEnabled` and a hid server proxy).
+
+Of the 984 imports without a replacement: 53 reach a service, 632 are library code, 299 have indirect calls the walk
+does not follow (virtual calls, function pointers). All 26 of `nn::hid` are library code: the `Vibration*` family
+mixes and plays rumble files in memory and hands values to `detail::SendVibrationValue(s)`, and the public six-axis and
+vibration calls end in the `detail::` functions `ov_input.c` replaces (issue #8). Of the 53, the AV1, VP8 and H.264
+decoders' are never reached (the runtime refuses their Initialize), and `nn::streamplay`, `nn::socket`, `nn::ssl`,
+`nn::friends` belong to online play and GameShare. The game's code calls these, which an offline run can meet:
+`nn::fs::GetDirectoryEntryCount` (3 sites in the engine), `nn::fs::MountRom`'s other overload, an
+`InitializeVp9Decoder` overload without a work buffer (1 in `main`), `nn::ngc::ProfanityFilter::Initialize` (2),
+`nn::time::AsyncEnsureNetworkClockAvailabilityTask` (the engine) and the C library's `fopen`, `stat`, `open`,
+`opendir` (the engine, 12 sites).
+
 ### The engine's cache of recorded commands (26/11/2026)
 
 The engine records draw commands once per material and replays them each frame (`basic+0x11a5fe0`): each material has

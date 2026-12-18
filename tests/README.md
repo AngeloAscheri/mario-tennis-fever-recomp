@@ -13,6 +13,7 @@ Run with `uv run pytest -q` (seconds). None needs the game: they run in CI on ev
 | `test_make_shared_fonts.py` | The stand-in fonts' BFTTF container reads back as the runtime reads it |
 | `test_boot_explain.py` | `tools/run/boot.py` finds the SDK call to replace in a stop's stack |
 | `test_glsl_tex_dyn.py` | TEX by a handle in a uniform register and ULEA's carry out (`sm86/translate/glsl`) |
+| `test_missing_overrides.py` | `tools/analysis/missing_overrides.py`: names split over literals, and `--reach` on a synthetic lifted module (service paths, replaced functions, aborts) |
 | `test_lifter.py` | Plain instructions lift; the ARMv8.1-8.3 classes agree with Unicorn (`tools/cpu/lift_diff.py`) |
 | `test_glsl_images.py` | Only images a shader stores into are reflected as written (`sm86/translate/glsl`) |
 | `test_glsl_pred.py` | A BRA's or EXIT's own predicate holds together with its guard (`sm86/translate/glsl`) |

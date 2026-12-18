@@ -25,8 +25,10 @@ Its last lines say what to do. Two cases:
 - **A crash inside the game's own code (`basic+...`) with no SDK frame**: not this skill. Report it in the issue with
   `boot.py`'s output and use the `reverse-engineer` skill.
 
-`uv run tools/analysis/missing_overrides.py --ns <namespace>` lists the namespace's other imports without a
-replacement: do the whole small family at once when they are obviously alike (all the setters of one service).
+`uv run tools/analysis/missing_overrides.py --ns <namespace> --reach` lists the namespace's other imports without a
+replacement and says for each whether it reaches a service (with the call path), is library code, or is unsure
+(indirect calls it cannot follow): do the whole small family at once when they are obviously alike (all the setters
+of one service). Library code needs no replacement.
 
 ## 2. Decide what the console would answer
 
