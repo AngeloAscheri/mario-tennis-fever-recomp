@@ -26,7 +26,7 @@
 //   MTF_SEQ_CTL=<n>:<cmd>[;<n>:<cmd>...]   with MTF_SEQ_UNTIL: the ctl command (ctl.c: shot, dump...) n presents after
 //                 its event, counted here: at.sh reads the log and lagged up to 10 frames, so a fault of five frames
 //                 (the white square of the countdown, sq1-sq4, 06/11/2026) was missed again and again. t<n>: n 60 Hz
-//                 ticks of game time instead of presents, the same instant of the game at any MTF_LOGIC_HZ or interval
+//                 ticks of game time instead of presents, the same instant of the game at any present interval
 //   MTF_FN_WATCH=main+<hex>[,...]   with MTF_SEQ_WATCH: "fn: main+X obj O vt main+V from main+L frame N" each time
 //                 one of these functions runs on another object than its previous call, so a menu cursor's move is one
 //                 line (menus driven by the log, not by screenshots). The watch goes off with

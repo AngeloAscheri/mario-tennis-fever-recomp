@@ -154,7 +154,6 @@ static int test_present(const GfxBackend *b, uint8_t *guest, int *w_out, int *h_
     plat_setenv("MTF_FULLSCREEN", "0");
     plat_setenv("MTF_WINDOW_SIZE", "1920x1080");
     plat_setenv("MTF_PICTURE_FIT", "keep");
-    plat_setenv("MTF_ASPECT", "16:9");
     vk_present_capture(1);
     const int crop[4] = {0, 0, TEX_W, TEX_H};
     b->present(&t, crop, 0);

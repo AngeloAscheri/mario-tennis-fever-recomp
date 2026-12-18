@@ -1380,8 +1380,8 @@ int vk_tmp_fg_ui_frame(uint64_t frame) {   // the present thread
 static int retarget_wanted(uint32_t sw, uint32_t sh) {
     static int on = -1;
     if (on < 0) on = cfg_get("MTF_TEMPORAL_RETARGET") ? strcmp(cfg_get("MTF_TEMPORAL_RETARGET"), "0") != 0 : 1;
-    // larger in both directions; with MTF_ASPECT wider than 16:9 the game keeps 16:9 targets for a wider camera and its
-    // last pass stretches them (3840x1820 from 2560x1440 on a 2.11 window): the big target is the output's shape, and
+    // larger in both directions; where the game's last pass stretches its targets to an output of another shape
+    // (mkw-recomp's ultrawide: 3840x1820 from 2560x1440 on a 2.11 window), the big target is the output's shape, and
     // the upscaler and the HUD's passes stretch the same way
     return on && RT.ow >= sw && RT.oh >= sh && (RT.ow > sw || RT.oh > sh);
 }

@@ -21,14 +21,12 @@ int hacks_lock(int on) {
     int stuck = 0;
     if (on) {
         if (seed_used() || *cfg_value("MTF_SEED")) stuck |= MTF_HACK_SEED;   // the generators seeded at start
-        if (frame_logic_hz_set() != 60) stuck |= MTF_HACK_LOGIC_HZ;          // the game steps at N Hz this run
         if (rt_game_code_mods() > 0) stuck |= MTF_HACK_CODE_MODS;             // mods' code built into the game's
     }
     static _Atomic int last_stuck = -1;   // a plugin may call this every second: a line only when something changed
     int stuck_changed = atomic_exchange(&last_stuck, on ? stuck : -1) != (on ? stuck : -1);
     if ((on != 0) != (was != 0) || (on && stuck_changed))
-        rt_log("hacks: %s by a plugin%s%s%s%s", on ? "locked" : "unlocked", stuck ? "; on since the start:" : "",
-               stuck & MTF_HACK_SEED ? " seed" : "", stuck & MTF_HACK_LOGIC_HZ ? " logic rate" : "",
-               stuck & MTF_HACK_CODE_MODS ? " code mods" : "");
+        rt_log("hacks: %s by a plugin%s%s%s", on ? "locked" : "unlocked", stuck ? "; on since the start:" : "",
+               stuck & MTF_HACK_SEED ? " seed" : "", stuck & MTF_HACK_CODE_MODS ? " code mods" : "");
     return stuck;
 }

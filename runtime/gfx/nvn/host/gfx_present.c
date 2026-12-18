@@ -287,7 +287,7 @@ static void pw_main(void *arg) {
         static int nudge = -1;
         if (nudge < 0) nudge = cfg_get("MTF_PHASE_LOCK") && !strcmp(cfg_get("MTF_PHASE_LOCK"), "nudge");
         int move = !nudge ? 0 : PW.cool ? (PW.cool--, 0)
-                 : spread > refresh * 0.45 && gfx_vsync_tick_ns() != VSYNC_NS / (uint64_t)frame_logic_hz();
+                 : spread > refresh * 0.45 && gfx_vsync_tick_ns() != VSYNC_NS;
         if (move) {
             plat_xchg64(&g_nudge, (int64_t)(refresh * 0.5e6));
             PW.cool = 2, PW.moves++;
@@ -331,8 +331,8 @@ uint64_t gfx_vsync_tick_ns(void) {
     static int on;
     unsigned v = cfg_version();
     if (v != seen) seen = v, on = fg_pacing("MTF_VSYNC_LOCK");
-    // the tick is 1/MTF_LOGIC_HZ s (60 by default); locked, k display refreshes when the display runs at k times it
-    double hz = vk_present_refresh_hz(), n = (double)frame_logic_hz();
+    // the tick is 1/60 s; locked, k display refreshes when the display runs at k times it
+    double hz = vk_present_refresh_hz(), n = GAME_TICK_HZ;
     if (on && hz > 40.0) {
         double k = floor(hz / n + 0.5);
         if (k >= 1.0 && fabs(hz / k - n) < 0.3 * n / 60.0) {
@@ -341,8 +341,8 @@ uint64_t gfx_vsync_tick_ns(void) {
             return t;
         }
     }
-    if (told) told = 0, rt_log("gfx: vsync tick back to %d Hz", frame_logic_hz());
-    return VSYNC_NS / (uint64_t)frame_logic_hz();
+    if (told) told = 0, rt_log("gfx: vsync tick back to %d Hz", GAME_TICK_HZ);
+    return VSYNC_NS;
 }
 
 // ---- swapchain and present state (g_pl)
@@ -377,8 +377,6 @@ static uint32_t g_flip_q[MAX_IMAGES];
 static VkQueue g_flip_on[MAX_IMAGES];   // the queue each waiting present's blit went to: it is presented there
 static int g_flip_n;
 static VkQueue g_blit_q;   // vk_present_queue: the queue the next blits go to (frame generation's), 0 the game's
-static float g_aspect;           // gfx_aspect_set: the ultrawide output's aspect (MTF_ASPECT), 0 at 16:9
-void gfx_aspect_set(float a) { g_aspect = a; }
 static int g_frames = 2;         // slots in use (create_swapchain): 2, FRAMES with frame generation
 static int g_ahead = 1;          // presents that may wait at once: the swapchain's images past its minimum
 
@@ -923,8 +921,7 @@ void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]) {
 }
 
 // The game's 16:9 canvas inside a picture of pw x ph placed at to {x, y, w, h}: the whole picture when it is 16:9, its
-// middle 16:9 when MTF_ASPECT makes it wider or taller (host_ui_proj fits the 2D layouts there, patches.c), so a touch
-// lands on the 2D it is over
+// middle 16:9 when it is wider or taller, so a touch lands on the 2D it is over
 void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]) {
     memcpy(out, to, 4 * sizeof *out);
     if (pw <= 0 || ph <= 0) return;
@@ -1042,13 +1039,7 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     if (cy < 0) cy = 0;
     if (cx + cw > w) cw = w - cx;
     if (cy + ch > h) ch = h - cy;
-    // A full-screen movie (the cups') on an ultrawide output (MTF_ASPECT): its middle 16:9 between black bars, as the
-    // console shows it; the 2D keeps the movie there (patches.c host_ui_proj)
-    int movie = g_aspect && ov_movie_playing() && ch * 16 / 9 < cw;
-    if (movie) cx += (cw - ch * 16 / 9) / 2, cw = ch * 16 / 9;
-    // The picture's shape is MTF_ASPECT's, not the crop's: 1.8.0 draws the tall Window's picture (a camera of 1.600 in
-    // a 16:9 buffer) at 2560x1440 and crops to it, where 1.0.0 scales it to the whole 1280x800 output itself
-    int fit_w = g_aspect && !movie ? (int)(ch * g_aspect + 0.5f) : cw;
+    int fit_w = cw;
     if (src) {
         g_last_cw = cw, g_last_ch = ch, g_last_fit_w = fit_w;
     } else if (menu_only) {

@@ -31,4 +31,3 @@ The modules folder comes from `tools/unpack_engine.py`; an ExeFS folder alone li
 | `patches.py` | Instruction patches by address and spin loops |
 | `versions.py` | The game versions the port knows, by `exefs/main`'s build id |
 | `patches-mtf-base.txt`, `patches-mtf-327680.txt` | Patch tables per version (empty for now) |
-| `hud_layouts.py`, `hud-layouts-180.tsv`, `hud-classes-180.tsv` | The screen-edge HUD's layout table: the 1.8.0 layouts' signatures and their reviewed classes (`tools/build/build.py` writes the C header) |

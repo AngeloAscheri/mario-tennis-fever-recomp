@@ -2,13 +2,13 @@
 // on NVIDIA's driver, for Radeon. The driver is told two moments of each game frame and holds the frame's start back
 // so the game reads the controller as late as the GPU allows:
 //
-//   game thread, before the game's frame update (game.c host_frame_update, where Reflex sleeps): the INPUT stage, with
-//     the frame's id. The driver may wait inside this call.
+//   game thread, before the game's frame update (where Reflex sleeps): the INPUT stage, with the frame's id. The
+//     driver may wait inside this call. mtf-recomp: no caller yet, as Reflex's (vk_reflex_frame.c).
 //   present thread, right before the vkQueuePresentKHR of that game frame (vk_backend.c): the PRESENT stage, with the
 //     same id (the id the back end gives the present, as Reflex's markers).
 //
 // Frames made by frame generation are not reported: the driver sees one present per game frame, the one that carries
-// the input it timed. maxFPS is 0: the game paces itself (MTF_FPS, the display), and the present stage comes after
+// the input it timed. maxFPS is 0: the game paces itself (its present interval, the display), and the present stage comes after
 // that wait. The mode is only ever ON or OFF, never the driver's own choice: the row says what runs.
 //
 // The device is made with the extension only when MTF_ANTILAG is on at start (vk_device.c), as Reflex's: what enabling

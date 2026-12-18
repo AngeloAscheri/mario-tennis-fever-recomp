@@ -72,7 +72,6 @@ sys.path.insert(0, str(ROOT / "recomp"))
 import versions  # noqa: E402  (the game version of a dump: generated dir, patches, RtGame.version)
 from versions import detect as detect_version  # noqa: E402
 import patches  # noqa: E402  (recomp/patches.py: the patch file's hash in patches.h)
-import hud_layouts  # noqa: E402  (the screen-edge HUD's layout table, written to build/obj/rt/hud_layouts.h)
 
 
 def gen_modules(gen: Path) -> list[str]:
@@ -617,7 +616,6 @@ def main() -> None:
     (args.out / "rt").mkdir(parents=True, exist_ok=True)
     glue = [
         (args.out / "rt/defaults.c", defaults_glue(args.exefs, args.romfs, dist is not None)),
-        (args.out / "rt/hud_layouts.h", hud_layouts.header_text()),  # runtime/core/boot/patches.c includes it
     ]
     if not args.runtime_only:
         glue.append((args.out / "rt/modules.c", module_glue(args.gen, args.exefs, dist is not None)))

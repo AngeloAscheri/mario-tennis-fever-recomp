@@ -447,7 +447,6 @@ size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks);
 // ... and its blocks taken first (a discrete GPU at start): early_blocks from the resolution (vk_default_rt_early_mib).
 size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks);
 void vk_headroom_stop(void);   // before vmaDestroyAllocator
-void vk_headroom_drop(void);   // the spare blocks held ahead go (MTF_TEX_RACE_PURGE)
 int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out);   // 1 when all of [addr, addr+size) is backed
 int vk_mem_virt_phys(uint64_t addr, uint64_t *phys);   // virtual pool page at addr: 1 and the GPU address it maps to
 

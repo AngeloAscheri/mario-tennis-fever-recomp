@@ -371,19 +371,15 @@ void rt_patch_hosts(void);                                 // before the dispatc
                                                            // patch page holds (hostfn_seal)
 void rt_patch_switch(int set, int on);                     // at run time (live settings): each site takes the new code
                                                            // the next time it runs
-int64_t frame_step_world_us(void);                         // game time since the phase MTF_SEQ_UNTIL waits for, -1 before
-int64_t frame_ab_clock_us(void);                           // the A/B blocks' clock: that one, or without MTF_SEQ_UNTIL
-                                                           // from the first race's first frame; -1 before
+int64_t frame_step_world_us(void);                         // game time since the first present (with MTF_SEQ_UNTIL:
+                                                           // since its event), -1 before
+int64_t frame_ab_clock_us(void);                           // the A/B blocks' clock: the world clock
+#define GAME_TICK_HZ 60                                    // the game's vsync ticks a second, as on the console
 void ctl_init(void);                                       // MTF_CTL=<fifo>: commands to the running game (ctl.c)
 void ctl_run(char *line);                                  // one ctl command now (MTF_SEQ_CTL, seqwatch.c)
 void rt_shot_request(const char *path);                    // the next presented frame to path, full size (boot.c)
-void gfx_aspect_set(float a);  // gfx_present.c, from patches.c: MTF_ASPECT's width / height when wider than 16:9, else 0
 int ov_movie_playing(void);  // ov_codec.c: a full-screen movie (1280 wide or more) gave a frame in the last half second
 uint64_t frame_step_ticks(void);                           // game time since the first present in 60 Hz ticks (input scripts)
-int frame_logic_hz_set(void);                              // game.c: MTF_LOGIC_HZ as set at start (no time trial clamp)
-int frame_logic_hz(void);                                  // game.c MTF_LOGIC_HZ: game steps and vsync ticks a second (60)
-void frame_logic_hz_60(void);                              // patches.c: the version has no logichz set, 60 whatever it says
-void frame_logic_hz_reread(void);                          // probes: the next frame_logic_hz reads MTF_LOGIC_HZ again
 // In-launch A/B measurement: MTF_AB=<seconds> splits the A/B clock (frame_ab_clock_us) into blocks of that much
 // game time in the order A B B A (repeated; B A A B with MTF_AB_INVERT=1); rt_ab() is 1 in the B blocks, 0 in A
 // blocks, before the world clock and without MTF_AB. rt_knob(name, def) reads the switch MTF_<name> once per call
@@ -395,40 +391,12 @@ int rt_ab(void);
 void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" power profile held (MTF_POWER_PROFILE)
 int rt_knob(const char *name, const char *def);
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
-extern volatile uint64_t nvn_timestamp_last; // nvn_ext.c: the counter timestamp the game read last (ticks)
 void frame_step_present(uint64_t display_ns, int interval); // nvnQueuePresentTexture: the frame's display time and
-                                                           // present interval (vsync ticks of MTF_LOGIC_HZ)
+                                                           // present interval (vsync ticks of 1/60 s)
 int frame_present_interval(void);   // the interval of the game's last present (1-8), any thread: frame generation's rate
-// MTF_FPS=auto (fps_auto.c): the present interval from each frame's measured time, with hysteresis: in vsync ticks of
-// hz (MTF_LOGIC_HZ; 0 is 60), 1 to FPS_AUTO_MAX * hz / 60 (15 fps at any rate)
-#define FPS_AUTO_MAX 4
-#define FPS_AUTO_HIST 120
-typedef struct {
-    double hist[FPS_AUTO_HIST], real[FPS_AUTO_HIST];   // real: one period per frame, newest at n_real-1
-    unsigned head, n, since, n_real, hold, hold_s;
-    int iv, downed;
-    double stall_ms;   // how long the frames have been slower than any interval holds (fps_auto.c)
-    int fits;          // the last frames before it fitted the interval
-    int hz;            // the vsync rate the interval counts in, 0: 60 (set after fps_auto_reset)
-    // trials toward a faster interval below 30 fps (fps_auto.c): the intervals that held HELD_S, frames left of the
-    // trial under way (from: the interval it left), frames until the next one and its wait in seconds
-    unsigned held, trial, trial_wait;
-    int trial_from, trial_ok;   // trial_ok: one held, not yet HOLD_MIN_S without an up
-    double trial_s;
-    // game time the frames lost (real time past it), decayed over about two seconds: all frames, and those run at this
-    // interval that a stall does not explain (fps_auto.c)
-    double lost, lost_held;
-    int cap;         // the slowest interval the caller uses now, 0: none (fps_auto_cap)
-    int median_up;   // 1: up on the median alone, without the game time lost (the rule before it; set by the caller)
-} FpsAuto;
-void fps_auto_reset(FpsAuto *a);   // interval 1, no history
-void fps_auto_cap(FpsAuto *a, int cap);   // the slowest interval in use now (out of a race: 30 fps), 0 none
-// A frame's game measure, real period and game time (below 0: not known, its interval's) in, the interval to use out
-int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms);
 int probe_discord(void);                                   // discord_probe.c: Rich Presence against the local Discord
 int probe_dsu(void);                                       // dsu_probe.c: the DSU motion client against a fake server
 int probe_pads(void);                                      // pads_probe.c: players and their gamepads, traded (virtual gamepads)
-int probe_fps(void);                                       // fps_probe.c: the controller on synthetic frame times
 int probe_merge(void);                                     // merge_probe.c: the shadow write-back's two implementations
 int probe_share(void);                                     // share_probe.c: guest pages the GPU shares
 int probe_spill(void);                                     // spill_probe.c: spilled pages back byte for byte
@@ -439,13 +407,6 @@ void lat_mark(const char *what);                           // ... a frame event,
 void frame_jit_present(uint64_t slot, uint64_t acquired);  // nvnQueuePresentTexture: the frame's slot, its acquire (ns)
 void frame_jit_slack(uint64_t slot, int64_t slack);        // present thread: slot minus GPU done (< 0: not ready)
 uint64_t frame_jit_start(uint64_t next_slot);              // acquire: the time to wait until, 0 none
-void frame_rate_host(uint64_t patch_page);                 // game.c MTF_FPS: register its host function (patches.c)
-void frame_rate_init(uint64_t patch_page);                 // and point the frame object's vtable slot at it
-void race_scene_host(uint64_t patch_page);                 // race_scene.c: register its host function (patches.c)
-void race_scene_init(uint64_t patch_page);                 // point the race nodes' start slots at it (after seqwatch)
-int race_scene_on(void);                                   // the game is in a race (game.c: 20 and 15 fps only there)
-int race_scene_course(void);       // a race, or the standings over its course after the finish (patches.c map icons)
-int race_scene_time_trial(void);                           // in time trial (game.c: MTF_LOGIC_HZ back to 60 there)
 // ---- boot (boot.c, main.c)
 typedef struct { const char *exefs, *romfs, *profile; int boot; double seconds; const char *shot, *gpu, *profile_base; } RtConfig;
                                                            // profile: the player's folder (core/base/players.h);

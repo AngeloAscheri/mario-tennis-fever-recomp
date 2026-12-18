@@ -544,13 +544,13 @@ static uint64_t rt_room_mib;                // set with rt_blocks: what a discre
 
 // The targets' lines and aspect for the room left free at start: MTF_RESOLUTION's lines, original the
 // console's 1440 (1.8.0 draws its last passes at the 2560x1440 screen size, patches.c output_size; 346-350 MiB of
-// targets at the title on this PC's 1440-line window, big-base 01/12/2026), and MTF_ASPECT's a:b, or with window the
-// window's shape (16:9 while it is unknown). A replay sizes it from these settings too: set them to the capture's.
+// targets at the title on this PC's 1440-line window, big-base 01/12/2026), and the window's shape (16:9 while it is
+// unknown). A replay sizes it from these settings too: set them to the capture's.
 static uint32_t rt_lines(uint32_t *aw, uint32_t *ah) {
     const char *res = cfg_value("MTF_RESOLUTION");
     int w = 0, h = 0;
-    if (sscanf(cfg_value("MTF_ASPECT"), "%u:%u", aw, ah) != 2) *aw = *ah = 0;
-    if (!*ah && gfx_window_shape(&w, &h) && w > 0) *aw = (uint32_t)w, *ah = (uint32_t)h;
+    *aw = *ah = 0;
+    if (gfx_window_shape(&w, &h) && w > 0) *aw = (uint32_t)w, *ah = (uint32_t)h;
     return strcmp(res, "original") ? (uint32_t)cfg_int_in("MTF_RESOLUTION", 0, 4320) : 1440;
 }
 static PlatMutex rt_lock = PLAT_MUTEX_INIT;

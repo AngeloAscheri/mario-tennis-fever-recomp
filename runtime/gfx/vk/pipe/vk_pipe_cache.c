@@ -362,9 +362,8 @@ static int cache_write(VkPipelineCache pc, const char *path, size_t *written, ui
             *written = size;
             *written_hash = h;
             // one line per save (every 20 s at most): when and how long, against the frame times (#533)
-            rt_log("vk_pipeline: %s saved, %zu KB: copy %llu ms, write %llu ms%s", what, size >> 10,
-                   (unsigned long long)(t1 - t0), (unsigned long long)(plat_now_ms() - t1),
-                   race_scene_on() ? " (in a race)" : "");
+            rt_log("vk_pipeline: %s saved, %zu KB: copy %llu ms, write %llu ms", what, size >> 10,
+                   (unsigned long long)(t1 - t0), (unsigned long long)(plat_now_ms() - t1));
         } else {
             rt_log("vk_pipeline: cannot write %s", path);
         }
@@ -516,9 +515,7 @@ static void autosave_once(void) {
         ivl = (int64_t)s * 1000;
         if (ivl != 20000) rt_log("vk_pipeline: autosave %s (MTF_PIPE_AUTOSAVE_S)", ivl > 0 ? e : "off while running");
     }
-    // Not in a race (#533, perf-deck: 0.3-1.1 s hitches mid-race on the Deck): the copy holds the driver's cache lock,
-    // which the replay's fast links wait on. The keys above still go every 2 s; the cache follows at the next menu.
-    if (ivl <= 0 || race_scene_on()) return;
+    if (ivl <= 0) return;
     if (!compacted && incremental) {
         compacted = 1;
         if (new_loaded > (1u << 20) && new_loaded > base_loaded / COMPACT_DIVISOR) compact();

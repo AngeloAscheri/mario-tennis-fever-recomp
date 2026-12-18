@@ -305,38 +305,6 @@ msgctxt "UI_MENU_RESOLUTION_ORIGINAL"
 msgid "Original"
 msgstr "原始"
 
-msgctxt "UI_MENU_ASPECT"
-msgid "Aspect ratio"
-msgstr "畫面比例"
-
-msgctxt "UI_MENU_ASPECT_DESC"
-msgid ""
-"Wider than 16:9 shows more of the course at the sides, for ultrawide screens. 16:9 is the "
-"console's; Window takes the window's or monitor's shape. Menus stay stretched for now."
-msgstr "比 16:9 更寬時，超寬螢幕可以看到賽道兩側更多的內容。16:9 為主機的比例；「視窗」則採用視窗或螢幕的比例。選單目前仍會被拉伸。"
-
-msgctxt "UI_MENU_ASPECT_WINDOW"
-msgid "Window"
-msgstr "視窗"
-
-msgctxt "UI_MENU_HUD_POSITION"
-msgid "HUD position"
-msgstr "HUD 位置"
-
-msgctxt "UI_MENU_HUD_POSITION_DESC"
-msgid ""
-"On a picture wider or taller than 16:9, keep the race HUD in the middle 16:9 area (the console's "
-"place) or put it at the screen's edges and corners. Takes effect at the next start."
-msgstr "在比 16:9 更寬或更高的畫面上,將比賽 HUD 保留在中間的 16:9 區域(主機上的位置),或移到螢幕的邊緣和角落。下次啟動時生效。"
-
-msgctxt "UI_MENU_HUD_POSITION_16X9"
-msgid "16:9 area"
-msgstr "16:9 區域"
-
-msgctxt "UI_MENU_HUD_POSITION_EDGES"
-msgid "Screen edges"
-msgstr "螢幕邊緣"
-
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "呈現方式"
@@ -406,38 +374,9 @@ msgctxt "UI_PERF_LINE_FPS_FG"
 msgid "%.0f/%.0f fps"
 msgstr "%.0f/%.0f fps"
 
-msgctxt "UI_MENU_FPS"
-msgid "Frame rate"
-msgstr "幀率"
-
-msgctxt "UI_MENU_FPS_DESC"
-msgid ""
-"Frames per second the game aims for. Automatic lowers it from 60 to 30, 20 or 15 when frames take "
-"too long, so the race always runs at its real speed. At 20 or 15, Frame generation can show the "
-"frames in between. 20 and 15 apply only in races: menus, movies and loading screens go at 30 at "
-"most, as on the console."
-msgstr ""
-"遊戲的目標每秒幀數。「自動」會在幀耗時過長時把它從 60 降到 30、20 或 15，以確保比賽始終以真實速度進行。在 20 或 15 時，幀生成可以顯示中間的幀。20 和 15 "
-"僅在比賽中生效：選單、影片和載入畫面與主機上一樣最多為 30。"
-
 msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "自動"
-
-msgctxt "UI_MENU_FPS_LOCKED"
-msgid "Automatic while a mod locks it."
-msgstr "模組鎖定期間自動。"
-
-msgctxt "UI_MENU_LOGIC_HZ"
-msgid "Logic rate"
-msgstr "邏輯頻率"
-
-msgctxt "UI_MENU_LOGIC_HZ_DESC"
-msgid ""
-"How many times a second the game updates karts, physics and timers. 60 is the console's rate; "
-"120, 144 or 240 make movement smoother on a high refresh rate screen but need a faster PC. Time "
-"trials and LAN games always run at 60."
-msgstr "遊戲每秒更新卡丁車、物理與計時器的次數。60 與主機相同；120、144 或 240 在高更新率螢幕上讓動作更流暢，但需要更快的電腦。計時賽與區域網路遊戲一律以 60 執行。"
 
 msgctxt "UI_MENU_FRAMEGEN"
 msgid "Frame generation"
