@@ -8,9 +8,9 @@ it: BSSY/BSYNC are scheduling hints the translator drops, and EXIT is a GLSL ret
 
 A forward conditional BRA over [n, t) becomes `if (!cond) { [n, t) }`, or if / else when the code before t ends with
 an unconditional jump further on; a backward BRA at `back` to `i` becomes `do { [i, back) } while (cond);`; a jump
-from inside it to back + 1 is a `break` (mtf-recomp); an unconditional forward jump skips dead code. Anything else (a
-jump into or out of a range other than its own end, a jump out of two loops at once, CALL, RET, BRX) raises Fail and
-the caller keeps the switch.
+from inside it to back + 1 is a `break`, and one further on a `break` with a flag that guards the code up to its
+target (mtf-recomp); an unconditional forward jump skips dead code. Anything else (a jump into or out of a range other
+than its own end, a jump out of two loops at once, CALL, RET) raises Fail and the caller keeps the switch.
 """
 
 import flow_sim
@@ -303,6 +303,19 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
                 else:
                     i += 1
                 continue
+            if exit_ is not None and exit_ < t <= n and no_loop_between(exit_ - 1, t):
+                # mtf-recomp: a jump out of the innermost loop past the instruction after it, over the code that runs
+                # when the loop ends by its condition: a break with a flag set, and the flag guards that code up to
+                # the target as for any flagged jump. The last 2 programs of Tennis's archive in the switch form
+                # (PS e99b4c30…, b48451ee…, 18/12/2026) leave their loop so. The flag is cleared at each pass of the
+                # loop; no other loop may lie between the loop's end and the target (that would be out of two loops,
+                # or a loop that clears the flag).
+                flag = f"g{len(gotos)}"
+                gotos.append((i, t, flag))
+                consumed.add(i)
+                sets[i] = f"{flag} = {cond or 'true'};\nif ({flag}) break;"
+                i += 1
+                continue
             if t == latch:
                 t = hi  # continue: on to the loop's condition
             # mtf-recomp: an unconditional jump over code that other jumps land in (a switch's case jumping to the
@@ -380,6 +393,6 @@ def _structure(stmts: list[str], branches: dict[int, tuple[int, str | None]]) ->
                 out.append("        " + " ".join(f"{f} = false;" for f in flags))
         guard = [f for j, t, f in gotos if j < k < t]
         stmt = sets.get(k) or (stmts[k] if k not in dead and k not in consumed else "")
-        if stmt:
-            out.append(f"        if (!({' || '.join(guard)})) {{ {stmt} }}" if guard else f"        {stmt}")
+        for s in stmt.split("\n") if stmt else ():  # a flagged break is two statements (run)
+            out.append(f"        if (!({' || '.join(guard)})) {{ {s} }}" if guard else f"        {s}")
     return out + before.get(n, [])

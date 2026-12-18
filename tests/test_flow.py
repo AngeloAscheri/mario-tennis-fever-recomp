@@ -87,3 +87,27 @@ def test_switch_cases_jumping_to_the_end() -> None:
                       returns=(4,))  # fmt: skip
     lines = flow.structure(stmts, br)
     assert same(stmts, br, lines)
+
+
+def test_jump_out_of_a_loop_past_its_exit() -> None:
+    # loop 1..4; 2: @C2 BRA 6 leaves it over 5, what runs when the loop ends by its condition
+    stmts, br = graph(8, {2: (6, True), 4: (1, True)})
+    lines = flow.structure(stmts, br)
+    assert "        g0 = C2;" in lines and "        if (g0) break;" in lines
+    assert same(stmts, br, lines)
+
+
+def test_jump_out_of_a_loop_past_its_exit_inside_an_if() -> None:
+    # the shape of Tennis's last 2 programs in the switch form (PS e99b4c30…): 1: @C1 BRA 12 skips a loop 3..7 whose
+    # 5: @C5 BRA 10 leaves it over its exit code 8, 9: BRA 12; 10..11 then jump over 12, which the skip and 9 share
+    stmts, br = graph(14, {1: (12, True), 4: (6, True), 5: (10, True), 7: (3, True), 9: (12, False), 11: (13, False)})
+    lines = flow.structure(stmts, br)
+    assert not any("switch" in line for line in lines)
+    assert same(stmts, br, lines)
+
+
+def test_jump_out_of_a_loop_over_another_loop_keeps_the_switch() -> None:
+    # loop 1..3; 2: @C2 BRA 8 jumps over the loop 5..6, whose passes would clear the flag
+    stmts, br = graph(9, {2: (8, True), 3: (1, True), 6: (5, True)})
+    with pytest.raises(flow.Fail):
+        flow.structure(stmts, br)

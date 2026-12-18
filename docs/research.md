@@ -410,6 +410,15 @@ was unknown and every instruction became a case. A dump's code is the whole blob
 now reads them from it. All 9 are structured; the 3 that are in the archive too come out byte for byte as there, and 3
 of them are drawn in a free match's frame, which looks as before.
 
+The last 2 (18/12/2026), PS e99b4c30… and b48451ee… of `ssg_system/primitive`, leave a loop past the instruction
+after it: the loop's normal end runs a few instructions and jumps on to a join, and the jump out of the loop lands
+past them, on code that then jumps over that join. The jump is now a `break` with a flag set, and the flag guards the
+code from the loop's end to the target, as for the other flagged jumps (flags are cleared at each pass of a loop, so no
+loop may lie between the loop's end and the target). The join is in the else-part of the if around the loop, which
+the copies of `_structure_regions` already handle. Both run the instructions of their graph on 1,024 sets of outcomes,
+compile to valid SPIR-V, and RADV builds their fragment libraries in 5 ms instead of 9 ms. No program of the archive
+keeps the switch form now (`flow_check.py` prints that count on its last line).
+
 ## Sources
 
 Projects we read or take code from. Code only from MIT-compatible ones (CONTRIBUTING.md, "Licenses").

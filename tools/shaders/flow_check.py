@@ -8,7 +8,8 @@ evaluation of a branch, so equal programs give equal traces. Predicated EXITs ar
 
 Usage: uv run tools/shaders/flow_check.py [--shaders build/shaders] [--sample N] [--seeds 16]
 Prints the programs whose unverified structuring (flow._structure) runs other instructions: flow.structure refuses
-those and the translator keeps their switch. The simulation itself is sm86/translate/frontend/flow_sim.py.
+those and the translator keeps their switch. "switch" counts the programs flow._structure alone refuses; the last line,
+those that keep the switch after flow.structure's copies and check, the form the translator emits. The simulation itself is sm86/translate/frontend/flow_sim.py.
 """
 
 import argparse
@@ -31,13 +32,18 @@ from translate import translator_hash
 
 _dec = None
 _captured: list = []
+_kept: list = []  # flow.structure refused (copies and check included): the program keeps the switch
 _orig_structure = flow._structure  # unverified: the census of what flow.structure refuses
 _verified = flow.structure
 
 
 def capture(stmts, branches):
     _captured.append((list(stmts), dict(branches)))
-    return _verified(stmts, branches)
+    try:
+        return _verified(stmts, branches)
+    except flow.Fail:
+        _kept.append(True)
+        raise
 
 
 def init() -> None:
@@ -46,27 +52,29 @@ def init() -> None:
     flow.structure = capture
 
 
-def check(job: tuple[str, str, str, int]) -> tuple[str, str]:
+def check(job: tuple[str, str, str, int]) -> tuple[str, str, bool]:
     sha, stage, shaders, seeds = job
     code = trim(Path(shaders, f"{sha}.code").read_bytes(), stage)
     sph, insns = _dec.program(code, stage)
     _captured.clear()
+    _kept.clear()
     try:
         glsl.translate(sph, insns, stage)
     except glsl.Unsupported:
-        return sha, "skip"
+        return sha, "skip", False
     except Exception as e:  # noqa: BLE001 - one program must not stop the check
-        return sha, f"error {type(e).__name__}"
+        return sha, f"error {type(e).__name__}", False
     if not _captured:
-        return sha, "no-branches"
+        return sha, "no-branches", False
+    kept = bool(_kept)
     stmts, branches = _captured[-1]
     mk, nb = markers(stmts), named(branches)
     try:
         lines = _orig_structure(mk, nb)
     except flow.Fail:
-        return sha, "switch"
+        return sha, "switch", kept
     why = diff(mk, nb, lines, seeds)
-    return sha, f"DIFF {why}" if why else "ok"
+    return sha, f"DIFF {why}" if why else "ok", kept
 
 
 def main() -> None:
@@ -84,14 +92,18 @@ def main() -> None:
         rows = rows[:: max(1, len(rows) // args.sample)]
     jobs = [(r["sha1"], r["stage"], str(args.shaders), args.seeds) for r in rows]
     counts: dict[str, int] = {}
+    kept: list[str] = []
     th = translator_hash()
     with ProcessPoolExecutor(os.cpu_count(), initializer=init) as pool:
-        for sha, res in pool.map(check, jobs, chunksize=8):
+        for sha, res, k in pool.map(check, jobs, chunksize=8):
+            if k:
+                kept.append(sha)
             key = res.split(" ")[0]
             counts[key] = counts.get(key, 0) + 1
             if key in ("DIFF", "error"):
                 print(sha, res, flush=True)
     print(" ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    print(f"kept in the switch form (flow.structure refused): {len(kept)}", *sorted(kept)[:20])
     if translator_hash() != th:  # as glsl_hash.py: workers started after an edit checked other code
         sys.exit("flow_check: the translator changed during the check: these counts are not valid, run it again")
 

@@ -27,8 +27,9 @@ def main() -> None:
     ap.add_argument("sha1")
     ap.add_argument("--stage", default="ps")
     ap.add_argument("--seeds", type=int, default=4)
+    ap.add_argument("--dir", default="build/shaders", help="folder of the program's .code and .ctl")
     a = ap.parse_args()
-    base = ROOT / "build/shaders" / a.sha1
+    base = ROOT / a.dir / a.sha1
     code, ctl = base.with_suffix(".code").read_bytes(), base.with_suffix(".ctl").read_bytes()
     seen: dict = {}
     real = flow.structure

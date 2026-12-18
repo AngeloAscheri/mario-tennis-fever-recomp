@@ -44,7 +44,9 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       sibling's else-part, `BRX` jump tables): RADV took seconds and gigabytes to compile the largest, and the setup's
       prewarm of every program pair ran out of memory. It now takes 7 s and 3.7 GB, and the setup runs it again
       ([research.md](research.md#the-switch-form-and-the-prewarms-memory-17122026), #16).
-- [ ] The last 2 programs in the switch form (36 KB fragment programs: a jump out of a loop to somewhere other than its end).
+- [x] The last 2 programs in the switch form (36 KB fragment programs): a jump out of a loop past the instruction after
+      it is a `break` with a flag. None of the archive's programs keeps the switch now
+      ([research.md](research.md#the-switch-form-and-the-prewarms-memory-17122026)).
 - [ ] Which buttons U+E0AB ("Confirmar"), E0AD, E0AE, E0F1 and E0F2 are: blank buttons in the stand-in fonts.
 
 ## F4 — First picture
