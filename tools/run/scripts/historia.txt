@@ -1,0 +1,32 @@
+# MKW_INPUT_SCRIPT: from a new save into Historia (the story mode), the main menu's first entry: the tutorial as in
+# match.txt, then A on Historia and A through its first screens. Needs a profile with no save. Timings measured on
+# 327680 (18/12/2026).
+# Intro movie, title screen, the tutorial's first messages
+300 A 6
+360 A 6
+420 A 6
+480 A 6
+540 A 6
+600 A 6
+660 A 6
+720 A 6
+# end the tutorial: "Terminar la sesión de práctica?" -> Sí (saves: nn::fs::CommitSaveData)
+900 PLUS 10
+1000 A 6
+# the tutorial's last message, GameShare, the version 1.1.0 news (three screens)
+1100 A 6
+1190 A 6
+1280 A 6
+1370 A 6
+1460 A 6
+1550 A 6
+# main menu: Historia is the first entry
+1700 A 6
+1900 A 6
+2100 A 6
+2300 A 6
+2500 A 6
+2700 A 6
+2900 A 6
+3100 A 6
+3300 A 6

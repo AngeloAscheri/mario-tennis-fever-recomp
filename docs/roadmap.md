@@ -80,8 +80,11 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       in a uniform register (`TEX.URC`, now translated), and their camera block from a view of a buffer that the engine
       makes by patching the NVNbuffer's offset field, at the NVN2 driver's +0x18 and not where the runtime had it
       ([research.md](research.md#the-crowd-in-the-stands-27112026)).
-- [ ] One frame of the main menu's transition into Historia is solid blue.
-- [ ] A cutscene of Historia's intro stayed half-way through a cross-fade between two shots for 20 s in one run.
+- [x] One frame of the main menu's transition into Historia was solid blue, and a cutscene of Historia's intro stayed
+      half-way through a cross-fade for 20 s in one run: both play movies (the menu's tiles, the cutscenes), and that
+      run's log has over 512 packets lost to a busy decoder, the intro movie's fault
+      ([research.md](research.md#the-intro-movies-lost-packets-18122026)). Neither is seen since
+      (`tools/run/scripts/historia.txt`, every frame of the transition).
 - [x] The grass is speckled with black: an EXIT's own predicate operand was dropped, so the lanes under the
       court's alpha threshold that were not killed exited with 0 as albedo and normal
       ([research.md](research.md#exits-predicate-operand-27112026)).

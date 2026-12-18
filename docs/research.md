@@ -308,6 +308,14 @@ ahead, against a player that ignores the event. Measured: no corrupt frame and n
 frames ahead of the player, and of 80 screen captures 0.4 s apart only 1 is the same as the one before it (38 of 79
 before).
 
+The menus and Historia play movies too: the main menu's tiles (960x540 and smaller) and the story's cutscenes
+(2560x1440). A run of 27/11/2026 that went into Historia, where one frame of the transition was solid blue and a
+cutscene stood half-way through a cross-fade for 20 s, has corrupt frames in a tile's movie during the transition and
+over 512 busy answers on the cutscene's decoder (its log only kept the first 8 decode errors). With the fix, a run
+through the same screens (`tools/run/scripts/historia.txt`) has no busy answer and no corrupt frame on its 4 decoders,
+and every frame of the transition is as expected: the pressed tile fades through black into Historia's background,
+which is the game's own animation.
+
 
 
 1. Where does the engine keep its shaders? `nvnProgramSetShaders` is imported; the `sysCustomShader*` names suggest a
