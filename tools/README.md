@@ -13,6 +13,7 @@
 | `unpack_engine.py` | Rebuilds the engine `basic.nrs` from the dump's `main` into `build/engine-<version>/`, and the modules folder `recomp/gen.py` lifts |
 | `analysis/plt.py` | Names a module's PLT stubs and lists the call sites of chosen imports |
 | `make_shared_fonts.py` | Stand-in system shared fonts (BFTTF) from a free font, with button icons of our own, into `build/shared-fonts/`, for nn::pl; `--ext` takes the console's Nintendo extension font |
+| `gpu/` | The NVN2 driver of the game's `sdk`: its proc table and its `nvnDeviceGetInteger` answers ([gpu/README.md](gpu/README.md)) |
 | `build/`, `i18n/` | mkw-recomp's build (`build/build.py`) and text catalog tools, unchanged |
 | `inspect_dump.py` | Prints a dump's version, modules, segments, entropy and SDK version, safe to paste in an issue |
 | `git/pre-commit` | The hook: `git config core.hooksPath tools/git` |

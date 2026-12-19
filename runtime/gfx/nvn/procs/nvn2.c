@@ -22,7 +22,7 @@
 
 // The driver's proc table, per sdk build (version.c, the rows of tools/gpu/nvn2_procs.py TABLES): the names without
 // "nvn", sorted, as u32 offsets from the name pool, the highest index of the driver's binary search, and the u64
-// pointers, relocated by the loader (1.0.0: sdk+0xb74c26, 0xb79b90, 0x2b9, 0xd95168 from sdk+0x5b5a70 and 0x5ffad0).
+// pointers, relocated by the loader (Tennis's sdk: sdk+0xb9a5aa, 0xb9f90c, 0x2d5, 0xe056e0).
 #define SDK_NAME_POOL (rt_version()->sdk_name_pool)
 #define SDK_NAME_OFFSETS (rt_version()->sdk_name_offsets)
 #define SDK_LAST_INDEX (rt_version()->sdk_last_index)
@@ -36,7 +36,7 @@ static uint64_t sdk_base(void) {
 
 // The driver's function for an NVN2 proc name, or 0.
 uint64_t nvn2_sdk_proc(const char *name) {
-    if (strncmp(name, "nvn", 3)) return 0;
+    if (strncmp(name, "nvn", 3) || !SDK_NAME_POOL) return 0;   // a version whose table is not known
     uint64_t base = sdk_base();
     int lo = 0, hi = SDK_LAST_INDEX;
     while (lo <= hi) {
@@ -50,7 +50,8 @@ uint64_t nvn2_sdk_proc(const char *name) {
     return 0;
 }
 
-// Names whose driver function is a pure accessor on a game-only object (checked by disassembly, 30/10/2026).
+// Names whose driver function is a pure accessor on a game-only object (checked by disassembly, 30/10/2026; in
+// Tennis's sdk the 22 nvnProgramBuilder* procs are 2 to 11 instructions with no call, 18/12/2026).
 int nvn2_use_sdk_proc(const char *name) { return !strncmp(name, "nvnProgramBuilder", 17); }
 
 // MTF_SPIRV_DUMP set: who creates a program whose control has bytes 0x18-0x2f at zero, the programs the game generates

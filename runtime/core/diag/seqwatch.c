@@ -135,7 +135,7 @@ void seqwatch_init(void) {
     FILE *f = NULL;
     if (!path || !*path) {
         if ((f = fopen(setup, "r"))) path = setup;
-        else path = rt_version()->number == 100 ? "build/seq_nodes.tsv" : own;
+        else path = own;
     }
     if (!f) f = fopen(path, "r");
     if (!f) { rt_log("seq: no %s nor %s (Set up again, or uv run tools/analisis/bin/seq_nodes.py): watch off", setup, path); return; }

@@ -27,8 +27,10 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 
 ## F2 — NVN2
 
-- [ ] The NVN2 entry points Tennis asks for that MKW never did: the `nvnProgramBuilder*` family so far (null for now).
-- [ ] The NVN2 driver's proc table in Tennis's `sdk` (`version.c` `sdk_name_pool` and friends, 0 for now).
+- [x] The NVN2 entry points Tennis asks for that MKW never did: the 22 `nvnProgramBuilder*` procs are the driver's own
+      accessors (2 to 11 instructions, no call), handed out through its proc table.
+- [x] The NVN2 driver's proc table in Tennis's `sdk` (`version.c` `sdk_*`, `tools/gpu/nvn2_procs.py`: 726 procs), and
+      its own `nvnDeviceGetInteger` answers (API 231.30; the base game had Mario Kart World 1.0.0's, 327680 its 1.8.0's).
 
 ## F3 — Shaders
 

@@ -10,9 +10,9 @@
 typedef struct { const char *name; uint64_t entries; } RtInitCount;
 
 typedef struct {
-    int number;                // RtGame.version: 100, 180, 190
-    const char *display;       // as the game shows it (nn::oe::GetDisplayVersion): "1.0.0"
-    // main offsets
+    int number;                // RtGame.version: 1 (the base game), 327680
+    const char *display;       // as the port names it: "base", "327680"
+    // main offsets (nvn_ret: nvn_module's)
     uint64_t nvn_ret;          // return address of the first nvnBootstrapLoader call (boot.c checkpoint)
     uint64_t zstd_multiframe;  // ZSTD_decompressMultiFrame (ov_zstd.c, patch set zstd)
     uint64_t zstd_stream;      // the loads' stream function (stream, src, size, ddict)

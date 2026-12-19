@@ -1,6 +1,6 @@
-// NVN2 nvnDeviceGetInteger answers of MKW 1.0.0's driver (tools/gpu/gen_nvn2_devinfo.py; do not edit).
+// NVN2 nvnDeviceGetInteger answers of Mario Tennis Fever (base and 327680)'s driver (tools/gpu/gen_nvn2_devinfo.py; do not edit).
     [0x00] = 231,
-    [0x01] = 16,
+    [0x01] = 30,
     [0x02] = 14,
     [0x03] = 65536,
     [0x04] = 256,
@@ -47,7 +47,7 @@
     [0x2d] = 2048,   // device field (add x8, x19, #0x44): NVN1 value
     [0x2e] = 201,
     [0x2f] = 201,
-    [0x30] = 11,
+    [0x30] = 17,
     [0x31] = 0,
     [0x32] = 1,
     [0x33] = 8,
@@ -126,10 +126,10 @@
     [0x7c] = 64,
     [0x7d] = 0,   // device field (ldr w8, [x19, #0xb8]): NVN1 value
     [0x7e] = 1,
-    [0x7f] = 65535,
+    [0x7f] = 2147483647,
     [0x80] = 32,
     [0x81] = 32,
-    [0x82] = 65535,
+    [0x82] = 4194303,
     [0x83] = 512,
     [0x84] = 256,
     [0x85] = 32,
@@ -151,14 +151,14 @@
     [0x95] = 24576,
     [0x96] = 0,
     [0x97] = 256,
-    [0x98] = 131072,
+    [0x98] = 262144,
     [0x99] = 0,   // device field (ldr w0, [x19, #0x118]): NVN1 value
     [0x9a] = 0,   // device field (ldr x8, [x19, #0x9f0]): NVN1 value
     [0x9b] = 0,
     [0x9c] = 201,
-    [0x9d] = 11,
+    [0x9d] = 14,
     [0x9e] = 201,
-    [0x9f] = 11,
+    [0x9f] = 17,
     [0xa0] = 163840,
     [0xa1] = 8,
     [0xa2] = 4,
