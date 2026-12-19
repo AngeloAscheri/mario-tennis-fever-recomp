@@ -35,7 +35,7 @@
 #define FRAMES (2 * VK_FG_MAX)   // slots made: frame generation blits VK_FG_MAX at once, and reusing a slot waits for
                                  // its fence (the present thread holding the replay's drain)
 #define MAX_IMAGES 16
-#define VSYNC_NS 1000000000ull
+#define VSYNC_NS (1000000000ull / GAME_TICK_HZ)   // one vsync tick of the console's 60 Hz
 
 // ---- queue lock
 // Taking it sends the parts waiting for the submit thread first (vk_sync.c, MTF_SUBMIT_THREAD): what the taker submits
