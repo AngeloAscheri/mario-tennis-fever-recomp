@@ -29,12 +29,6 @@
 
 static uint64_t U(const void *p) { return (uint64_t)(uintptr_t)p; }
 
-static uint64_t sdk(const char *name) {
-    uint64_t a = ldr_symbol(name);
-    if (!a) rt_fatal("probe-services: the SDK exports no %s", name);
-    return a;
-}
-
 enum { SOCK_ENETDOWN = 50, SOCK_EAI_FAIL = 4 };
 
 // ---- nifm, friends, ldn, nsd, socket: every call with writable guest buffers in x0..x7, its result against the table
@@ -147,21 +141,7 @@ static void probe_system_more(void) {
     CALL("time::GetDeviceLocationName", U(loc));
     CHECK(loc[0] && memchr(loc, 0, 0x24), "GetDeviceLocationName: not a NUL-terminated name");
     CHECK(CALL("time::LoadTimeZoneRule", U(ovp_alloc(0x4000)), U(loc)) == 0, "LoadTimeZoneRule");
-    // the network clock correction task: the SDK's constructor, its finish event made by the SDK's CreateSystemEvent
-    // where Initialize would (GetFinishEvent: the task + 8; Initialize itself connects to the ntc service, which the
-    // runtime does not serve), then StartTask signals it
-    Cpu *gc = ovp_cpu();
-    uint64_t task = U(ovp_alloc(0x400));
-    rt_call(gc, sdk("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTaskC1Ev"), 1, task);
-    uint64_t ev = rt_call(gc, sdk("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTask14GetFinishEventEv"), 1, task);
-    rt_call(gc, sdk("_ZN2nn2os17CreateSystemEventEPNS0_15SystemEventTypeENS0_14EventClearModeEb"), 3, ev, 0, 0);
-    uint64_t try_wait = sdk("_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE");
-    int before = (uint8_t)rt_call(gc, try_wait, 1, ev);
-    uint32_t started = (uint32_t)CALL("time::AsyncEnsureNetworkClockAvailabilityTask::StartTask", task);
-    int after = (uint8_t)rt_call(gc, try_wait, 1, ev);
-    CHECK(!before && started == 0 && after, "clock correction task: finish event %d -> %d, StartTask %#x", before, after,
-          started);
-    CHECK(CALL("time::AsyncEnsureNetworkClockAvailabilityTask::GetResult", task) == 0, "clock correction task result");
+    // the network clock task: ov_tennis_probe.c, as Tennis drives it (its own Initialize and finish event)
 
     uint8_t *touch = ovp_alloc(0x400);
     CALL("hid::InitializeTouchScreen", 0);
@@ -267,6 +247,9 @@ static void probe_codec(void) {
           "InitializeVp9Decoder with a work buffer");
     CHECK(CALL("codec::InitializeVp9Decoder", dec2, 0, 0, W, H, 2, 0, 0) == 0, "InitializeVp9Decoder");
     CHECK(CALL("codec::FinalizeVp9Decoder", dec2) == 0, "FinalizeVp9Decoder of the second decoder");
+    // Tennis's overload with one size (ov_tennis_list.h)
+    CHECK(CALL("codec::InitializeVp9Decoder(one size)", dec2, 0, W, H, 2, 0, 0) == 0 &&
+          CALL("codec::FinalizeVp9Decoder", dec2) == 0, "InitializeVp9Decoder with one size");
     for (int i = 0; i < 2; i++)
         CHECK(CALL("codec::RegisterVp9DecoderBuffer", dec, (uint64_t)i, pools[i], 0) == 0, "RegisterVp9DecoderBuffer %d", i);
     CHECK(CALL("codec::StartVp9Decoder", dec) == 0, "StartVp9Decoder");
@@ -298,6 +281,8 @@ static void probe_codec(void) {
         ahead[0] = handle[0], ahead[1] = handle[1] + 1000;
         CHECK((CALL("syncpt::sdk::TryWaitSyncPoint", U(handle)) & 1) && !(CALL("syncpt::sdk::TryWaitSyncPoint", U(ahead)) & 1),
               "frame %d: TryWaitSyncPoint", k);
+        CHECK((CALL("gs::TryWaitNativeSync", U(handle)) & 1) && !(CALL("gs::TryWaitNativeSync", U(ahead)) & 1),
+              "frame %d: gs::TryWaitNativeSync (Tennis)", k);
         uint16_t *dims = ovp_alloc(16);
         int64_t *pts = ovp_alloc(16);
         uint8_t *eos_out = ovp_alloc(16);
@@ -307,12 +292,30 @@ static void probe_codec(void) {
                                           U(eos_out), dec}, 0, props_stack, 1);
         CHECK(dims[0] == W && dims[1] == H && *pts == 1000 * k && *eos_out == eos,
               "frame %d properties: %ux%u pts %lld eos %u", k, dims[0], dims[1], (long long)*pts, *eos_out);
+        memset(dims, 0, 8), *pts = -1, *eos_out = 2;   // Tennis's overload, no colour space
+        CALL("codec::GetVp9DecoderOutputBufferProperties(no color space)", U(dims), U(dims + 1), U(dims + 2), U(dims + 3),
+             U(pts), U(eos_out), dec, *slot);
+        CHECK(dims[0] == W && dims[1] == H && *pts == 1000 * k && *eos_out == eos,
+              "frame %d properties without colour space: %ux%u pts %lld eos %u", k, dims[0], dims[1], (long long)*pts,
+              *eos_out);
         const uint64_t read_stack[4] = {W * H, U(chroma), W, W * H / 2};
         CHECK(ovp_call_full("codec::ReadDecoderOutputImageNv12", (const uint64_t[8]){pools[*slot], 0, 0, 0, W, H, U(luma), W},
                             0, read_stack, 4) == 0, "ReadDecoderOutputImageNv12 %d", k);
         int want = 40 + 60 * (eos ? FRAMES - 1 : k), y = mean(luma, W * H), c = mean(chroma, W * H / 2);
         int ok = abs(y - want) <= 4 && abs(c - 128) <= 4;
         CHECK(ok, "frame %d: mean luma %d (want %d), chroma %d", k, y, want, c);
+        // Tennis's movie library reads RGBA (BT.709 limited range): a grey frame is grey, (Y - 16) * 255 / 219
+        uint8_t *rgba = ovp_alloc(W * H * 4);
+        const uint64_t rgba_stack[1] = {(uint64_t)W * H * 4};
+        CHECK(ovp_call_full("codec::ReadDecoderOutputImageRgba", (const uint64_t[8]){pools[*slot], 0, 0, 0, W, H, U(rgba),
+                                                                                    (uint64_t)W * 4}, 0, rgba_stack, 1) == 0,
+              "ReadDecoderOutputImageRgba %d", k);
+        int grey = (want - 16) * 298 / 256, sum[4] = {0};
+        for (int i = 0; i < W * H; i++)
+            for (int j = 0; j < 4; j++) sum[j] += rgba[4 * i + j];
+        for (int j = 0; j < 3; j++)
+            CHECK(abs(sum[j] / (W * H) - grey) <= 6, "frame %d RGBA channel %d: mean %d, want %d", k, j, sum[j] / (W * H), grey);
+        CHECK(sum[3] / (W * H) == 255, "frame %d RGBA alpha %d", k, sum[3] / (W * H));
         good += ok;
         if (k == 0) CHECK(submit(dec, NULL, 0, 1000 * FRAMES, 1) == 0, "Submit the end of stream");
         CHECK(CALL("codec::ReleaseVp9DecoderOutputBuffer", dec, *slot, handle[0], handle[1]) == 0, "Release %d", k);

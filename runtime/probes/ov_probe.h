@@ -15,3 +15,4 @@ void *ovp_alloc(uint64_t n);                         // guest-visible memory
 Cpu *ovp_cpu(void);
 
 void probe_more_services(void);                       // ov_services_probe.c
+void probe_tennis_services(void);                     // ov_tennis_probe.c

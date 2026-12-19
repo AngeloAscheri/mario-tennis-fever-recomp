@@ -171,6 +171,7 @@ static Ov ovs[] = {
     {"nimg.TextureInitialize", "_Z35nvnTextureInitializeFromNativeImageP10NVNtextureP14NVNnativeImage"},
 #define OV(key, name) {key, name},
 #include "ov_services_list.h"
+#include "ov_tennis_list.h"
 #undef OV
 };
 #define NOV ((int)(sizeof ovs / sizeof *ovs))
@@ -190,6 +191,8 @@ static const struct { const char *child, *key, *fatal, *env; } fatals[] = {
     OTHER_CODEC("codec::InitializeH264Decoder"), OTHER_CODEC("codec::InitializeH264Decoder(work)"),
     OTHER_CODEC("codec::InitializeAv1Decoder"), OTHER_CODEC("codec::InitializeAv1Decoder(work)"),
     OTHER_CODEC("codec::InitializeVp8Decoder"), OTHER_CODEC("codec::InitializeVp8Decoder(work)"),
+    OTHER_CODEC("codec::InitializeH264Decoder(one size)"), OTHER_CODEC("codec::InitializeAv1Decoder(one size)"),
+    OTHER_CODEC("codec::InitializeVp8Decoder(one size)"),
 #undef OTHER_CODEC
     {"native-image", "nimg.TextureInitialize", "FATAL: nvn2: TextureInitializeFromNativeImage with an uninitialized"},
 };
@@ -991,8 +994,13 @@ static void probe_fonts(void) {
     CHECK(got == sizeof head && size && size + 8 == (uint64_t)len, "shared font 0: size %llu, file %lld bytes",
           (unsigned long long)size, (long long)len);
     const uint8_t *p = (const uint8_t *)(uintptr_t)addr;
-    CHECK(addr && !memcmp(p - 8, head, sizeof head) && ov_bfttf_size(p - 8, size + 8) == size,
-          "shared font 0: the address is not 8 bytes into the BFTTF file");
+    // mtf-recomp: the header stays as the file has it, the font after it decoded (ov_system.c, as the pl service does):
+    // its first word is the file's third XORed with the header's key, big-endian
+    uint32_t key = ((uint32_t)head[0] << 24 | (uint32_t)head[1] << 16 | (uint32_t)head[2] << 8 | head[3]) ^ 0x7f9a0218u;
+    uint32_t first = ((uint32_t)head[8] << 24 | (uint32_t)head[9] << 16 | (uint32_t)head[10] << 8 | head[11]) ^ key;
+    CHECK(addr && !memcmp(p - 8, head, 8) && p[0] == (uint8_t)(first >> 24) && p[1] == (uint8_t)(first >> 16) &&
+              p[2] == (uint8_t)(first >> 8) && p[3] == (uint8_t)first && ov_bfttf_size(head, size + 8) == size,
+          "shared font 0: the address is not 8 bytes into the BFTTF file, or the font after the header is not decoded");
     CHECK(CALL("pl.GetSharedFontAddress", 0) == addr, "shared font 0: the address changed");
     printf("pl: shared font 0 (Standard) at %#llx, %llu bytes, BFTTF header checked (%s)\n", (unsigned long long)addr,
            (unsigned long long)size, path);
@@ -1048,6 +1056,7 @@ static void probe_main(Cpu *c) {
     probe_hack_gate();
     probe_fonts();
     probe_more_services();
+    probe_tennis_services();
 }
 
 // ---- child processes
@@ -1150,9 +1159,11 @@ int probe_services(void) {
         for (int k = 0; k < NOBS; k++)
             if (!strcmp(observers[k], n)) obs_bound++;
     }
-    for (int k = 0; k < NOV; k++)
-        CHECK(ovs[k].bound, "override %s matches no relocation",
-              ovs[k].name);
+    // mtf-recomp: the overrides taken from mkw-recomp that no Tennis version imports (checked 18/12/2026 against both
+    // versions' main and basic: Opus on hardware, vi's HDR and VRR, MKW's codec and hid overloads, ...) bind nothing;
+    // they are still called here by their override, so a count, not a failure.
+    int unbound = 0;
+    for (int k = 0; k < NOV; k++) unbound += !ovs[k].bound;
     for (int k = 0; k < NOBS; k++) CHECK(hostfn_observer(observers[k]), "observer %s is not linked", observers[k]);
     CHECK(obs_bound == NOBS, "%d of %d observers match a JUMP_SLOT", obs_bound, NOBS);
 
@@ -1174,12 +1185,14 @@ int probe_services(void) {
                      !strcmp(n, "_ZN2nn5audio26CreateAudioRendererManagerEb") ||
                      !strcmp(n, KERN_SYM_INITIALIZE_FIBER) ||
                      !strcmp(n, KERN_SYM_FINALIZE_FIBER) || !strcmp(n, KERN_SYM_SWITCH_TO_FIBER) ||
-                     !strcmp(n, KERN_SYM_GET_CURRENT_FIBER);
+                     !strcmp(n, KERN_SYM_GET_CURRENT_FIBER) ||
+                     !strcmp(n, "_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmi");   // ov_mtf.c: runs at every boot
         others += theirs;
         CHECK(mine || theirs, "override %s is linked but not probed", n);
     }
     printf("bound: %d of %d overrides and %d of %d observers match relocations of the loaded modules (%d overrides of "
-           "another game version)\n", bound, NOV, obs_bound, NOBS, other_version);
+           "another game version; %d probed that this game does not import)\n", bound, NOV, obs_bound, NOBS,
+           other_version, unbound);
 
     bind_addresses();
     hostfn_seal();
