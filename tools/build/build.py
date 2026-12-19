@@ -25,7 +25,7 @@ also builds --dist, being compile flags alone.
 Usage: uv run tools/build/build.py [--target linux|windows] [--gen DIR] [--exefs DIR] [--romfs DIR]
        [--jobs N] [--frame-pointers] [--pgo gen|FILE.profdata] [--dry-run]
 Heavy (all cores, several GB): our runs go through tools/run/job.sh. --gen defaults to the dump's version
-(recomp/versions.py: build/generated, build/generated-180).
+(recomp/versions.py: build/generated-base, build/generated-327680).
 """
 
 import argparse
@@ -75,12 +75,12 @@ import patches  # noqa: E402  (recomp/patches.py: the patch file's hash in patch
 
 
 def gen_modules(gen: Path) -> list[str]:
-    """The modules the generator wrote, in layout order (1.0.0: main, subsdk0, sdk; 1.8.0 adds subsdk1)."""
+    """The modules the generator wrote, in layout order (Mario Tennis Fever: main, basic, sdk)."""
     return [m["name"] for m in json.loads((gen / "layout.json").read_text())]
 
 
 def check_gen(gen: Path, exefs: Path) -> None:
-    """Fail fast when the generated C does not belong to the dump (1.0.0 built with 1.8.0's C or the reverse)."""
+    """Fail fast when the generated C does not belong to the dump (the base game built with 327680's C or the reverse)."""
     v = detect_version(exefs)
     layout = gen / "layout.json"
     if not layout.is_file():
@@ -336,7 +336,7 @@ def module_glue(gen: Path, exefs: Path, library: bool) -> str:
             "#define X(off, rule, bits) {off, rule, bits},", "    RT_PATCH_SLOTS(X)", "#undef X", "};",
             "#else", "#undef RT_PATCH_SLOT_COUNT", "#define RT_PATCH_SLOT_COUNT 0",
             "static const RtPatchSlot *const patch_slots = 0;", "#endif", "",
-            # RtGame.version: recomp/versions.py's number for the dump (100: 1.0.0, 180: 1.8.0)
+            # RtGame.version: recomp/versions.py's number for the dump (1: the base game, 327680: the update)
             "volatile int g_fnprof;", "uint8_t rt_patch_on[RT_MAX_PATCH_SETS];", "",
             "static const RtGame game = {RT_GAME_ABI, RT_GAME_ID, modules, sizeof modules / sizeof *modules,",
             "                            exefs_sha256, sizeof exefs_sha256 / sizeof *exefs_sha256, patch_sets,",
@@ -527,7 +527,7 @@ def windows_host_ninja(text: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--gen", type=Path, default=None,
-                    help="generated C dir (default: the dump's version: build/generated, build/generated-180)")
+                    help="generated C dir (default: the dump's version: build/generated-base, build/generated-327680)")
     ap.add_argument("--target", choices=("linux", "windows"), default="linux")
     ap.add_argument("--arch", choices=tuple(ARCH_FLAGS), default=ARCH, help="Linux: the CPU (default: this machine's)")
     ap.add_argument("--cpu", choices=("v3", "noavx2"), default="v3",

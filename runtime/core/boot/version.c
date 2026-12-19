@@ -14,7 +14,8 @@ static const RtVersion versions[] = {
     {
         .number = 1,   // the base game (title version 0; 0 would read as unset)
         .display = "base",
-        .nvn_module = "basic",   // nvn_ret not measured yet: --boot names the address it sees
+        .nvn_module = "basic",
+        .nvn_ret = 0x2895c,   // the same bl at basic+0x28958 as 327680 (measured 18/12/2026)
         .sdk_name_pool = 0xb9a5aa,
         .sdk_name_offsets = 0xb9f90c,
         .sdk_pointers = 0xe056e0,
