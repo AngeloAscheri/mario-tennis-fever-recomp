@@ -859,6 +859,7 @@ NVN_API(nvnQueuePresentTexture) {
     if (o->magic != NVN_WIN_MAGIC || idx < 0 || idx >= o->ntex || idx >= 4 || !o->tex[idx])
         rt_fatal("nvn: QueuePresentTexture of image %d on window %p", idx, (void *)o);
     o->presents++;
+    frame_update_present();   // game.c: Reflex's end of the frame's simulation
     turbo_poll();
     release_note(o, idx);
     nvn_present_fence_note();   // MTF_TRACE=perf: which frame each blocking SyncWait waits for

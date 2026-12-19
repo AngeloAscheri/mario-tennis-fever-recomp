@@ -2,8 +2,9 @@
 // VK_NV_low_latency2 calls). One application frame is one game present: its id is the number the back end gives that
 // present (vk_backend.c game_frames), the same on the game thread, the replay and the present thread.
 //
-//   game thread, before the game's frame update: the Reflex sleep, then SIMULATION_START (mtf-recomp: no caller yet;
-//     Mario Kart World's came from its frame object's vtable slot, and Tennis's frame update is not found yet);
+//   game thread, before the game's frame update: the Reflex sleep, then SIMULATION_START (mtf-recomp: game.c
+//     host_frame, the engine's per-frame call; the frame's present comes inside it, so SIMULATION_END comes from
+//     nvnQueuePresentTexture, game.c frame_update_present);
 //     after it: SIMULATION_END and RENDERSUBMIT_START (the game records and submits inside its frame update; the
 //     replay turns that into Vulkan work as it comes);
 //   replay thread, once the frame's last submission is recorded (vk_backend.c present_image): RENDERSUBMIT_END;

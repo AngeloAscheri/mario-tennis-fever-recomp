@@ -17,6 +17,7 @@ typedef struct {
     uint64_t zstd_multiframe;  // ZSTD_decompressMultiFrame (ov_zstd.c, patch set zstd)
     uint64_t zstd_stream;      // the loads' stream function (stream, src, size, ddict)
     uint64_t ui_focus_fn;      // a menu button taking the cursor (seqwatch.c, MTF_UI_FOCUS)
+    uint64_t frame_fn;         // mtf-recomp: the engine's per-frame function, a basic offset (game.c host_frame, set frame)
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;
     int sdk_last_index;
@@ -31,3 +32,4 @@ typedef struct {
 const RtVersion *rt_version(void);                 // the row of the game code in use; fatal for a version not listed
 const char *rt_version_name(void);                // its display name for the menus, "unknown" when not listed
 uint64_t rt_main_addr(uint64_t main_offset);       // main's base + offset, 0 for an offset of 0
+uint64_t rt_module_addr(const char *module, uint64_t offset);   // the same for a module by name, 0 if not loaded

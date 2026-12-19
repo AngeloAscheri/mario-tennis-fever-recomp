@@ -527,3 +527,14 @@ Projects we read or take code from. Code only from MIT-compatible ones (CONTRIBU
 | [LAS Recomp](https://github.com/peiikai/LASRecomp) | MIT | The original lifter. |
 | [DKB Recomp](https://github.com/Lucas-blip-png/dkb-pc-recomp) | GPL-3.0 (as a whole) | Switch 2 research and notes. Ideas only. |
 | [Switchbrew](https://switchbrew.org) | wiki | NSO/NRO/NRR formats, SVCs, services. |
+
+### The game's frame (18/12/2026)
+
+Tennis does not pick its present interval frame by frame as Mario Kart World does: it sets it once when it makes its
+window and never calls nvnWindowSetPresentInterval in a match. Every present comes from one thread whose entry
+(update 327680: basic+0x11fa810) starts the game with basic+0x1233e00(2) and then loops on `mov w0, #2; bl
+basic+0xb6c240; b` (the bl at basic+0x11fa804; base game: basic+0x1186b84 to basic+0xb2d840). That call updates,
+draws and presents one frame. The patch set `frame` sends its bl to the runtime (game.c host_frame), which marks the
+frame for NVIDIA Reflex and AMD Anti-Lag 2 and calls it. What the argument 2 means is not known. A frame rate setting
+would need more than this hook: if the game steps its logic once per call (not checked), a slower interval slows the
+match.

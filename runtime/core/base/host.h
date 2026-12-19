@@ -393,6 +393,7 @@ int rt_knob(const char *name, const char *def);
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
 void frame_step_present(uint64_t display_ns, int interval); // nvnQueuePresentTexture: the frame's display time and
                                                            // present interval (vsync ticks of 1/60 s)
+void frame_update_present(void);    // nvnQueuePresentTexture: Reflex's end of the frame's simulation (game.c, set frame)
 int frame_present_interval(void);   // the interval of the game's last present (1-8), any thread: frame generation's rate
 int probe_discord(void);                                   // discord_probe.c: Rich Presence against the local Discord
 int probe_dsu(void);                                       // dsu_probe.c: the DSU motion client against a fake server

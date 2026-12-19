@@ -7,8 +7,7 @@
 //
 // The patch page is the first 4 KiB page after main's image, inside the module window memory.c reserved: replacement
 // code reaches it with one adrp, as MacNativeGames' data page after main (games/totk/runtime/game_patches.c). Its
-// layout belongs to the sets that use it: ov_zstd.c's host function at 0xff0 and 0xfe0.
-// Tennis's tables (recomp/patches-mtf-*.txt) have no sets yet: the first will be its spin waits (docs/roadmap.md).
+// layout belongs to the sets that use it: ov_zstd.c's host functions at 0xff0 and 0xfe0, game.c's frame at 0xfa0.
 // Probe modes never call rt_patches_init: every set stays off.
 #include "cfg.h"
 #include "platform/platform.h"
@@ -38,10 +37,13 @@ void rt_patches_init(void) {
 }
 
 void zstd_patch_hosts(uint64_t page);   // ov_zstd.c
+void frame_patch_host(uint64_t page);   // game.c, set frame
 
 void rt_patch_hosts(void) {
     const RtGame *g = rt_game();
-    if (g->npatch_sets) zstd_patch_hosts(g->patch_page);
+    if (!g->npatch_sets) return;
+    zstd_patch_hosts(g->patch_page);
+    frame_patch_host(g->patch_page);
 }
 
 void rt_patch_switch(int set, int on) {
