@@ -662,10 +662,16 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     // an imported pool: the game's writes into pools are shader stores, which --probe-vkmem's frozen-import copies do
     // not cover. Frozen only after the first-use copy took the pool's bytes, as an idle region is; pool_init's mem_thaw
     // holds the region writable for FRZ_HOLD_MS (5 s) first.
+    // In shadow mode (the default without NVIDIA's driver, vk_mem_log.c) the pool is a host-visible copy, not an import:
+    // its write-back is a CPU copy from the shadow, which thaws the region as any CPU write must (vk_mem_wback.c
+    // merge_back). The frozen part checks imports only (mtf-recomp, 18/12/2026: RADV failed here at every run).
+    const int freeze = !vk_mem_shadow_on();
     uint64_t fr = a & ~0x1fffffull, t0 = plat_now_ms();
-    while (!mem_freeze(fr) && plat_now_ms() - t0 < 6000) plat_sleep_ms(20);
-    CHECK(mem_frozen(fr), "the mirror pool's region at %#llx could not be frozen in %llu ms", (unsigned long long)fr,
-          (unsigned long long)(plat_now_ms() - t0));
+    if (freeze) {
+        while (!mem_freeze(fr) && plat_now_ms() - t0 < 6000) plat_sleep_ms(20);
+        CHECK(mem_frozen(fr), "the mirror pool's region at %#llx could not be frozen in %llu ms", (unsigned long long)fr,
+              (unsigned long long)(plat_now_ms() - t0));
+    }
     // 1: B2B in the mirror after its first-use copy, and a fill; both written back.
     uint8_t *p = put(stream, OP_BEGIN, NULL, 0);
     const p_copy_b2b c1 = {a, a + 0x1000, 4096};
@@ -673,9 +679,11 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     p = put(p, OP_COPY_B2B, &c1, sizeof c1);
     p = put(p, OP_CLEAR_BUF, &f1, sizeof f1);
     CHECK(xf_submit(b, stream, p), "fence_wait of the first mirror submission timed out");
-    CHECK(mem_frozen(fr), "the first submission's write-back thawed the frozen region");
-    printf("probe-vkexec: the fence's write-back stored into a frozen imported region (frozen after %llu ms)\n",
-           (unsigned long long)(plat_now_ms() - t0));
+    if (freeze) {
+        CHECK(mem_frozen(fr), "the first submission's write-back thawed the frozen region");
+        printf("probe-vkexec: the fence's write-back stored into a frozen imported region (frozen after %llu ms)\n",
+               (unsigned long long)(plat_now_ms() - t0));
+    } else printf("probe-vkexec: shadow mode: the frozen import part skipped (pools are copies, not imports)\n");
     for (int i = 0; i < 4096; i++) CHECK(m[0x1000 + i] == m[i], "mirror B2B byte %d is %02x, expected %02x", i, m[0x1000 + i], m[i]);
     for (int i = 0; i < 0x800; i++) CHECK(m[0x2000 + i] == 0x5a, "mirror fill byte %d is %02x", i, m[0x2000 + i]);
     for (int i = 0x800; i < 0x1000; i++) CHECK(m[0x2000 + i] == 0xEE, "byte %#x past the mirror fill is %02x", i, m[0x2000 + i]);
