@@ -70,15 +70,11 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "ターボ"
 
-#, fuzzy
-#| msgid ""
-#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
 "The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
 "at most 60 frames a second."
-msgstr "メニュー、ムービー、読み込み、レースなど、ゲーム全体が速くなります。F2を押している間、または押すたびに切り替わります。画面表示は最大60フレーム/秒です。"
+msgstr "ゲーム全体が速く動きます：メニュー、ムービー、読み込み、試合。F2を長押しまたは押します。画面は最大で毎秒60フレームを表示します。"
 
 msgctxt "UI_MENU_TURBO_HOLD"
 msgid "Hold F2"
@@ -100,13 +96,9 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "毎回同じランダム"
 
-#, fuzzy
-#| msgid ""
-#| "The game draws the same random numbers in every session: the same title course, the same items. "
-#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
 msgid "The game draws the same random numbers in every session. For testing."
-msgstr "ゲームが毎回同じ乱数を使います。タイトルのコースもアイテムも同じになります。テスト用です。"
+msgstr "毎回のセッションで同じ乱数を使います。テスト用です。"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
 msgid "Freeze keys"
@@ -1020,13 +1012,10 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "スティックのデッドゾーン"
 
-#, fuzzy
-#| msgid ""
-#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
 "How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
-msgstr "スティックを倒したと判定されるまでの量。スティックを離してもカートが動く場合は上げてください。"
+msgstr "スティックを倒したと見なされるまでの角度です。スティックを離しているのに選手が動くなら上げてください。"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
 msgid "Button icons"
@@ -1795,11 +1784,9 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "インポート"
 
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
 msgid "Game files ready"
-msgstr "ゲームファイルの準備完了（バージョン 1.0.0/1.8.0）"
+msgstr "ゲームファイルの準備完了"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1828,19 +1815,14 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "新しいGPUメモリをゼロ埋め"
 
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-#| "game code on this computer and translates the shaders."
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
 "The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
 "or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
 "version, builds the game code on this computer and translates the shaders."
 msgstr ""
-"このポートにゲーム本体は含まれていません。お持ちのSwitch 2からダンプしたMario Kart World "
-"1.0.0/1.8.0/1.9.0（exefsとromfsフォルダー）が必要です。準備では、バージョンの確認、このコンピューター上でのゲームコードのビルド、シェーダーの変換を行います。"
+"ゲームはこのポートに含まれていません：本体から吸い出した自分の『マリオテニス "
+"フィーバー』（基本ゲームまたはアップデート327680）のexefsとromfsフォルダが必要です。セットアップはバージョンを確認し、このコンピューターでゲームコードをビルドし、シェーダーを変換します。"
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2300,14 +2282,11 @@ msgid "%s is encrypted: the game's exefs must be decrypted"
 msgstr "%sは暗号化されています。ゲームのexefsは復号されている必要があります"
 
 #. %s: the build id of the player's exefs/main (hexadecimal).
-#, fuzzy
-#| msgid ""
-#| "the game is not Mario Kart World 1.0.0 or 1.8.0 (build id %s): only those versions are supported"
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
 "the game is not Mario Tennis Fever's base game or update 327680 (build id %s): only those "
 "versions are supported"
-msgstr "Mario Kart World 1.0.0/1.8.0ではありません（build id %s）。対応しているのは1.0.0/1.8.0のみです"
+msgstr "ゲームは『マリオテニス フィーバー』の基本ゲームでもアップデート327680でもありません（ビルドID %s）：対応しているのはこれらのバージョンだけです"
 
 #. %s: how many files the player's RomFS has.
 msgctxt "UI_SETUP_ERR_ROMFS"
@@ -3892,3 +3871,19 @@ msgid ""
 "The first start and the first start after a driver update build the graphics; later starts are "
 "faster. Closing the window is safe."
 msgstr "初回起動時およびドライバー更新後の初回起動時にグラフィックスを構築します。次回以降は速くなります。ウィンドウを閉じても安全です。"
+
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "読み込み中..."
+
+msgctxt "UI_MENU_FIX_ZERO_DESC"
+msgid "New GPU memory pools start zero-filled, as Switch memory does."
+msgstr "Switchのメモリと同じく、新しいGPUメモリプールをゼロで埋めた状態から始めます。"
+
+msgctxt "UI_MENU_MEMORY_MIRROR"
+msgid "Mirror"
+msgstr "ミラー"
+
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "そのフォルダーはすでにこのプレイヤーのセーブデータです"

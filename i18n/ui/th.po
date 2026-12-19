@@ -70,16 +70,12 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "เทอร์โบ"
 
-#, fuzzy
-#| msgid ""
-#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
 "The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
 "at most 60 frames a second."
 msgstr ""
-"ทั้งเกมทำงานเร็วขึ้น: เมนู ภาพยนตร์ การโหลด และการแข่ง กดค้างหรือกด F2 หน้าจอแสดงสูงสุด 60 "
+"ทั้งเกมทำงานเร็วขึ้น: เมนู วิดีโอ การโหลด และการแข่งขัน กดค้างหรือกด F2 หน้าจอแสดงได้สูงสุด 60 "
 "เฟรมต่อวินาที"
 
 msgctxt "UI_MENU_TURBO_HOLD"
@@ -102,13 +98,9 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "สุ่มเหมือนเดิมทุกครั้ง"
 
-#, fuzzy
-#| msgid ""
-#| "The game draws the same random numbers in every session: the same title course, the same items. "
-#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
 msgid "The game draws the same random numbers in every session. For testing."
-msgstr "เกมสุ่มตัวเลขชุดเดิมในทุกเซสชัน: สนามหน้าไตเติลเดิม ไอเทมเดิม สำหรับการทดสอบ"
+msgstr "เกมสุ่มตัวเลขชุดเดิมทุกครั้งที่เล่น สำหรับการทดสอบ"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
 msgid "Freeze keys"
@@ -1072,13 +1064,10 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "โซนเดดของสติ๊ก"
 
-#, fuzzy
-#| msgid ""
-#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
 "How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
-msgstr "ต้องเอียงสติ๊กแค่ไหนจึงนับ เพิ่มค่านี้ถ้าคาร์ทไถลทั้งที่ปล่อยสติ๊ก"
+msgstr "ต้องเอียงก้านควบคุมมากแค่ไหนจึงจะนับ เพิ่มค่านี้หากผู้เล่นของคุณขยับเองเมื่อปล่อยก้านควบคุม"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
 msgid "Button icons"
@@ -1863,11 +1852,9 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "นำเข้า"
 
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
 msgid "Game files ready"
-msgstr "ไฟล์เกมพร้อมแล้ว (เวอร์ชัน 1.0.0 หรือ 1.8.0)"
+msgstr "ไฟล์เกมพร้อมแล้ว"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1899,20 +1886,15 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "ล้างหน่วยความจำ GPU ใหม่เป็นศูนย์"
 
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-#| "game code on this computer and translates the shaders."
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
 "The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
 "or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
 "version, builds the game code on this computer and translates the shaders."
 msgstr ""
-"เกมไม่ได้มาพร้อมพอร์ต: ต้องใช้สำเนา Mario Kart World 1.0.0, 1.8.0 หรือ 1.9.0 ของคุณเอง "
-"ที่ดัมพ์จากคอนโซลของคุณ (โฟลเดอร์ exefs และ romfs) การตั้งค่าจะตรวจเวอร์ชัน "
-"สร้างโค้ดเกมบนคอมพิวเตอร์เครื่องนี้ และแปลเชเดอร์"
+"พอร์ตนี้ไม่มีตัวเกมมาด้วย: ต้องใช้สำเนา Mario Tennis Fever ของคุณเอง (เกมหลักหรืออัปเดต 327680) "
+"ที่ดึงจากเครื่องของคุณ (โฟลเดอร์ exefs และ romfs) การตั้งค่าจะตรวจสอบเวอร์ชัน "
+"สร้างโค้ดเกมบนคอมพิวเตอร์เครื่องนี้ และแปลงเชดเดอร์"
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2379,14 +2361,13 @@ msgid "%s is encrypted: the game's exefs must be decrypted"
 msgstr "%s ถูกเข้ารหัส: ต้องถอดรหัส exefs ของเกม"
 
 #. %s: the build id of the player's exefs/main (hexadecimal).
-#, fuzzy
-#| msgid ""
-#| "the game is not Mario Kart World 1.0.0 or 1.8.0 (build id %s): only those versions are supported"
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
 "the game is not Mario Tennis Fever's base game or update 327680 (build id %s): only those "
 "versions are supported"
-msgstr "เกมไม่ใช่ Mario Kart World 1.0.0 หรือ 1.8.0 (build id %s): รองรับเฉพาะเวอร์ชันเหล่านั้น"
+msgstr ""
+"เกมนี้ไม่ใช่เกมหลักของ Mario Tennis Fever หรืออัปเดต 327680 (build id %s): "
+"รองรับเฉพาะเวอร์ชันเหล่านั้น"
 
 #. %s: how many files the player's RomFS has.
 msgctxt "UI_SETUP_ERR_ROMFS"
@@ -4004,3 +3985,19 @@ msgid ""
 msgstr ""
 "การเปิดเกมครั้งแรกและครั้งแรกหลังอัปเดตไดรเวอร์จะสร้างข้อมูลกราฟิก การเปิดครั้งถัดไปจะเร็วขึ้น "
 "ปิดหน้าต่างได้อย่างปลอดภัย"
+
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "กำลังโหลด..."
+
+msgctxt "UI_MENU_FIX_ZERO_DESC"
+msgid "New GPU memory pools start zero-filled, as Switch memory does."
+msgstr "พูลหน่วยความจำ GPU ใหม่เริ่มด้วยค่าศูนย์ เหมือนหน่วยความจำของ Switch"
+
+msgctxt "UI_MENU_MEMORY_MIRROR"
+msgid "Mirror"
+msgstr "มิเรอร์"
+
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "โฟลเดอร์นั้นเป็นเซฟของผู้เล่นนี้อยู่แล้ว"

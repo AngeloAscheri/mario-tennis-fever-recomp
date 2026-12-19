@@ -72,17 +72,13 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"
 
-#, fuzzy
-#| msgid ""
-#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
 "The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
 "at most 60 frames a second."
 msgstr ""
-"Seluruh game berjalan lebih cepat: menu, film, pemuatan, dan balapan. Tahan atau tekan F2. Layar "
-"menampilkan maksimal 60 frame per detik."
+"Seluruh game berjalan lebih cepat: menu, video, pemuatan, dan pertandingan. Tahan atau tekan F2. "
+"Layar menampilkan paling banyak 60 bingkai per detik."
 
 msgctxt "UI_MENU_TURBO_HOLD"
 msgid "Hold F2"
@@ -104,15 +100,9 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "Keacakan yang sama setiap kali"
 
-#, fuzzy
-#| msgid ""
-#| "The game draws the same random numbers in every session: the same title course, the same items. "
-#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
 msgid "The game draws the same random numbers in every session. For testing."
-msgstr ""
-"Game mengundi angka acak yang sama di setiap sesi: lintasan judul dan item yang sama. Untuk "
-"pengujian."
+msgstr "Game mengambil angka acak yang sama di setiap sesi. Untuk pengujian."
 
 msgctxt "UI_MENU_FREEZE_KEYS"
 msgid "Freeze keys"
@@ -277,11 +267,9 @@ msgid "could not save settings"
 msgstr "gagal menyimpan pengaturan"
 
 #. printf format: keep every %... conversion, in the same order.
-#, fuzzy
-#| msgid "MKW Recomp %s, game %s"
 msgctxt "UI_MENU_VERSION"
 msgid "MTF Recomp %s, game %s"
-msgstr "MKW Recomp %s, game %s"
+msgstr "MTF Recomp %s, game %s"
 
 msgctxt "UI_MENU_FULLSCREEN"
 msgid "Fullscreen"
@@ -1100,14 +1088,12 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "Zona mati stik"
 
-#, fuzzy
-#| msgid ""
-#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
 "How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
 msgstr ""
-"Seberapa jauh stik harus dimiringkan agar dihitung. Naikkan jika kart melenceng saat stik dilepas."
+"Seberapa jauh stik harus dimiringkan sebelum dihitung. Naikkan jika pemainmu bergerak saat stik "
+"dilepas."
 
 msgctxt "UI_MENU_BUTTON_ICONS"
 msgid "Button icons"
@@ -1899,11 +1885,9 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "Impor"
 
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0, 1.8.0 or 1.9.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
 msgid "Game files ready"
-msgstr "File game siap (versi 1.0.0, 1.8.0 atau 1.9.0)"
+msgstr "File game siap"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1936,20 +1920,15 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "Nolkan memori GPU baru"
 
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0, 1.8.0 or "
-#| "1.9.0, dumped from your console (the exefs and romfs folders). The setup checks its version, "
-#| "builds the game code on this computer and translates the shaders."
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
 "The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
 "or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
 "version, builds the game code on this computer and translates the shaders."
 msgstr ""
-"Game tidak disertakan dengan port ini: kamu butuh salinan Mario Kart World 1.0.0, 1.8.0 atau "
-"1.9.0 milikmu sendiri, hasil dump dari konsolmu (folder exefs dan romfs). Penyiapan memeriksa "
-"versinya, membangun kode game di komputer ini, dan menerjemahkan shader."
+"Game tidak disertakan dengan port: kamu memerlukan salinan Mario Tennis Fever milikmu sendiri "
+"(game dasar atau pembaruan 327680) yang diambil dari konsolmu (folder exefs dan romfs). Penyiapan "
+"memeriksa versinya, membangun kode game di komputer ini, dan menerjemahkan shader."
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2417,17 +2396,13 @@ msgid "%s is encrypted: the game's exefs must be decrypted"
 msgstr "%s terenkripsi: exefs game harus didekripsi"
 
 #. %s: the build id of the player's exefs/main (hexadecimal).
-#, fuzzy
-#| msgid ""
-#| "the game is not Mario Kart World 1.0.0, 1.8.0 or 1.9.0 (build id %s): only those versions are "
-#| "supported"
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
 "the game is not Mario Tennis Fever's base game or update 327680 (build id %s): only those "
 "versions are supported"
 msgstr ""
-"game ini bukan Mario Kart World 1.0.0, 1.8.0 atau 1.9.0 (build id %s): hanya versi itu yang "
-"didukung"
+"game ini bukan game dasar Mario Tennis Fever atau pembaruan 327680 (build id %s): hanya versi "
+"tersebut yang didukung"
 
 #. %s: how many files the player's RomFS has.
 msgctxt "UI_SETUP_ERR_ROMFS"
@@ -4070,3 +4045,19 @@ msgid ""
 msgstr ""
 "Peluncuran pertama dan peluncuran pertama setelah pembaruan driver membangun grafis; peluncuran "
 "berikutnya lebih cepat. Menutup jendela aman dilakukan."
+
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "Memuat..."
+
+msgctxt "UI_MENU_FIX_ZERO_DESC"
+msgid "New GPU memory pools start zero-filled, as Switch memory does."
+msgstr "Pool memori GPU baru dimulai terisi nol, seperti memori Switch."
+
+msgctxt "UI_MENU_MEMORY_MIRROR"
+msgid "Mirror"
+msgstr "Cermin"
+
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "Folder itu sudah merupakan data simpanan pemain ini"

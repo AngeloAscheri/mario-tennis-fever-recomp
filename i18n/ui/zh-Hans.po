@@ -70,15 +70,11 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "加速"
 
-#, fuzzy
-#| msgid ""
-#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
 "The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
 "at most 60 frames a second."
-msgstr "整个游戏都会加快：菜单、影片、读取和比赛。按住或按下 F2。画面最多每秒显示 60 帧。"
+msgstr "整个游戏运行得更快：菜单、影片、读取和比赛。按住或按下 F2。屏幕每秒最多显示 60 帧。"
 
 msgctxt "UI_MENU_TURBO_HOLD"
 msgid "Hold F2"
@@ -100,13 +96,9 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "每次相同的随机"
 
-#, fuzzy
-#| msgid ""
-#| "The game draws the same random numbers in every session: the same title course, the same items. "
-#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
 msgid "The game draws the same random numbers in every session. For testing."
-msgstr "游戏每次都使用相同的随机数：标题画面的赛道和道具都相同。用于测试。"
+msgstr "游戏在每次运行时抽取相同的随机数。用于测试。"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
 msgid "Freeze keys"
@@ -1002,13 +994,10 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "摇杆死区"
 
-#, fuzzy
-#| msgid ""
-#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
 "How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
-msgstr "摇杆需要倾斜多少才算输入。松开摇杆时卡丁车仍在移动的话请调高。"
+msgstr "摇杆需要倾斜多少才算输入。如果松开摇杆时你的选手仍在移动，请调高。"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
 msgid "Button icons"
@@ -1768,11 +1757,9 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "导入"
 
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0 or 1.8.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
 msgid "Game files ready"
-msgstr "游戏文件已就绪（版本 1.0.0/1.8.0）"
+msgstr "游戏文件已就绪"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1801,19 +1788,13 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "新 GPU 内存清零"
 
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-#| "dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-#| "game code on this computer and translates the shaders."
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
 "The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
 "or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
 "version, builds the game code on this computer and translates the shaders."
 msgstr ""
-"本移植版不附带游戏：需要你自己从主机中转储的 Mario Kart World 1.0.0/1.8.0/1.9.0 副本（exefs 和 romfs "
-"文件夹）。设置过程会检查其版本，在这台电脑上构建游戏代码，并转换着色器。"
+"移植版不包含游戏：需要你自己从主机提取的《马力欧网球 狂热》（基础游戏或更新 327680）的 exefs 和 romfs 文件夹。设置程序会检查版本，在这台电脑上构建游戏代码并转换着色器。"
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2273,14 +2254,11 @@ msgid "%s is encrypted: the game's exefs must be decrypted"
 msgstr "%s 已加密：游戏的 exefs 必须先解密"
 
 #. %s: the build id of the player's exefs/main (hexadecimal).
-#, fuzzy
-#| msgid ""
-#| "the game is not Mario Kart World 1.0.0 or 1.8.0 (build id %s): only those versions are supported"
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
 "the game is not Mario Tennis Fever's base game or update 327680 (build id %s): only those "
 "versions are supported"
-msgstr "游戏不是 Mario Kart World 1.0.0/1.8.0（构建 ID %s）：仅支持 1.0.0/1.8.0"
+msgstr "该游戏不是《马力欧网球 狂热》的基础游戏或更新 327680（构建 ID %s）：仅支持这些版本"
 
 #. %s: how many files the player's RomFS has.
 msgctxt "UI_SETUP_ERR_ROMFS"
@@ -3858,3 +3836,19 @@ msgid ""
 "The first start and the first start after a driver update build the graphics; later starts are "
 "faster. Closing the window is safe."
 msgstr "首次启动以及更新驱动后的首次启动会构建图形数据，之后启动会更快。关闭窗口是安全的。"
+
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "正在加载..."
+
+msgctxt "UI_MENU_FIX_ZERO_DESC"
+msgid "New GPU memory pools start zero-filled, as Switch memory does."
+msgstr "与 Switch 的内存一样，新的 GPU 内存池以全零填充的状态开始。"
+
+msgctxt "UI_MENU_MEMORY_MIRROR"
+msgid "Mirror"
+msgstr "镜像"
+
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "该文件夹已经是这位玩家的存档"

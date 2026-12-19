@@ -72,17 +72,13 @@ msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "टर्बो"
 
-#, fuzzy
-#| msgid ""
-#| "The whole game runs faster: menus, movies, loads and races. Hold or press F2. The screen shows at "
-#| "most 60 frames a second."
 msgctxt "UI_MENU_TURBO_DESC"
 msgid ""
 "The whole game runs faster: menus, movies, loads and matches. Hold or press F2. The screen shows "
 "at most 60 frames a second."
 msgstr ""
-"पूरा गेम तेज़ चलता है: मेन्यू, मूवी, लोडिंग और रेस। F2 दबाए रखें या दबाएँ। स्क्रीन पर अधिकतम 60 "
-"फ़्रेम प्रति सेकंड दिखते हैं।"
+"पूरा गेम तेज़ चलता है: मेनू, वीडियो, लोडिंग और मैच। F2 दबाएँ या दबाए रखें। स्क्रीन प्रति सेकंड "
+"अधिकतम 60 फ़्रेम दिखाती है।"
 
 msgctxt "UI_MENU_TURBO_HOLD"
 msgid "Hold F2"
@@ -104,13 +100,9 @@ msgctxt "UI_MENU_SEED"
 msgid "Same randomness every time"
 msgstr "हर बार वही रैंडमनेस"
 
-#, fuzzy
-#| msgid ""
-#| "The game draws the same random numbers in every session: the same title course, the same items. "
-#| "For testing."
 msgctxt "UI_MENU_SEED_DESC"
 msgid "The game draws the same random numbers in every session. For testing."
-msgstr "गेम हर सेशन में वही रैंडम नंबर चुनता है: वही टाइटल कोर्स, वही आइटम। टेस्टिंग के लिए।"
+msgstr "गेम हर सत्र में वही यादृच्छिक संख्याएँ निकालता है। परीक्षण के लिए।"
 
 msgctxt "UI_MENU_FREEZE_KEYS"
 msgid "Freeze keys"
@@ -272,11 +264,9 @@ msgid "could not save settings"
 msgstr "सेटिंग्स सेव नहीं हो सकीं"
 
 #. printf format: keep every %... conversion, in the same order.
-#, fuzzy
-#| msgid "MKW Recomp %s, game %s"
 msgctxt "UI_MENU_VERSION"
 msgid "MTF Recomp %s, game %s"
-msgstr "MKW Recomp %s, गेम %s"
+msgstr "MTF Recomp %s, गेम %s"
 
 msgctxt "UI_MENU_FULLSCREEN"
 msgid "Fullscreen"
@@ -1094,13 +1084,12 @@ msgctxt "UI_MENU_STICK_DEADZONE"
 msgid "Stick dead zone"
 msgstr "स्टिक डेड ज़ोन"
 
-#, fuzzy
-#| msgid ""
-#| "How far a stick must tilt before it counts. Raise it if the kart drifts with the stick at rest."
 msgctxt "UI_MENU_STICK_DEADZONE_DESC"
 msgid ""
 "How far a stick must tilt before it counts. Raise it if your player moves with the stick at rest."
-msgstr "स्टिक को गिने जाने से पहले कितना झुकना होता है। स्टिक छोड़ने पर कार्ट खिसके तो इसे बढ़ाएँ।"
+msgstr ""
+"स्टिक को कितना झुकाना होगा तब वह गिना जाए। अगर स्टिक छोड़ने पर भी आपका खिलाड़ी हिलता है तो इसे "
+"बढ़ाएँ।"
 
 msgctxt "UI_MENU_BUTTON_ICONS"
 msgid "Button icons"
@@ -1888,11 +1877,9 @@ msgctxt "UI_MENU_MEMORY_IMPORT"
 msgid "Import"
 msgstr "इम्पोर्ट"
 
-#, fuzzy
-#| msgid "Game files ready (version 1.0.0, 1.8.0 or 1.9.0)"
 msgctxt "UI_LAUNCH_FILES_READY"
 msgid "Game files ready"
-msgstr "गेम फ़ाइलें तैयार (संस्करण 1.0.0, 1.8.0 या 1.9.0)"
+msgstr "गेम फ़ाइलें तैयार"
 
 msgctxt "UI_MENU_MEMORY_VERIFY"
 msgid "Verify"
@@ -1923,20 +1910,15 @@ msgctxt "UI_MENU_FIX_ZERO"
 msgid "Zero new GPU memory"
 msgstr "नई GPU मेमोरी शून्य करें"
 
-#, fuzzy
-#| msgid ""
-#| "The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0, 1.8.0 or "
-#| "1.9.0, dumped from your console (the exefs and romfs folders). The setup checks its version, "
-#| "builds the game code on this computer and translates the shaders."
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
 "The game does not come with the port: it needs your own copy of Mario Tennis Fever (the base game "
 "or update 327680), dumped from your console (the exefs and romfs folders). The setup checks its "
 "version, builds the game code on this computer and translates the shaders."
 msgstr ""
-"गेम पोर्ट के साथ नहीं आता: इसके लिए आपकी अपनी मारियो कार्ट वर्ल्ड 1.0.0, 1.8.0 या 1.9.0 की कॉपी "
-"चाहिए, आपके कंसोल से डंप की हुई (exefs और romfs फ़ोल्डर)। सेटअप उसका संस्करण जाँचता है, इसी "
-"कंप्यूटर पर गेम कोड बनाता है और शेडर का अनुवाद करता है।"
+"गेम पोर्ट के साथ नहीं आता: आपको अपने कंसोल से निकाली गई Mario Tennis Fever की अपनी प्रति (मूल गेम "
+"या अपडेट 327680) चाहिए (exefs और romfs फ़ोल्डर)। सेटअप उसका संस्करण जाँचता है, इस कंप्यूटर पर गेम "
+"कोड बनाता है और शेडर बदलता है।"
 
 msgctxt "UI_MENU_BIND_SKIP"
 msgid "Skip repeated binds"
@@ -2404,17 +2386,13 @@ msgid "%s is encrypted: the game's exefs must be decrypted"
 msgstr "%s एन्क्रिप्टेड है: गेम का exefs डिक्रिप्ट होना चाहिए"
 
 #. %s: the build id of the player's exefs/main (hexadecimal).
-#, fuzzy
-#| msgid ""
-#| "the game is not Mario Kart World 1.0.0, 1.8.0 or 1.9.0 (build id %s): only those versions are "
-#| "supported"
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
 "the game is not Mario Tennis Fever's base game or update 327680 (build id %s): only those "
 "versions are supported"
 msgstr ""
-"यह गेम मारियो कार्ट वर्ल्ड 1.0.0, 1.8.0 या 1.9.0 नहीं है (build id %s): केवल वही संस्करण समर्थित "
-"हैं"
+"यह गेम Mario Tennis Fever का मूल गेम या अपडेट 327680 नहीं है (build id %s): केवल यही संस्करण "
+"समर्थित हैं"
 
 #. %s: how many files the player's RomFS has.
 msgctxt "UI_SETUP_ERR_ROMFS"
@@ -4047,3 +4025,19 @@ msgid ""
 msgstr ""
 "पहली बार चलाने और ड्राइवर अपडेट के बाद पहली बार चलाने पर ग्राफ़िक्स तैयार होते हैं; बाद में "
 "शुरुआत तेज़ होती है। विंडो बंद करना सुरक्षित है।"
+
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "लोड हो रहा है..."
+
+msgctxt "UI_MENU_FIX_ZERO_DESC"
+msgid "New GPU memory pools start zero-filled, as Switch memory does."
+msgstr "नए GPU मेमोरी पूल शून्य से भरे शुरू होते हैं, जैसे Switch की मेमोरी।"
+
+msgctxt "UI_MENU_MEMORY_MIRROR"
+msgid "Mirror"
+msgstr "मिरर"
+
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "यह फ़ोल्डर पहले से इस खिलाड़ी का सेव है"

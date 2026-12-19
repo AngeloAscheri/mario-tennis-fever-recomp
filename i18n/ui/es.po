@@ -4060,3 +4060,19 @@ msgid ""
 msgstr ""
 "El primer inicio y el primero tras actualizar el controlador compilan los gráficos; los "
 "siguientes son más rápidos. Cerrar la ventana es seguro."
+
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "Cargando..."
+
+msgctxt "UI_MENU_FIX_ZERO_DESC"
+msgid "New GPU memory pools start zero-filled, as Switch memory does."
+msgstr "Las reservas nuevas de memoria de GPU empiezan a cero, como la memoria de Switch."
+
+msgctxt "UI_MENU_MEMORY_MIRROR"
+msgid "Mirror"
+msgstr "Copia"
+
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "Esa carpeta ya es la partida de este jugador"
