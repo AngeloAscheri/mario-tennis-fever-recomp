@@ -1,3 +1,29 @@
 # Patch table of Mario Tennis Fever, base game (title version 0).
-# Format: recomp/patches.py. Empty for now: the spin waits are the first thing to fill in
-# (roadmap F0, "spin waits"), found the same way mkw-recomp finds its own (tools/cpu/spin_waits.py there).
+# Format: recomp/patches.py. Spin waits from tools/cpu/spin_waits.py --exefs build/modules-base (18/12/2026).
+# main: 6 spin waits
+spin main 64a0 64ac   # 4 instructions; loads
+spin main 6608 6610   # 3 instructions; loads
+spin main 8322c 83240   # 6 instructions; loads
+spin main 84c80 84c8c   # 4 instructions; loads
+spin main 86b18 86b34 86b40   # 11 instructions; loads
+spin main 86fd4 86fe0   # 4 instructions; loads
+# basic: 13 spin waits
+spin basic 1526c0 1526d8   # 7 instructions; loads
+spin basic 1eb52c 1eb560   # 13 instructions; loads
+spin basic 1f412c 1f4130   # 2 instructions; loads
+spin basic 2a9b48 2a9bfc   # 19 instructions; stc
+spin basic 2c45e8 2c460c   # 10 instructions; loads
+spin basic 77b5cc 77b5d4   # 3 instructions; loads
+spin basic 7f7984 7f79e4   # 9 instructions; loads
+spin basic 8060ec 806144   # 14 instructions; loads
+spin basic 82a9c0 82a9cc   # 4 instructions; loads
+spin basic 83e280 83e290   # 5 instructions; loads
+spin basic 9e8ca8 9e8cbc   # 6 instructions; loads
+spin basic c63d00 c63d04   # 2 instructions; loads
+spin basic 1104530 1104574 1104594   # 15 instructions; loads
+# sdk: 5 spin waits
+spin sdk 24b06c 24b074   # 3 instructions; loads
+spin sdk 24b0ec 24b0f0   # 2 instructions; loads
+spin sdk 2f7524 2f7538   # 6 instructions; loads
+spin sdk 556c04 556c24   # 9 instructions; loads
+spin sdk 686e40 686fa4   # 32 instructions; loads

@@ -9,7 +9,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] `main`, `basic` and `sdk` lift with 0 unsupported instructions (both versions).
 - [x] Differential test of the lifter's ARMv8.1-8.3 classes against Unicorn (`tools/cpu/lift_diff.py`, 2000 of 2000, in CI).
 - [x] The same over every instruction shape of the game's code (`tools/cpu/lift_game_diff.py`, local, needs the dump): 1,541 of 1,542 agree, the last is `stg`, which Unicorn does not run.
-- [ ] [#5](../../../issues/5) Spin waits: find them with mkw-recomp's `tools/cpu/spin_waits.py` and fill `recomp/patches-mtf-*.txt`.
+- [x] [#5](../../../issues/5) Spin waits: `tools/cpu/spin_waits.py` (mkw-recomp's) fills `recomp/patches-mtf-*.txt`: 24 in
+      each version (main 6, the engine basic 13, sdk 5), lifted through `rt_spin_gate`.
 
 ## F0b — Unpack the engine (the first blocker)
 
