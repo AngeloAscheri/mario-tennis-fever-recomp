@@ -39,30 +39,23 @@ void frame_step_present(uint64_t display_ns, int interval) {
     atomic_fetch_add_explicit(&ticks, (uint64_t)iv, memory_order_relaxed);
 }
 
-// ---- The game's frame (set frame, recomp/patches-mtf-*.txt): the engine's main thread loops on one call per frame,
-// basic+frame_fn (version.c), which updates the game, records and submits its draws and presents. Its bl goes to the
-// patch page + FRAME_HOST, here: NVIDIA Reflex's sleep and SIMULATION_START (vk_reflex_frame.c) and AMD Anti-Lag 2's
-// input stage (vk_antilag.c) before the frame, as mkw-recomp did around Mario Kart World's frame object. The frame's
-// present comes inside it, so Reflex's SIMULATION_END comes from nvnQueuePresentTexture (frame_update_present).
-#define FRAME_HOST 0xfa0   // patch page offset (ov_zstd.c's are 0xfe0 and 0xff0)
+// ---- The game's frame for NVIDIA Reflex (vk_reflex_frame.c) and AMD Anti-Lag 2 (vk_antilag.c). mkw-recomp marked
+// it around Mario Kart World's per-frame virtual. Tennis's engine has no such call: its main thread enters one loop
+// (basic+0xb6c240 in 327680) that never returns, and presents from inside it, on the thread that runs the game
+// (docs/research.md, "The game's frame"). So a frame starts when the game's present returns: the Reflex sleep and
+// SIMULATION_START, and the Anti-Lag 2 input stage, there; the next present marks Reflex's SIMULATION_END.
+static _Atomic int in_frame;   // a frame was started and its present has not marked the simulation's end yet
 
-static _Atomic int in_frame;   // host_frame ran and its present has not marked the simulation's end yet
-
-static void host_frame(Cpu *c) {
-    static uint64_t fn;
-    if (!fn && !(fn = rt_module_addr("basic", rt_version()->frame_fn)))
-        rt_fatal("game: set frame is on, but game version %s has no frame function", rt_version()->display);
-    uint64_t arg = c->x[0];
-    vk_rfx_frame_start(vk_be_next_frame_id());   // the Reflex sleep, then the simulation starts
-    vk_al_frame_start(vk_be_next_frame_id());    // the Anti-Lag 2 input stage, where the driver may wait
-    atomic_store_explicit(&in_frame, 1, memory_order_relaxed);
-    lat_mark("frame start");
-    rt_call(c, fn, 1, arg);
-}
-
-// nvnQueuePresentTexture, before the present: the end of the frame's simulation for Reflex (its submits are done)
+// nvnQueuePresentTexture, before the present: the end of the frame's simulation (its submits are done)
 void frame_update_present(void) {
     if (atomic_exchange_explicit(&in_frame, 0, memory_order_relaxed)) vk_rfx_frame_end();
 }
 
-void frame_patch_host(uint64_t page) { rt_register_host(page + FRAME_HOST, host_frame); }
+// nvnQueuePresentTexture, after it: the next frame starts on the game's thread
+void frame_update_presented(void) {
+    uint64_t id = vk_be_next_frame_id();
+    vk_rfx_frame_start(id);   // the Reflex sleep, then the simulation starts
+    vk_al_frame_start(id);    // the Anti-Lag 2 input stage, where the driver may wait
+    atomic_store_explicit(&in_frame, 1, memory_order_relaxed);
+    lat_mark("frame start");
+}

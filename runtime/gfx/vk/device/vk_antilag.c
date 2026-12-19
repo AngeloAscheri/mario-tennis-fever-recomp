@@ -3,7 +3,7 @@
 // so the game reads the controller as late as the GPU allows:
 //
 //   game thread, before the game's frame update (where Reflex sleeps): the INPUT stage, with the frame's id. The
-//     driver may wait inside this call. mtf-recomp: game.c host_frame, the engine's per-frame call (set frame).
+//     driver may wait inside this call. mtf-recomp: game.c frame_update_presented, when the game's present returns.
 //   present thread, right before the vkQueuePresentKHR of that game frame (vk_backend.c): the PRESENT stage, with the
 //     same id (the id the back end gives the present, as Reflex's markers).
 //
@@ -18,7 +18,7 @@
 // running too (a driver with both), Reflex keeps the frame and this stays off.
 // mtf-recomp, 18/12/2026: through Mesa 26.2.6's layer (ENABLE_LAYER_MESA_ANTI_LAG=1, RADV, RX 6700 XT) the device was
 // lost (VK_ERROR_DEVICE_LOST) in the first frame Anti-Lag 2 applied; with the layer and the setting off, 2 minutes ran
-// clean. A driver that offers the extension itself (Mesa 26.3) is not checked with Tennis yet.
+// clean. With RADV offering it itself (Mesa 26.3.2) three matches ran with it on at 59.6-60 fps, every frame told.
 //
 // The placement of the two stages and reporting no made frame are also what DKB Recomp does (ideas only, GPL-3.0:
 // docs/project/research.md); the calls are VK_AMD_anti_lag's own (Khronos' proposal text).

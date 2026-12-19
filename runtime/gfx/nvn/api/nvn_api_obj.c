@@ -877,4 +877,5 @@ NVN_API(nvnQueuePresentTexture) {
     rt_frame_presented(t, o->presents);
     freeze_present();   // core/hacks/freeze.c: the game waits here while frozen
     nvn2_write_watch_arm();   // MTF_WRITE_WATCH diagnosis
+    frame_update_presented();   // game.c: the next frame starts (Reflex, Anti-Lag 2)
 }

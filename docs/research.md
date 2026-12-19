@@ -533,8 +533,8 @@ Projects we read or take code from. Code only from MIT-compatible ones (CONTRIBU
 Tennis does not pick its present interval frame by frame as Mario Kart World does: it sets it once when it makes its
 window and never calls nvnWindowSetPresentInterval in a match. Every present comes from one thread whose entry
 (update 327680: basic+0x11fa810) starts the game with basic+0x1233e00(2) and then loops on `mov w0, #2; bl
-basic+0xb6c240; b` (the bl at basic+0x11fa804; base game: basic+0x1186b84 to basic+0xb2d840). That call updates,
-draws and presents one frame. The patch set `frame` sends its bl to the runtime (game.c host_frame), which marks the
-frame for NVIDIA Reflex and AMD Anti-Lag 2 and calls it. What the argument 2 means is not known. A frame rate setting
-would need more than this hook: if the game steps its logic once per call (not checked), a slower interval slows the
-match.
+basic+0xb6c240; b` (base game: basic+0xb2d840, called at basic+0x1186b84). That call is not one frame: counted, it
+ran once in 150 s (its first entry at game tick 363) and presents from inside its own loop. Since the same thread runs
+the game and presents, the runtime starts a frame for NVIDIA Reflex and AMD Anti-Lag 2 when the present returns
+(game.c frame_update_presented). What the argument 2 means is not known, nor whether the game steps its logic once per
+present (what a frame rate setting would need to know).
