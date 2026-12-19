@@ -1,0 +1,49 @@
+# MTF_INPUT_SCRIPT: match.txt for the base game: from a new save to the same free match (Mario against Donkey Kong,
+# CPU intermediate, the stadium's grass court). The base game has neither GameShare's screen nor the version 1.1.0
+# news after the tutorial, so the main menu comes one press after the tutorial's last message and everything after
+# it is 390 ticks earlier than match.txt. Needs a profile with no save. Timings measured on the base game (19/12/2026).
+# Intro movie, title screen, the tutorial's first messages
+300 A 6
+360 A 6
+420 A 6
+480 A 6
+540 A 6
+600 A 6
+660 A 6
+720 A 6
+# end the tutorial: "Terminar la sesión de práctica?" -> Sí (saves: nn::fs::CommitSaveData)
+900 PLUS 10
+1000 A 6
+# the tutorial's last message; the main menu follows (no GameShare, no news)
+1100 A 6
+# main menu: Libre, below Historia
+1250 DOWN 6
+1310 A 6
+# rules (singles), court (Estadio, hierba), J1 Mario and its confirmation
+1410 A 6
+1500 A 6
+1590 A 6
+1680 A 6
+# CPU2: from the "Al azar" button up into the grid to Donkey Kong (random would change the programs each run)
+1710 UP 4
+1722 UP 4
+1734 UP 4
+1746 UP 4
+1770 A 6
+# CPU level (Intermedio), racquets, controls, the court's introduction; the match starts near 3100
+1860 A 6
+1950 A 6
+2040 A 6
+2130 A 6
+2220 A 6
+2310 A 6
+2400 A 6
+2490 A 6
+2580 A 6
+2670 A 6
+2760 A 6
+2850 A 6
+2940 A 6
+3030 A 6
+3120 A 6
+3210 A 6

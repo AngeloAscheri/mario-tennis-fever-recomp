@@ -538,3 +538,19 @@ ran once in 150 s (its first entry at game tick 363) and presents from inside it
 the game and presents, the runtime starts a frame for NVIDIA Reflex and AMD Anti-Lag 2 when the present returns
 (game.c frame_update_presented). What the argument 2 means is not known, nor whether the game steps its logic once per
 present (what a frame rate setting would need to know).
+
+### The base game (19/12/2026)
+
+The base game did not boot before e029bd2f: its version row had no nvn_ret. Its first nvnBootstrapLoader is the same
+bl at basic+0x28958 as 327680's. With SPIR-V translated from 327680's RomFS (`build/spirv`) it then drew the tutorial
+court, the story mode's world and every match black: in the tutorial's frame the scene is complete up to the HDR
+buffer, but the pass that tone-maps it into the 8-bit picture has no draw, because one stage of its program (and
+about ten others) has no prepared SPIR-V. The base game ships some programs that differ from 327680's. With its
+own (`tools/shaders/extract.py --romfs <base romfs> --modules build/modules-base --out build/shaders-base`, then
+`translate.py --shaders build/shaders-base --out build/spirv-base --base build/spirv --dumped build/shader-dump`;
+27,925 programs, all valid) and `MTF_SPIRV=build/spirv-base`, the tutorial and the matches draw, and
+`tools/run/scripts/matches-base.txt` plays matches to their end at ~60 fps. A player's setup translates the RomFS
+it is given, so it builds the base game's own. Still open: the programs the game generates at run time come only from
+development runs (`build/shader-dump`, `tools/shaders/collect.py`); the player's setup does not translate them, and
+the base game generates about twenty that 327680's runs never dumped.
+

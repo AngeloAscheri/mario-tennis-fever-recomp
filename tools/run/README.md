@@ -6,5 +6,7 @@
 | `scripts/tutorial.txt` | `MTF_INPUT_SCRIPT`: A every second, from the intro into the tutorial's court (a steady scene for frame dumps near frame 4500) |
 | `scripts/match.txt` | `MTF_INPUT_SCRIPT`: ends the tutorial, then Libre: Mario against Donkey Kong on the stadium's grass court; the match starts near frame 3100 |
 | `scripts/historia.txt` | `MTF_INPUT_SCRIPT`: ends the tutorial, then Historia from the main menu (whose tiles play movies) and the story's first cutscene, a movie too; the menu's transition near frame 1700 |
+| `scripts/matches.txt` | `MTF_INPUT_SCRIPT`: `match.txt`, then serves until frame 60000: each match plays to its end and the next one starts (about 16 minutes); the run before a push of the runtime |
+| `scripts/match-base.txt`, `scripts/matches-base.txt` | The same for the base game, which has no GameShare screen and no version 1.1.0 news after the tutorial (390 ticks earlier from the main menu on; its CPU grid differs, so the rival is not Donkey Kong). The base game needs SPIR-V from its own RomFS (`MTF_SPIRV`, docs/research.md) |
 
-Both start from a new save, which the first run then writes: run them with an empty profile (`boot.py` uses `build/run/profile`; keep a copy of a fresh one and restore it before each run). `MTF_SHOTS=lo-hi:step` saves small screenshots along the way (`MTF_SHOTS_DIR`).
+They all start from a new save, which the first run then writes: run them with an empty profile (`boot.py` uses `build/run/profile`; keep a copy of a fresh one and restore it before each run). `MTF_SHOTS=lo-hi:step` saves small screenshots along the way (`MTF_SHOTS_DIR`).

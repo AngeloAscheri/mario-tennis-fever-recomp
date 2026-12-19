@@ -1,0 +1,12 @@
+# MTF_INPUT_SCRIPT: matches.txt for the base game: match-base.txt's way to the free match, then the same serves
+# 390 ticks earlier (match-base.txt says why). Needs a profile with no save. Timings measured on the base game
+# (19/12/2026).
+include match-base.txt
+# Mario's serve: A tosses the ball (the prompt "Lanzar"), A again while it is up hits it ("Golpear", about 12 to 84
+# ticks after the toss; 40 is near the top). Mario does not move, so Donkey Kong wins the rallies and each match ends
+# 0-7, about 6500 ticks from the first serve to the next match's (three matches in 6 minutes). A pair every 150 ticks
+# serves each time Mario serves and falls back into step after a miss (a toss on the pair's second press loses that
+# ball and the next pair serves). The same presses skip the replays, press through the results and an unlock screen,
+# and pick "Jugar otra vez".
+3410 A 6 every 150 until 60000
+3450 A 6 every 150 until 60000
