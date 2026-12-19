@@ -45,6 +45,15 @@ const RtVersion *rt_version(void) {
     rt_fatal("version: the game code is for game version %d, which this runtime has no addresses for", v);
 }
 
+// The game version's name for the menus ("base", "327680"), without rt_version's fatal stop: "unknown" for a version
+// this runtime has no row for (the menu shows it, the game would not have started).
+const char *rt_version_name(void) {
+    int v = rt_game()->version;
+    for (size_t i = 0; i < sizeof versions / sizeof *versions; i++)
+        if (versions[i].number == v) return versions[i].display;
+    return "unknown";
+}
+
 uint64_t rt_main_addr(uint64_t off) {
     if (!off) return 0;
     for (int i = 0; i < ldr_count(); i++)

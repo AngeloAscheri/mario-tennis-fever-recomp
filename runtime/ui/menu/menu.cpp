@@ -46,7 +46,7 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
 extern const char rt_port_version[];
-int rt_game_version(void);
+const char *rt_version_name(void);   // core/boot/version.c
 int vk_tmp_upscale_sizes(uint32_t *w, uint32_t *h, uint32_t *ow, uint32_t *oh, char *preset, int *dflt);   // gfx/vk/exec/vk_temporal.h
 }
 
@@ -351,10 +351,9 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
                                         ImGuiWindowFlags_NoSavedSettings);
     ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1), "%s", menu_text(UI_MENU_TITLE));
     // the port version and the game update, right-aligned on the title line: what a bug report needs first
-    char game[16], version[96];
-    int gv = rt_game_version();
-    snprintf(game, sizeof game, "%d.%d.%d", gv / 100, gv / 10 % 10, gv % 10);
-    snprintf(version, sizeof version, menu_text(UI_MENU_VERSION), rt_port_version, game);
+    // (mkw-recomp printed Mario Kart World's 180 as 1.8.0; Tennis's numbers are title versions: 327680)
+    char version[96];
+    snprintf(version, sizeof version, menu_text(UI_MENU_VERSION), rt_port_version, rt_version_name());
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize(version).x);
     ImGui::TextDisabled("%s", version);
 

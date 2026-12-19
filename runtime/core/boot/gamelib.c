@@ -100,4 +100,3 @@ int rt_linked_modules(RtModule *out, int max) {
     return n;
 }
 
-int rt_game_version(void) { return rt_game()->version; }

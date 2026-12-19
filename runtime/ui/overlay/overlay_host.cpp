@@ -46,7 +46,7 @@ extern "C" {
 #include "ui_text.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
-int rt_game_version(void);
+const char *rt_version_name(void);   // core/boot/version.c
 int rt_from_start_screen(void); // core/boot/main.c: a start screen started this game (Close game goes back to it)
 }
 
@@ -154,8 +154,7 @@ void Words() {
     t.mods_none = menu_text(UI_MODS_FILTER_NONE);
     t.on = menu_text(UI_MENU_ON);
     t.off = menu_text(UI_MENU_OFF);
-    const int gv = rt_game_version();
-    t.version = pages::lay::fmt(menu_text(UI_MENU_VERSION), rt_port_version, pages::lay::fmt("%d.%d.%d", gv / 100, gv / 10 % 10, gv % 10).c_str());
+    t.version = pages::lay::fmt(menu_text(UI_MENU_VERSION), rt_port_version, rt_version_name());
 }
 
 // A new kit::Ui for the overlay: nothing of the last opening (a list of choices left open, the scroll, the focus).

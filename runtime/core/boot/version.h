@@ -29,4 +29,5 @@ typedef struct {
 } RtVersion;
 
 const RtVersion *rt_version(void);                 // the row of the game code in use; fatal for a version not listed
+const char *rt_version_name(void);                // its display name for the menus, "unknown" when not listed
 uint64_t rt_main_addr(uint64_t main_offset);       // main's base + offset, 0 for an offset of 0

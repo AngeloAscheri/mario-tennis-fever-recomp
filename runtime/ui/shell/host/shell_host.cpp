@@ -264,11 +264,11 @@ int shell_native(void) {
     if (env && *env) {
         if (!strcmp(env, "native")) return 1;
         if (!strcmp(env, "classic")) return 0;
-        fprintf(stderr, "mkw-recomp: MTF_UI=%s is neither native nor classic: mtf.ini's [ui] shell decides\n", env);
+        fprintf(stderr, "mtf-recomp: MTF_UI=%s is neither native nor classic: mtf.ini's [ui] shell decides\n", env);
     }
     const char *shell = cfg_value("MTF_SHELL");
     if (!strcmp(shell, "native")) return 1;
-    if (strcmp(shell, "classic")) fprintf(stderr, "mkw-recomp: shell = %s in mtf.ini is neither native nor classic: classic\n", shell);
+    if (strcmp(shell, "classic")) fprintf(stderr, "mtf-recomp: shell = %s in mtf.ini is neither native nor classic: classic\n", shell);
     return 0;
 }
 
@@ -332,9 +332,9 @@ int shell_run(void) {
     if (!OpenWindow()) {
         if (LaunchWithoutWindow()) return LAUNCHER_PLAY;
         // the game would close with an error about its files or the graphics card, neither the reason
-        fprintf(stderr, "mkw-recomp: %s\n", H.no_window);
+        fprintf(stderr, "mtf-recomp: %s\n", H.no_window);
         SDL_Quit(); // its SIGTERM handler too: the box blocks, and a process stopped from outside must end
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkw-recomp", H.no_window, nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mtf-recomp", H.no_window, nullptr);
         return LAUNCHER_FAILED;
     }
     ImGui::CreateContext();

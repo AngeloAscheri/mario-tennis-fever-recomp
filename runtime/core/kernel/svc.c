@@ -19,7 +19,7 @@
 #define ST_FREE 0u
 #define ST_STACK 0xBu
 #define PERM_RW 3u
-#define PROGRAM_ID 0x0400c3f00006e000ull   // Mario Kart World (main.npdm ACI0)
+#define PROGRAM_ID 0x0400d4201c6ea000ull   // Mario Tennis Fever (main.npdm ACI0, 327680's)
 
 static uint64_t g_svcs_orphan;   // SVCs when c->thread == NULL (tests/host calls)
 void (*volatile svc_test_exit_hook)(unsigned code);
