@@ -3,6 +3,44 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## 0.4.0
+
+The base game, without update 327680, boots and plays now, and the port carries its own names: the `mtf` executable,
+`mtf.ini` and `MTF_*` settings. The intro movie keeps all its frames and both speakers, and the menu shows every text
+in every language.
+
+### Changes
+
+- The base game boots: its first NVN call stopped it ("expected basic+0"). With its own shaders, which the setup
+  translates from its RomFS, it plays free matches at 60 fps.
+- The port's own names instead of the kart game's: the executable, its settings file and settings, the game code
+  library and the logs (`logs/mtf.log`). An installation of 0.3.0 keeps its settings and built game code: they are
+  renamed once. The desktop's sound mixer shows "Mario Tennis Fever".
+- The intro movie no longer stands still or shows blocks of an older picture: the runtime dropped packets the engine
+  sent while the decoder was busy.
+- The intro movie's sound comes out of both speakers, not only the right one.
+- Viewports larger than the GPU allows (the shadow cascades and the grass) are drawn through legal ones, instead of
+  relying on behaviour Vulkan leaves undefined. The setup translates the shaders again.
+- The SDK calls of Tennis that reach a console service on an offline path are answered (directory entry counts, the
+  RomFS mount without a cache, the VP9 decoder's one-size setup, the profanity filter, the network clock task).
+- Reflex and Anti-Lag 2 start each frame at the present, and the 24 spin waits of each version are known to the
+  lifter (#5).
+- The menu texts Tennis changed are translated again in all 24 languages, and four that had no text get one.
+- The last 2 shader programs in the slow switch form are structured too.
+- The kart game's leftovers go: its title music, racing wheel support, camera, cups, save editor, race scripts, frame
+  rate and HUD layouts.
+
+### Tested
+
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV), once for each version from a fresh folder:
+  - update 327680: Easy Setup copied the dump, built the game code and translated and warmed the shaders in 127 s;
+    the game, with the start screen skipped and no save, played free matches for 6 minutes at 59.5-60.0 fps, no fatal
+    error.
+  - the base game: Easy Setup in 119 s; with no save it played the tutorial and free matches for 6 minutes at
+    59.6-60.0 fps, drawn in 3D, no fatal error.
+- `uv run pytest -q` (290 tests), ruff, the content guard and the runtime built with `--werror`.
+
 ## 0.3.0
 
 The setup warms the shaders again, so scenes no longer drop draws the first time they appear, and the start screen

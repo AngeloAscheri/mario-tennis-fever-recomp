@@ -21,8 +21,8 @@ parte propia del juego; lo común a Switch 2 ya lo resolvieron esos proyectos.
 
 ## Estado
 
-**Arranca y llega a la cancha del tutorial a 60 fps**, con sus propios shaders traducidos; falta mucho para que sea
-jugable.
+**El tutorial y los partidos libres se juegan a 60 fps**, con sus propios shaders traducidos; muchas escenas están
+incompletas o se dibujan mal.
 
 - `main` es solo un cargador (`nxboot`). Al arrancar, seis hilos descifran y descomprimen seis trozos de su `.data`
   en un NRO: el motor del juego (`basic.nrs`, 24 MB, unas 61.000 funciones), que pasa a `nn::ro::LoadModule`.
@@ -38,7 +38,7 @@ Desde la 0.2.0, cada [versión](https://github.com/AngeloAscheri/mario-tennis-fe
 dale permiso de ejecución (`chmod +x`) y abrilo. Su pantalla de inicio prepara el juego desde **tu propio volcado**
 (Ficheros del juego → Preparar): comprueba la versión, reconstruye el motor, compila el código del juego en tu
 máquina y traduce los shaders, en unos minutos, dentro de `~/.local/share/mtf-recomp`. Hace falta una GPU con Vulkan
-1.3 y unos 15 GB libres. Todavía no hay paquete para Windows.
+1.3 y unos 15 GB libres. Sirve el juego base o la actualización 327680. Todavía no hay paquete para Windows.
 
 ## Cómo ayudar
 

@@ -32,7 +32,7 @@ needs from us is mostly the game-specific part.
 
 ## Status
 
-**First pixels.** The engine boots, runs at 60 fps and draws its first text with its own shaders, translated to SPIR-V; the rest of the screen is still black. Updated 24 November 2026.
+**Matches play.** The base game and update 327680 boot to the tutorial and play free matches at 60 fps with their own shaders, translated to SPIR-V; many scenes are still incomplete or drawn wrong. Updated 19 December 2026.
 
 | Phase | | State |
 | --- | --- | --- |
@@ -41,16 +41,16 @@ needs from us is mostly the game-specific part.
 | F1 OS | 🚧 | On mkw-recomp's runtime, `build/mtf --boot` passes (876 SVCs, 25 threads): nxboot unpacks the engine in the guest (byte for byte the offline copy), the engine's constructors run, it reads its archive, mounts its save, initializes controllers, rumble, motion and audio. |
 | F2 NVN2 | 🚧 | The device, fonts and command buffers work; 20 s runs end cleanly at 60 fps (1,776 frames in 29.6 s). |
 | F3 Shaders | 🚧 | mkw-recomp's SM86 translator works unchanged on Tennis: the 27 programs of the first minute, dumped at run time, all translate to valid SPIR-V, and the first text appears. |
-| F4 Vulkan | ⏳ | First picture. |
-| F5 Playable | ⏳ | Input, audio, movies, saves. |
+| F4 Vulkan | 🚧 | The court, the players, the crowd, text and icons draw; about 280 programs the engine makes while it runs are not prepared yet, and their draws are missing. |
+| F5 Playable | 🚧 | Controllers, audio and the movies work in the tutorial and free matches; the rest of the game is largely untested. |
 
 ## Install (Linux)
 
 From 0.2.0, each [release](../../releases) has a Linux AppImage (x86-64, glibc 2.31 or newer): `chmod +x` it and run
 it. Its start screen sets the game up from **your own dump** (Game files → Set up): it checks the version, rebuilds the
 engine, builds the game code on your machine and translates the shaders, in a few minutes, into
-`~/.local/share/mtf-recomp`. It needs a Vulkan 1.3 GPU and about 15 GB free. It is early work: the game boots and reaches
-its tutorial court, and much is still missing. No Windows package yet.
+`~/.local/share/mtf-recomp`. It needs a Vulkan 1.3 GPU and about 15 GB free. It is early work: the tutorial and free matches play
+at 60 fps, but many scenes are incomplete or drawn wrong. No Windows package yet.
 
 ### How the engine is found
 
@@ -118,8 +118,8 @@ are not, and code that asks for keys is not accepted.
 
 ## FAQ
 
-**Can I play it?** Not yet. The release's AppImage sets it up from your dump and it boots to the tutorial court, but
-it is far from playable; see the status table.
+**Can I play it?** Partly. The release's AppImage sets it up from your dump; the tutorial and free matches play at 60
+fps, but many scenes are incomplete or drawn wrong, and much of the game is untested.
 
 **Which version?** The base game and update 327680 are known (`recomp/versions.py`). Both share the same `sdk`
 (NintendoSDK 20.5.17). A dump with another build id prints it: please report it.
