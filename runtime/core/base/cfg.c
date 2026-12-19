@@ -107,7 +107,6 @@ static const CfgRow rows[] = {
     S("EFFECTS_VOLUME", "audio", "100", "0..100", LIVE),   // SE_ files and any sound not from a tagged file
     S("VOICE_VOLUME", "audio", "100", "0..100", LIVE),     // Voice_ files: the characters' voices
     S("AUDIO_CHANNELS", "audio", "auto", "auto|2|6", RESTART),
-    S("TITLE_MUSIC", "audio", "original", "original|random", RESTART),   // sdk/fs/romfs_music.c (discussion #790)
     S("BACKGROUND_MUTE", "audio", "0", "0|1", LIVE),
     S("MUTE", "audio", "0", "0|1", LIVE),
     S("MOTION", "input", "1", "0|1", LIVE),
@@ -271,7 +270,6 @@ static const CfgRow rows[] = {
     K("FG_FLIP_THREAD"),
     K("FG_HUDLESS"),
     K("FG_LAMBDA"),
-    K("FG_LOAD"),
     K("FG_LOG_EVERY"),
     K("FG_MAILBOX"),
     K("FG_OCCUPANCY"),
