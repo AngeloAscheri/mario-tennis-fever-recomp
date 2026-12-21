@@ -3,6 +3,36 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## 0.4.1
+
+Every shader program of the game is translated now: 0.4.0's setup missed about 280, so free matches lacked half the
+crowd, the TV cameras, some HUD badges and racket effects. Objects no longer vanish for a whole camera shot when the
+game tests many of them for visibility at once.
+
+### Changes
+
+- The setup finds all 35,045 shader programs of update 327680 (33,050 of the base game), not 28,923: many sat in the
+  game archive inside LZ4, Deflate and `MMMM` wrappers it did not open (#11). The grass programs found there take their
+  tessellation stage from their own control. The setup translates the shaders again.
+- Draws the game makes on the result of an occlusion test are decided by every test still in flight, not only the
+  last 256: at the Academy the game tests about 330 a frame, and the courts behind the first ones were skipped and
+  stayed skipped, drawn as sky. The ball that now and then went missing was likely the same.
+- `MTF_SPIRV_DUMP` notes each program the game creates without prepared SPIR-V and saves the shader binary it comes
+  from, for finding programs the setup misses.
+
+### Tested
+
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV), once for each version from a fresh folder:
+  - update 327680: Easy Setup copied the dump, built the game code and translated and warmed all 35,045 shaders in
+    143 s; the game, with the start screen skipped and no save, played free matches for 6 minutes at 58.3-60.0 fps,
+    no fatal error and no program without SPIR-V.
+  - the base game: Easy Setup in 140 s (33,050 shaders); with no save it played the tutorial and free matches for 6
+    minutes at 59.0-60.0 fps, no fatal error and no program without SPIR-V.
+- From a development build: the Academy's intro camera shots over several retries, Popurrí's special matches (forest,
+  pinball, racket factory, hoop shot) and its Piranha Plant challenge, at about 60 fps.
+- `uv run pytest -q` (293 tests), ruff, the content guard and the runtime built with `--werror`.
+
 ## 0.4.0
 
 The base game, without update 327680, boots and plays now, and the port carries its own names: the `mtf` executable,
