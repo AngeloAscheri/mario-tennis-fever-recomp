@@ -54,14 +54,17 @@ uint64_t nvn2_sdk_proc(const char *name) {
 // Tennis's sdk the 22 nvnProgramBuilder* procs are 2 to 11 instructions with no call, 18/12/2026).
 int nvn2_use_sdk_proc(const char *name) { return !strncmp(name, "nvnProgramBuilder", 17); }
 
-// MTF_SPIRV_DUMP set: who creates a program whose control has bytes 0x18-0x2f at zero, the programs the game generates
-// in partida, and the label the game gives it. The first 16 of each.
+// MTF_SPIRV_DUMP set: who creates a program that has a stage without prepared SPIR-V (one the setup did not translate,
+// or the game generated in play), and the label the game gives it. mtf-recomp: Mario Kart World's generated programs
+// have bytes 0x18-0x2f of their control at zero; the programs Tennis seemed to generate do not (they were in archive
+// wrappers tools/cra.py did not open, 21/12/2026), so the test is the missing SPIR-V itself.
 static int generated_stage(int n, const NVNshaderData *sd) {
-    static const uint8_t zero[0x18];
     const char *dump = cfg_get("MTF_SPIRV_DUMP");
     if (!dump || !*dump || !sd || n < 0 || n > 6) return -1;
     for (int i = 0; i < n; i++)
-        if (sd[i].control && !memcmp((const uint8_t *)sd[i].control + 0x18, zero, sizeof zero)) return i;
+        if (sd[i].control && sd[i].data &&
+            !gfx_shader_has_prepared(sd[i].control, (const uint8_t *)(uintptr_t)sd[i].data))
+            return i;
     return -1;
 }
 
@@ -127,13 +130,72 @@ void nvn2_write_watch_arm(void) {
     if (state) plat_mem_protect(ww_lo & ~0xfffull, ((ww_hi + 0xfff) & ~0xfffull) - (ww_lo & ~0xfffull), PLAT_PROT_READ);
 }
 
+// MTF_SPIRV_DUMP (diagnosis): the BNSH a generated program's control lies in, saved once as <dump>/bnsh-<address>.bin.
+// Searched backwards from the control over committed pages, up to 16 MiB. Without one, the 64 KiB before the control
+// and the rest of its page go to <dump>/near-<control>.bin (the first 16).
+static void dump_container(uint64_t ctl) {
+    enum { MAXC = 512 };
+    static uint64_t lo_of[MAXC], hi_of[MAXC];
+    static volatile int32_t ndone, nraw;
+    const char *dir = cfg_get("MTF_SPIRV_DUMP");
+    int n = __atomic_load_n(&ndone, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < n && i < MAXC; i++)
+        if (ctl >= lo_of[i] && ctl < hi_of[i]) return;
+    char p[1024];
+    plat_file_mkdir_p(dir);   // made at the first draw that misses, after this
+    uint64_t top = ctl & ~0xfffull, floor = top > (16ull << 20) ? top - (16ull << 20) : 0;
+    for (uint64_t page = top; page > floor; page -= 0x1000) {
+        uint64_t end;
+        if (plat_mem_state(page, page + 0x1000, &end) < 0) break;
+        for (uint64_t a = page == top ? (ctl & ~7ull) : page + 0xff8; a + 1 > page; a -= 8) {
+            if (memcmp((const void *)(uintptr_t)a, "BNSH\0\0\0\0", 8)) continue;
+            uint32_t size;
+            memcpy(&size, (const void *)(uintptr_t)(a + 28), 4);
+            if (a + size <= ctl || memcmp((const void *)(uintptr_t)(a + 0x60), "grsc", 4)) continue;
+            int k = plat_inc32(&ndone) - 1;
+            if (k < MAXC) lo_of[k] = a, hi_of[k] = a + size;
+            snprintf(p, sizeof p, "%s/bnsh-%llx.bin", dir, (unsigned long long)a);
+            plat_file_write(p, (const void *)(uintptr_t)a, size);
+            rt_log("nvn2: generated program's BNSH at %#llx, %u bytes -> %s", (unsigned long long)a, size, p);
+            return;
+        }
+    }
+    if (plat_inc32(&nraw) > 16) return;
+    uint64_t from = top - 0x10000, to = top + 0x1000, end;   // to: the control's own page, committed
+    while (from < top && plat_mem_state(from, from + 0x1000, &end) < 0) from += 0x1000;
+    snprintf(p, sizeof p, "%s/near-%llx.bin", dir, (unsigned long long)ctl);
+    plat_file_write(p, (const void *)(uintptr_t)from, (size_t)(to - from));
+    rt_log("nvn2: generated program's control %#llx is in no BNSH; %#llx-%#llx -> %s", (unsigned long long)ctl,
+           (unsigned long long)from, (unsigned long long)to, p);
+}
+
+// Each such program once (up to 1024): its key, code and control, a backtrace for the first 64, its BNSH (dump_container).
 void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd) {
     static volatile int32_t seen;
+    static uint64_t keys[1024];   // a program the game creates again is noted once
+    static PlatMutex lock = PLAT_MUTEX_INIT;
     int i = generated_stage(n, sd);
-    if (i < 0 || plat_inc32(&seen) > 16) return;
-    rt_log("nvn2: generated program, stage %d of %d, code %#llx control %p", i, n, (unsigned long long)sd[i].data,
-           (const void *)sd[i].control);
-    kern_backtrace(c);
+    if (i < 0) return;
+    const uint8_t *code = (const uint8_t *)(uintptr_t)sd[i].data;
+    uint8_t key[32];
+    nvn2_program_key(sd[i].control, code, key);
+    uint64_t k8;
+    memcpy(&k8, key, 8);
+    plat_mutex_lock(&lock);
+    int j = 0, fresh = 1;
+    for (; j < 1024 && keys[j]; j++)
+        if (keys[j] == k8) fresh = 0;
+    if (fresh && j < 1024) keys[j] = k8;
+    plat_mutex_unlock(&lock);
+    if (!fresh) return;
+    int32_t k = plat_inc32(&seen);
+    if (k > 1024) return;
+    char hex[65];
+    for (int b = 0; b < 32; b++) snprintf(hex + 2 * b, 3, "%02x", key[b]);
+    rt_log("nvn2: generated program %s, stage %d of %d, code %#llx +%#x control %p", hex, i, n,
+           (unsigned long long)sd[i].data, nvn2_program_length(sd[i].control, code), (const void *)sd[i].control);
+    if (k <= 64) kern_backtrace(c);
+    dump_container((uint64_t)(uintptr_t)sd[i].control);
     gen_watch_start(sd[i].data);
 }
 

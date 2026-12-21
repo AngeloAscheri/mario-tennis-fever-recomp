@@ -62,6 +62,7 @@ typedef struct GfxShader GfxShader;                        // SPIR-V words + par
 // The prepared SPIR-V of a program (tools/shaders/translate.py), as its integer-input variant for the attribute types
 // in a; NULL when the program has none (logged). Loads it on its first use.
 const GfxShader *gfx_shader_get(const uint8_t *control, const uint8_t *code, const GfxShaderAnswers *a);
+int gfx_shader_has_prepared(const uint8_t *control, const uint8_t *code);   // without loading it
 // The integer variant of a prepared vertex or fragment shader for the attribute or target types in a, or s (pipeline
 // key records).
 const GfxShader *gfx_shader_int_variant(const GfxShader *s, const GfxShaderAnswers *a);

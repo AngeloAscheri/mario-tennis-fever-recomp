@@ -288,6 +288,25 @@ const GfxShader *gfx_shader_get(const uint8_t *control, const uint8_t *code, con
     return gfx_shader_int_variant(s, a);
 }
 
+// Whether the program has prepared SPIR-V, without loading it (MTF_SPIRV_DUMP's tracing of generated programs, nvn2.c).
+int gfx_shader_has_prepared(const uint8_t *control, const uint8_t *code) {
+    prepared_paths();
+    uint8_t key[32];
+    nvn2_program_key(control, code, key);
+    if (gfx_shader_find(key)) return 1;
+    uint8_t *b;
+    uint64_t size;
+    if (gfx_shader_pack_read(key, 0, &b, &size)) {
+        int has = b != NULL;
+        free(b);
+        return has;
+    }
+    char hex[65], p[PATH_CAP + 80];
+    gfx_shader_key_hex(key, hex);
+    snprintf(p, sizeof p, "%s/%s.spv", prepared_dir, hex);
+    return plat_file_exists(p);
+}
+
 uint64_t gfx_shader_count(void) { return (uint64_t)n_keys; }
 
 const uint8_t *gfx_shader_key(const GfxShader *s) { return s->key; }
