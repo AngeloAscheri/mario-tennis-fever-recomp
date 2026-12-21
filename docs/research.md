@@ -443,23 +443,39 @@ archives with `tools/cra.py`, whose docstring has the full layout. In short:
   8,671 non-empty files of 327680 decrypt whole and match it, streamed audio and movies included (`FSTM`, WebM),
   though the game reads those in pieces (each piece's key from the piece's size: how both hold is not understood).
 - **Inside**: 2,530 files are NARC packages (models, effects `.nptl`, layouts), the rest audio streams, movies,
-  textures (`.ntex`), texts. NARC members are mostly a `Z` wrapper (u32 0x5a, u32 unpacked size, one Zstandard
-  frame). Each model's package holds its own shader archive (`FSHA` with one BNSH, as in Mario Kart World): 866
-  archives, 433 MB, 860 distinct.
-- **Shaders**: `tools/shaders/extract.py` on the archive gives 28,923 distinct stages (ps 24,647, vs 4,244, cs 25,
-  gs 7). Tennis's BNSH records give control sections of 0xe0 bytes; the runtime keys programs by the first 0xd8.
+  textures (`.ntex`), texts. NARC members come in four wrappers (`tools/cra.py` `unwrap`): `Z` (u32 0x5a, u32 unpacked
+  size, one Zstandard frame; 21,264 members); 0x30 (u8 0x30, u32 unpacked size big end first, zeros to 16 bytes, raw
+  Deflate; 2,286 members, models' FRES, FSHA and BNTX); 0x94 (u32 0x94, u32 unpacked size, one LZ4 block; 963
+  members, among them the packages of `shader/`); and `MMMM` (u32 unpacked size, u32 count n, n u32 piece sizes, then
+  the pieces from the next 16-byte boundary, each a `Z` or 0x94 wrapper starting 16-aligned; 505 members, the effects'
+  `VFXB` and the layouts' `SARC`). Each model's package holds its own shader archive (`FSHA` with one BNSH, as in Mario
+  Kart World): 1,089 archives, 866 of them in `Z` and 223 in Deflate.
+- **Shaders**: `tools/shaders/extract.py` on the archive gives 35,045 distinct stages (ps 27,944, vs 6,915, cs 78,
+  gs 104, tcs 2, tes 2); the base game's, 33,050. Tennis's BNSH records give control sections of 0xe0 bytes; the
+  runtime keys programs by the first 0xd8.
 
-### Shader programs the archive does not hold (15/12/2026)
+### Shader programs the archive does not hold (15/12/2026; solved 21/12/2026: it holds them all)
 
-Of the 847 programs our runs dumped (`MTF_SPIRV_DUMP`), 567 are among the extracted stages. Of the other 280, 252
-have code found nowhere in the archive (every file and NARC member unpacked) nor in `main`, `basic` or `sdk`; the 28
-others have the code of an extracted stage with a different control section (bytes 0x20-0x28 differ) or a nearby
-code. The engine seems to make programs at run time from the stored ones (specialisation). Until that is
-understood, a player's setup cannot translate them ahead of time; Mario Kart World has a few of the same kind
-(`translate.py --dumped`).
+Of the 847 programs our runs dumped (`MTF_SPIRV_DUMP`), 567 were among the extracted stages. Of the other 280, 252
+had code found nowhere in the archive nor in `main`, `basic` or `sdk`, and 28 had the code of an extracted stage with
+a different control section (bytes 0x20-0x27, a hash, differ). The engine seemed to make programs at run time. A
+player's setup translates only what extraction finds, so their draws were skipped: in a free match, half of the crowd,
+the TV cameras, the score badges and the racket's effects were missing (21/12/2026).
 
-Open: how the engine derives those programs (where it calls `nvnProgramSetShaders` with code it built), and why the
-pieces of a streamed file decrypt with their own keys.
+They were stored all along, in the three wrappers `unwrap` did not open (it knew `Z` only, and passed the others on
+as they were, so no BNSH or code could be found in them): 0x94 holds `shader/grass` (the grass blades' tessellation and
+geometry programs), `shader/audience`, `shader/blendshape` and the other compute packages; `MMMM` the effects' and the
+layouts' programs; 0x30 the FSHA of 223 model packages, among them the twins with another hash. Found by a run with
+the runtime's MTF_SPIRV_DUMP tracing (`nvn2.c`: every program created without prepared SPIR-V, once, with its key, a
+backtrace and the BNSH its control lies in, saved from guest memory): those BNSH were plain resource files, relocated
+by `nn::util::BinaryFileHeader`, of sizes no extracted BNSH had; the package `shader/blendshape/blendshape_compute.narc`
+is 4,400 bytes for a 33,664-byte BNSH, its member starting `94 00 00 00`, then the BNSH's own magic as the literals of
+an LZ4 sequence. With the three wrappers all 847 programs are in the census and the free match draws everything with
+the setup's SPIR-V alone, at 60 fps.
+
+Still open: the second TES in the archive (`shader/sea_of_clouds`) has 0x8e7c where the grass's has its tessellation
+parameters (control +0x5c, 0x202): the translator refuses it until that word is understood. No run has drawn it yet.
+Also open: why the pieces of a streamed file decrypt with their own keys.
 
 ### The switch form, and the prewarm's memory (17/12/2026)
 
@@ -550,7 +566,6 @@ own (`tools/shaders/extract.py --romfs <base romfs> --modules build/modules-base
 `translate.py --shaders build/shaders-base --out build/spirv-base --base build/spirv --dumped build/shader-dump`;
 27,925 programs, all valid) and `MTF_SPIRV=build/spirv-base`, the tutorial and the matches draw, and
 `tools/run/scripts/matches-base.txt` plays matches to their end at ~60 fps. A player's setup translates the RomFS
-it is given, so it builds the base game's own. Still open: the programs the game generates at run time come only from
-development runs (`build/shader-dump`, `tools/shaders/collect.py`); the player's setup does not translate them, and
-the base game generates about twenty that 327680's runs never dumped.
+it is given, so it builds the base game's own. The programs that seemed generated at run time are in the archive
+(previous section, 21/12/2026): the base game's extraction gives 33,050 stages.
 

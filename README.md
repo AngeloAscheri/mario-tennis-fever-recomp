@@ -32,7 +32,7 @@ needs from us is mostly the game-specific part.
 
 ## Status
 
-**Matches play.** The base game and update 327680 boot to the tutorial and play free matches at 60 fps with their own shaders, translated to SPIR-V; many scenes are still incomplete or drawn wrong. Updated 19 December 2026.
+**Matches play.** The base game and update 327680 boot to the tutorial and play free matches at 60 fps with their own shaders, translated to SPIR-V; many scenes are still incomplete or drawn wrong. Updated 21 December 2026.
 
 | Phase | | State |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ needs from us is mostly the game-specific part.
 | F0b Unpack the engine | ✅ | `tools/unpack_engine.py` rebuilds the engine from your `main`; its SHA-256 matches the one the game itself registers. |
 | F1 OS | 🚧 | On mkw-recomp's runtime, `build/mtf --boot` passes (876 SVCs, 25 threads): nxboot unpacks the engine in the guest (byte for byte the offline copy), the engine's constructors run, it reads its archive, mounts its save, initializes controllers, rumble, motion and audio. |
 | F2 NVN2 | 🚧 | The device, fonts and command buffers work; 20 s runs end cleanly at 60 fps (1,776 frames in 29.6 s). |
-| F3 Shaders | 🚧 | mkw-recomp's SM86 translator works unchanged on Tennis: the 27 programs of the first minute, dumped at run time, all translate to valid SPIR-V, and the first text appears. |
-| F4 Vulkan | 🚧 | The court, the players, the crowd, text and icons draw; about 280 programs the engine makes while it runs are not prepared yet, and their draws are missing. |
+| F3 Shaders | ✅ | All 35,045 programs of the archive `42` are extracted on your machine and 35,044 translate to valid SPIR-V: every program the runs have met, tessellation and geometry included. |
+| F4 Vulkan | 🚧 | The court, the players, the whole crowd, effects, text and icons draw in the tutorial and free matches; other modes are largely unchecked. |
 | F5 Playable | 🚧 | Controllers, audio and the movies work in the tutorial and free matches; the rest of the game is largely untested. |
 
 ## Install (Linux)
@@ -78,13 +78,13 @@ skills in `.claude/skills/` walk an assistant through each kind of task.
 **Reverse engineering**:
 
 - The RomFS archive `42` is solved ([#2](../../issues/2), `tools/cra.py`): its files, their names and their
-  decryption. Open next to it: how the engine makes ~280 shader programs at run time ([#11](../../issues/11)).
+  decryption, and the four ways its packages pack their members. Open next to it: why a streamed file's pieces
+  decrypt with keys of their own.
 
-**Porting** (the engine lifts now):
+**Porting** (the tutorial and free matches play):
 
-- [#3](../../issues/3) From the font set-up to the first frame: the next SDK calls Tennis makes that Mario Kart World does not.
-- [#5](../../issues/5) Port mkw-recomp's spin-wait finder and fill the patch tables (good first issue).
-- Where the engine keeps its shaders, and how many NVN2 entry points it uses that Mario Kart World does not.
+- [#7](../../issues/7) Play the modes nobody has checked yet (Historia, tournaments, online menus offline) and move
+  the next stop one step further: an SDK call the runtime does not answer, or a scene drawn wrong.
 
 **No code needed:** run `tools/inspect_dump.py` on your dump and post the output in [#4](../../issues/4). Other
 regions or updates show up as other build ids; every one helps.

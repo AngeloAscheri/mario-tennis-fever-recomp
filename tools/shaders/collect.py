@@ -1,7 +1,8 @@
 """Collect and translate the shaders a run needs, in one command: run, translate what was missing, run again.
 
-Why: the game builds some programs in play from templates in main, so no extraction lists them; a run with
-MTF_SPIRV_DUMP saves the ones it had no SPIR-V for. Done by hand that was three steps (docs/first-steps.md, "Shaders")
+Why: a run with MTF_SPIRV_DUMP saves the programs it had no SPIR-V for. mtf-recomp: in Mario Kart World some are built
+in play from templates in main; Tennis's are all in its archive (docs/research.md, 21/12/2026), so a run here checks
+that extraction and translation missed nothing: it should end at once with "no missing shader programs". Done by hand that was three steps (docs/first-steps.md, "Shaders")
 and newcomers had to know them. Each translated program lets the run get further and meet new ones, so this repeats
 until a run finds nothing missing, the same programs keep failing to translate, or --rounds runs out.
 

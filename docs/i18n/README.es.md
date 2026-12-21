@@ -29,7 +29,7 @@ incompletas o se dibujan mal.
   `tools/unpack_engine.py` hace lo mismo offline, desde tu volcado.
 - `main`, `basic` y `sdk` se traducen a C **sin ninguna instrucción no soportada**.
 - El RomFS entero es un solo archivo cifrado, `42`; `tools/cra.py` lo lee desde tu volcado (la clave sale del propio
-  motor, no del repositorio) y de ahí salen los 28.923 shaders del juego, todos traducidos a SPIR-V.
+  motor, no del repositorio) y de ahí salen los 35.045 shaders del juego; 35.044 se traducen a SPIR-V.
 - Detalles: [docs/research.md](../research.md).
 
 ## Instalar (Linux)
