@@ -618,7 +618,8 @@ static inline void plan_bind_handles(const VkExec *w, uint64_t *dst, int cap, co
 static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     VkExec *w = &P.end;
     *w = *ex0;
-    P.nch = P.nupd = P.ncond = P.cplan.n = 0;
+    P.nch = P.nupd = P.ncond = 0;
+    P.cplan.gen++;   // the reports of earlier submissions stop counting as walked
     P.plan_ops = 0;
     if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MTF_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;

@@ -140,11 +140,59 @@ static void counter_cb(void *arg) {
     free(r);
 }
 
-// Reports queued by the replay that the GPU has not finished. The condition of RENDER_COND reads a timestamp one as 0
-// and a samples-passed one as unknown.
-#define PENDING 256
-static struct { uint64_t addr, fence; int unknown; } pending[PENDING];
-static unsigned pending_head;
+// ---- report maps
+//
+// The newest report to each address, with its fence (or generation) and whether it is a samples-passed one. An entry
+// counts while its fence is past `live_after`; a report to the same address replaces it (fences only grow, so the
+// newest report decides). The table is rebuilt with the live entries only when it is half full, so it holds every
+// report in flight however many there are. It replaced a ring of the last 256 reports (mtf-recomp): Mario Tennis
+// Fever's Academy court tests ~330 occlusion boxes a frame (reset, box, report to A), then draws each object on the
+// condition "A is not 0" and reports its own count to A. The box's report had left the ring by its condition, which
+// read the object's 0 of the frame before in memory and skipped the object, whose own count wrote 0 again: whole courts
+// stayed undrawn, shaded as sky, for the rest of the camera shot.
+static uint32_t rmap_slot(const VkReportMap *m, uint64_t addr) {
+    return (uint32_t)((addr >> 4) * 0x9e3779b97f4a7c15ull >> 32) & (m->cap - 1);
+}
+
+static void rmap_put_at(VkReportMap *m, uint64_t addr, uint64_t fence, uint8_t unknown) {
+    uint32_t i = rmap_slot(m, addr);
+    while (m->e[i].addr && m->e[i].addr != addr) i = (i + 1) & (m->cap - 1);
+    if (!m->e[i].addr) m->n++;
+    m->e[i].addr = addr, m->e[i].fence = fence, m->e[i].unknown = unknown;
+}
+
+void vk_report_map_put(VkReportMap *m, uint64_t addr, uint64_t fence, int unknown, uint64_t live_after) {
+    if (!addr) return;
+    if (2 * (m->n + 1) > m->cap) {   // rebuilt with the live entries, twice as large if they still fill half
+        uint32_t live = 0;
+        for (uint32_t i = 0; i < m->cap; i++) live += m->e[i].addr && m->e[i].fence > live_after;
+        uint32_t cap = m->cap ? m->cap : 512;
+        while (4 * (live + 1) > cap) cap *= 2;
+        VkReportMap n = {calloc(cap, sizeof *n.e), cap, 0};
+        if (!n.e) rt_fatal("vk: out of memory (report map)");
+        for (uint32_t i = 0; i < m->cap; i++)
+            if (m->e[i].addr && m->e[i].fence > live_after) rmap_put_at(&n, m->e[i].addr, m->e[i].fence, m->e[i].unknown);
+        free(m->e);
+        *m = n;
+    }
+    rmap_put_at(m, addr, fence, (uint8_t)(unknown != 0));
+}
+
+// 1 and *unknown when addr's newest report is past live_after, 0 when it has none.
+int vk_report_map_get(const VkReportMap *m, uint64_t addr, uint64_t live_after, int *unknown) {
+    if (!m->cap || !addr) return 0;
+    for (uint32_t i = rmap_slot(m, addr); m->e[i].addr; i = (i + 1) & (m->cap - 1))
+        if (m->e[i].addr == addr) {
+            if (m->e[i].fence <= live_after) return 0;
+            *unknown = m->e[i].unknown;
+            return 1;
+        }
+    return 0;
+}
+
+// Reports queued by the replay that the GPU has not finished (fence past vk_sync_fence_done). The condition of
+// RENDER_COND reads a timestamp one as 0 and a samples-passed one as unknown.
+static VkReportMap pending;
 static PlatMutex pending_lock = PLAT_MUTEX_INIT;   // also the report groups
 
 // ---- occlusion counts (samples passed)
@@ -241,6 +289,10 @@ void vk_exec_xfer_shutdown(void) {
     oq_pool = VK_NULL_HANDLE, oq_state = 0, oq_next = 0, oq_counting = oq_reported = oq_keep = 0, oq_open = -1;
     oq_nseg = 0, oq_lost = 0, oq_count = 0;
     memset((void *)oq_busy, 0, sizeof oq_busy);
+    plat_mutex_lock(&pending_lock);
+    free(pending.e);
+    pending = (VkReportMap){0};
+    plat_mutex_unlock(&pending_lock);
 }
 
 static void oq_cb(void *arg) {
@@ -349,7 +401,7 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
         }
         vk_completion_add(ex->fence, counter_cb, r);
     }
-    pending[pending_head++ % PENDING] = (typeof(pending[0])){p->addr, ex->fence, samples};
+    vk_report_map_put(&pending, p->addr, ex->fence, samples, vk_sync_fence_done());
     plat_mutex_unlock(&pending_lock);
 }
 
@@ -357,11 +409,11 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
 
 // 1: *v read, 0: not readable, 2: a samples-passed report not done yet (unknown)
 static int counter_word(uint64_t addr, uint64_t *v) {
-    uint64_t done = vk_sync_fence_done();
-    for (unsigned k = 1; k <= PENDING; k++) {   // newest first: the last report to addr decides
-        unsigned i = (pending_head - k) % PENDING;
-        if (pending[i].addr == addr && pending[i].fence > done) return *v = 0, pending[i].unknown ? 2 : 1;
-    }
+    int unknown = 0;
+    plat_mutex_lock(&pending_lock);   // chunks record reports on other threads (MTF_REPLAY_PAR)
+    int queued = vk_report_map_get(&pending, addr, vk_sync_fence_done(), &unknown);
+    plat_mutex_unlock(&pending_lock);
+    if (queued) return *v = 0, unknown ? 2 : 1;
     VkMemSpan m;
     if (nvn_gpu_only(addr) || !vk_mem_resolve(addr, sizeof *v, &m)) return 0;
     memcpy(v, (const void *)(uintptr_t)addr, sizeof *v);
@@ -409,9 +461,7 @@ int vk_exec_cond_plan(VkCondPlan *cp, uint32_t op, const void *payload) {
         const p_report_counter *p = payload;
         VkMemSpan m;
         if (nvn_gpu_only(p->addr) || !vk_mem_resolve(p->addr, sizeof(NVNcounterData), &m)) return -1;
-        if (cp->n == VK_COND_PLAN_REPORTS) memmove(cp->addr, cp->addr + 1, sizeof cp->addr[0] * --cp->n),
-                                           memmove(cp->unknown, cp->unknown + 1, (size_t)cp->n);
-        cp->addr[cp->n] = p->addr, cp->unknown[cp->n++] = p->type == NVN_COUNTER_TYPE_SAMPLES_PASSED;
+        vk_report_map_put(&cp->reports, p->addr, cp->gen, p->type == NVN_COUNTER_TYPE_SAMPLES_PASSED, cp->gen - 1);
         return -1;
     }
     if (op != OP_RENDER_COND) return -1;
@@ -420,10 +470,9 @@ int vk_exec_cond_plan(VkCondPlan *cp, uint32_t op, const void *payload) {
     int r[2];
     for (int k = 0; k < 2; k++) {
         uint64_t a = c->addr + 16 * (uint64_t)k;
-        int i = cp->n;
-        while (i-- > 0 && cp->addr[i] != a) {}
-        r[k] = i >= 0 ? (cp->unknown[i] ? 2 : 1) : counter_word(a, &v[k]);
-        if (i >= 0) v[k] = 0;
+        int unknown = 0, walked = vk_report_map_get(&cp->reports, a, cp->gen - 1, &unknown);
+        r[k] = walked ? (unknown ? 2 : 1) : counter_word(a, &v[k]);
+        if (walked) v[k] = 0;
     }
     if (!r[0] || !r[1] || r[0] == 2 || r[1] == 2) return 1;
     return c->mode == 0 ? v[0] == v[1] : v[0] != v[1];

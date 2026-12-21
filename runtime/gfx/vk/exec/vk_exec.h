@@ -310,8 +310,13 @@ void vk_exec_draw_upd_seed(const VkExec *ex, const void *const *upd, int n);
 // vk_exec_xfer.c: conditional rendering decided by the light walk. vk_exec_cond_plan follows a report or a condition
 // op in walk order (the reports of the walked submission count as pending): the condition's decision (1 render, 0
 // skip), -1 for any other op. vk_exec_cond_use: this thread's chunk takes the decisions d[0..n) in op order.
-#define VK_COND_PLAN_REPORTS 256
-typedef struct { uint64_t addr[VK_COND_PLAN_REPORTS]; uint8_t unknown[VK_COND_PLAN_REPORTS]; int n; } VkCondPlan;
+// vk_exec_xfer.c: the newest report to each address (vk_report_map_put / _get), for the conditions' counter words.
+typedef struct { uint64_t addr, fence; uint8_t unknown; } VkReportEntry;
+typedef struct { VkReportEntry *e; uint32_t cap, n; } VkReportMap;
+void vk_report_map_put(VkReportMap *m, uint64_t addr, uint64_t fence, int unknown, uint64_t live_after);
+int vk_report_map_get(const VkReportMap *m, uint64_t addr, uint64_t live_after, int *unknown);
+// The walked submission's reports: generation gen (vk_exec_par.c bumps it for each submission).
+typedef struct { VkReportMap reports; uint64_t gen; } VkCondPlan;
 typedef struct { const void *op; int on; } VkCondPlanned;
 int vk_exec_cond_plan(VkCondPlan *cp, uint32_t op, const void *payload);
 void vk_exec_cond_use(const VkCondPlanned *d, int n);
