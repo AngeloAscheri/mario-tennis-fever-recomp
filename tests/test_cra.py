@@ -162,6 +162,45 @@ def test_narc_members_unwrap_z_and_bare_frames():
     assert [m for _, m in cra.narc_members(head + btaf + gmif)] == members
 
 
+def z_member(data: bytes) -> bytes:
+    return struct.pack("<II", 0x5A, len(data)) + zstd.compress(data)
+
+
+def lz4_member(data: bytes) -> bytes:
+    import lz4.block
+
+    return struct.pack("<II", 0x94, len(data)) + lz4.block.compress(data, store_size=False)
+
+
+def deflate_member(data: bytes) -> bytes:
+    import zlib
+
+    packer = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return b"\x30" + len(data).to_bytes(4, "big") + bytes(11) + packer.compress(data) + packer.flush()
+
+
+def test_unwrap_opens_the_lz4_and_deflate_wrappers():
+    data = b"BNSH\0\0\0\0" + bytes(range(256)) * 9 + b"tail"
+    assert cra.unwrap(lz4_member(data)) == data
+    assert cra.unwrap(deflate_member(data)) == data
+    other = b"0123456789abcdef: a member that only starts with the tag"
+    assert cra.unwrap(other) == other
+    with pytest.raises(ValueError):
+        cra.unwrap(struct.pack("<II", 0x94, len(data) + 1) + lz4_member(data)[8:])
+
+
+def test_unwrap_joins_the_pieces_of_an_mmmm_wrapper():
+    parts = [b"SARC" + bytes(range(200)), b"second piece " * 40, b"x" * 77]
+    pieces = [z_member(parts[0]), lz4_member(parts[1]), z_member(parts[2])]
+    head = b"MMMM" + struct.pack("<II", sum(map(len, parts)), len(pieces)) + b"".join(struct.pack("<I", len(p)) for p in pieces)
+    body = bytearray(head + bytes(-len(head) % 16))
+    for piece in pieces:
+        body += piece + bytes(-len(piece) % 16)
+    assert cra.unwrap(bytes(body)) == b"".join(parts)
+    with pytest.raises(ValueError):
+        cra.unwrap(bytes(body[:4]) + struct.pack("<I", 1) + bytes(body[8:]))
+
+
 def test_code_constants_reads_move_wide_chains_and_page_addresses():
     def movz(rd, imm, hw, sf=1):
         return (sf << 31) | (2 << 29) | (0x25 << 23) | (hw << 21) | (imm << 5) | rd

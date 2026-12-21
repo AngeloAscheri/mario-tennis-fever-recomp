@@ -178,7 +178,8 @@ def decrypt(data: bytes, key: int, variant: int) -> tuple[bytes, int]:
 
 def narc_members(data: bytes):
     """(index, bytes) of each member of a NARC package (BTAF: begin and end of each member in GMIF), unpacked: most
-    are a 'Z' wrapper (u32 0x5a, u32 unpacked size, a Zstandard frame), some a bare Zstandard frame."""
+    are a 'Z' wrapper (u32 0x5a, u32 unpacked size, a Zstandard frame), some a bare Zstandard frame or an LZ4 block
+    (unwrap)."""
     hsz, nsec = struct.unpack_from("<HH", data, 12)
     sec, p = {}, hsz
     for _ in range(nsec):
@@ -190,14 +191,45 @@ def narc_members(data: bytes):
 
 
 def unwrap(m: bytes) -> bytes:
+    """A member or file unpacked: a bare Zstandard frame; a 'Z' wrapper (u32 0x5a, u32 unpacked size, a Zstandard
+    frame); a 0x94 wrapper (u32 0x94, u32 unpacked size, one LZ4 block), which 975 NARC members of 327680 use, among
+    them the shader packages shader/grass, shader/audience and shader/blendshape; or an MMMM wrapper (effects .nptl and
+    layouts): u32 unpacked size, u32 count n, n u32 piece sizes, then the n pieces from the next 16-byte boundary, each
+    a Z or 0x94 wrapper starting 16-aligned, unpacked back to back; or a 0x30 wrapper (u8 0x30, u32 unpacked size big
+    end first, zeros to 16 bytes, raw Deflate), which models use for their FRES, FSHA and BNTX. The shaders of the last
+    three were missing from the setup's translation (docs/research.md, "Shader programs the archive does not hold").
+    Anything else as it is."""
     from compression import zstd
 
     if m[:4] == b"\x28\xb5\x2f\xfd":
         return zstd.decompress(m)
-    if m[:4] == b"Z\0\0\0":
-        out = zstd.decompress(m[8:])
-        if len(out) != struct.unpack_from("<I", m, 4)[0]:
-            raise ValueError("a Z member unpacked to another size than it says")
+    if m[:1] == b"\x30" and len(m) > 16 and not any(m[5:16]):
+        import zlib
+
+        out = zlib.decompress(m[16:], -15)
+        if len(out) != int.from_bytes(m[1:5], "big"):
+            raise ValueError("a 0x30 member unpacked to another size than it says")
+        return out
+    if m[:4] == b"MMMM":
+        size, n = struct.unpack_from("<II", m, 4)
+        at, parts = (12 + 4 * n + 15) & ~15, []
+        for piece in struct.unpack_from(f"<{n}I", m, 12):
+            parts.append(unwrap(m[at : at + piece]))
+            at = (at + piece + 15) & ~15
+        out = b"".join(parts)
+        if len(out) != size or at < len(m) - 15:
+            raise ValueError("an MMMM wrapper unpacked to another size than it says")
+        return out
+    if m[:4] in (b"Z\0\0\0", b"\x94\0\0\0"):
+        size = struct.unpack_from("<I", m, 4)[0]
+        if m[0] == 0x5A:
+            out = zstd.decompress(m[8:])
+        else:
+            import lz4.block
+
+            out = lz4.block.decompress(m[8:], uncompressed_size=size)
+        if len(out) != size:
+            raise ValueError(f"a {m[0]:#x} member unpacked to another size than it says")
         return out
     return m
 
