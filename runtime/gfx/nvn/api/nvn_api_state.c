@@ -168,8 +168,21 @@ NVN_API(nvnCommandBufferBindVertexStreamState) {
     memcpy(r->st, arg_p(c, 2), 8 * (size_t)n);
     cmd_hw_fix(o, 4 * (16 + (size_t)n));
 }
+// NVN2 has 32 vertex buffer bindings (nvnDeviceGetInteger 0x6), the replay NVN1's 16. Tennis unbinds all 32 one by one
+// (a null range to each of 16-31, thousands a second, 99% of a match's log when each was logged) and no attribute it
+// binds reads a stream past 15 (vertex_input): those are dropped, and only a real buffer there is reported, once.
 static void bind_vertex_buffers(cmd_t *o, int first, int n, const NVNbufferRange *rg) {
-    if (first < 0 || n < 0 || first + n > 16) { rt_log("nvn: BindVertexBuffers first %d n %d", first, n); return; }
+    static volatile int32_t bad_once, high_once;
+    if (first < 0 || n < 0 || first + n > 32) {
+        if (!plat_xchg32(&bad_once, 1)) rt_log("nvn: BindVertexBuffers first %d n %d past NVN2's 32 bindings", first, n);
+        return;
+    }
+    for (int i = first < 16 ? 16 - first : 0; i < n; i++)
+        if ((rg[i].address || rg[i].size) && !plat_xchg32(&high_once, 1))
+            rt_log("nvn: BindVertexBuffers binds a buffer to binding %d (%#llx, %llu bytes): only 0-15 are drawn from",
+                   first + i, (unsigned long long)rg[i].address, (unsigned long long)rg[i].size);
+    if (first + n > 16) n = first < 16 ? 16 - first : 0;
+    if (!n) return;
     p_bind_vbuf *r = RECN_RAW(o, OP_BIND_VBUF, p_bind_vbuf, r, n);
     r->first = first;
     r->n = n;

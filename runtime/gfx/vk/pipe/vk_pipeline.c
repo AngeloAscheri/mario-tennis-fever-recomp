@@ -474,6 +474,8 @@ void vertex_input(const VkPipeState *s, VtxInput *v) {
         va_st va = {0};
         if (l < 16) memcpy(&va, &s->vattr[l], sizeof va);
         VkFormat f = va.fmt ? vk_vertex_format((int)va.fmt, NULL) : VK_FORMAT_UNDEFINED;
+        if (f != VK_FORMAT_UNDEFINED && va.stream >= 16)   // NVN2's streams 16-31 (bind_vertex_buffers): unseen in Tennis
+            LOG_ONCE("vk_pipeline: vertex attribute %d reads stream %u, past the 16 drawn from: it reads 0", l, (unsigned)va.stream);
         if (f != VK_FORMAT_UNDEFINED && va.stream < 16) {
             a->binding = va.stream, a->format = f, a->offset = va.offset;
             streams |= 1u << va.stream;
