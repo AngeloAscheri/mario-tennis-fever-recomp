@@ -61,3 +61,16 @@ def test_tes_declarations():
 def test_patch_location_clash_refused():
     with pytest.raises(Unsupported):
         vtg_head(Builder("tes", in_attrs={31}, patch_attrs={0}))
+
+
+def test_census_programs_get_their_tessellation_stage_from_the_control(tmp_path):
+    """translate.py: the census lists a type-3 program as "tes?"; control +0x56 makes it a TES (4), as for dumped ones
+    (the archive's shader/grass TES failed as "unsupported: stage tes?" before, 21/12/2026)."""
+    sys.path.insert(0, str(ROOT / "tools/shaders"))
+    from translate import tess_stage
+
+    ctl = tmp_path / "p.ctl"
+    for value, stage, want in ((4, "tes?", "tes"), (3, "tcs", "tcs"), (6, "tes?", "tes?"), (4, "ps", "ps")):
+        ctl.write_bytes(bytes(0x56) + bytes([value]) + bytes(0x81))
+        assert tess_stage(stage, ctl) == want
+    assert tess_stage("tes?", tmp_path / "none.ctl") == "tes?"

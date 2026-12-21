@@ -12,7 +12,8 @@ SPIR-V and result without glslc or spirv-val (glslc is ~75 % of the time: 196 ms
 translator change only the programs it touched are compiled again; --full compiles everything. The GLSL's sha256 also
 goes in <key>.done, so the shortcut holds where the GLSL was deleted after the pass (a player's setup keeps only .spv and
 .res.json: before, every translator change in an update compiled all ~11 500 programs again). --dumped also takes the programs a run could not find
-(MTF_SPIRV_DUMP=DIR): ones the game builds in play from templates in main, which no extraction can list.
+(MTF_SPIRV_DUMP=DIR), for programs no extraction lists (Mario Kart World builds some in play; Tennis's are all in its
+archive, docs/research.md, 21/12/2026).
 """
 
 import argparse
@@ -239,6 +240,15 @@ def write_mesh_cs_vs(out: Path) -> None:
         raise SystemExit(f"mesh-as-compute vertex shader: {why}")
 
 
+def tess_stage(stage: str, ctl: Path) -> str:
+    """mtf-recomp: NVNshaderStage at control +0x56 (runtime nvn2.c nvn2_program_stage) tells a TES (4) from a mesh
+    program with the same type-3 header, and confirms a TCS (3). For the archive's programs too: shader/grass's TES
+    came only from run dumps until cra.py opened its LZ4 wrapper (21/12/2026), and the census lists it as "tes?"."""
+    if stage in ("tcs", "tes?") and ctl.exists() and len(raw := ctl.read_bytes()) > 0x56:
+        return {3: "tcs", 4: "tes"}.get(raw[0x56], stage)
+    return stage
+
+
 def main() -> None:
     global GLSLC, VALIDATE
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -283,15 +293,11 @@ def main() -> None:
     jobs = (
         []
         if args.dumped_only
-        else [(r["sha1"], r["stage"], str(args.shaders), str(args.out), args.full, th) for r in rows]
-    )
+        else [(r["sha1"], tess_stage(r["stage"], args.shaders / f"{r['sha1']}.ctl"), str(args.shaders), str(args.out),
+               args.full, th) for r in rows]
+    )  # fmt: skip
     for code in sorted(args.dumped.glob("*.code")) if args.dumped else ():
-        stage = sph_stage(code.read_bytes()) or "cs"
-        ctl = code.with_suffix(".ctl")
-        if stage in ("tcs", "tes?") and ctl.exists() and len(ctl.read_bytes()) > 0x56:
-            # mtf-recomp: NVNshaderStage at control +0x56 (runtime nvn2.c nvn2_program_stage) tells a TES (4) from a
-            # mesh program with the same type-3 header, and confirms a TCS (3)
-            stage = {3: "tcs", 4: "tes"}.get(ctl.read_bytes()[0x56], stage)
+        stage = tess_stage(sph_stage(code.read_bytes()) or "cs", code.with_suffix(".ctl"))
         if not args.stage or stage == args.stage:
             jobs.append((code.stem, stage, str(args.dumped), str(args.out), args.full, th))
     # main compiles this one itself: it needs --glslc and --no-validate too, or the player's setup, which has neither
