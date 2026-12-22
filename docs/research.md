@@ -593,3 +593,22 @@ own (`tools/shaders/extract.py --romfs <base romfs> --modules build/modules-base
 it is given, so it builds the base game's own. The programs that seemed generated at run time are in the archive
 (previous section, 21/12/2026): the base game's extraction gives 33,050 stages.
 
+### Reflection probes (22/12/2026)
+
+At a scene's load the game draws its surroundings into reflection cubes: two R11G11B10F textures of 256x256 with 7
+levels in the academy's courtyard, the six faces into level 0, then levels 1 to 6 by a filter (one draw per level and
+face) that samples level 0 with a wider lobe for each rougher level. The scene's materials and the ambient pass sample
+the result. Nothing draws them again afterwards.
+
+The game creates each as a 2D array of 6 layers, not as a cube map, while the shaders declare a cube. On NVN that is the
+same storage. In Vulkan a cube view needs an image made with CUBE_COMPATIBLE, which the runtime gave only to NVN's cube
+targets: no view could be made and a black stand-in was bound, so the filter wrote zeros and nothing was reflected.
+Metals showed it most (the golden ball of the courtyard's fountain was black but for the sun's highlight). Cubes
+the game loads (BC1 512x512 in a match, BC7 8x8 in the academy) are 2D arrays too. Its views do say cube
+(nvnTextureViewSetTarget), but a rendered cube exists before its view, so the shape decides: square 2D arrays with a
+multiple of 6 layers are now made cube compatible. Every such array registered in a match and in the academy had a cube
+view. The log names the first other array a shader reads as a cube ("is read as a cube and was not made for it").
+
+Two suspects were ruled out first by looking at the same camera shot: the draws skipped while their pipeline builds
+(`MTF_PIPE_SKIP=0`) and the feedback layout (`MTF_FEEDBACK=restart`) leave the ball as black. From afar, in the scene's
+first shot, the ball looks golden either way.

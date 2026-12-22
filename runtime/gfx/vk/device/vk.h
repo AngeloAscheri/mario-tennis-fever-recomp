@@ -604,6 +604,7 @@ typedef struct {
     VkFormat format;               // after the fallbacks of tex_vk_format (ASTC -> RGBA8, RGB -> RGBA)
     VkImageType type;
     VkImageViewType view_type;     // view of the whole image
+    uint8_t cube;                  // made with CUBE_COMPATIBLE: a shader may read it as a cube, whatever its own target
     VkImageAspectFlags aspect;
     VkImageUsageFlags usage;
     uint32_t width, height, depth, levels, layers, samples;

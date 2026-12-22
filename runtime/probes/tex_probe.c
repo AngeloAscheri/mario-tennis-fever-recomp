@@ -689,6 +689,20 @@ static int test_textures(pool_t *tpool, pool_t *phys) {
     vk_write_texels(&g, NULL, &all, gl[0], 256, 256 * 64);
     if (read_back(&g, 0, gl, 0, "physical-pool RGBA8 WriteTexels")) return 1;
 
+    // a 2D array shaped like a cube can be read as one (Tennis's reflection probes), BC too; other arrays cannot
+    static const struct { int fmt; uint32_t w, h, layers; int cube; } arr[] = {
+        {0x3f, 64, 64, 6, 1}, {0x3f, 64, 64, 12, 1}, {0x3f, 64, 64, 5, 0}, {0x3f, 64, 32, 6, 0}, {0x42, 64, 64, 6, 1}};
+    for (int i = 0; i < 5; i++) {
+        tex_t a = make_tex(phys, 0, arr[i].fmt, arr[i].w, arr[i].h, 1, 10 + (uint64_t)i);
+        a.d.target = NVN_TEXTURE_TARGET_2D_ARRAY, a.d.depth = arr[i].layers;
+        nvn_tex_layout(&a.d, &a.L);
+        img = vk_texture_get(&a);
+        GCHECK(img && img->layers == arr[i].layers && img->cube == arr[i].cube, "2D array %ux%u of %u layers, format %#x: "
+               "cube %d, want %d", arr[i].w, arr[i].h, arr[i].layers, arr[i].fmt, img ? img->cube : -1, arr[i].cube);
+        vk_texture_release(&a);
+    }
+    g_gpu_checks += 5;
+
     // a slot of a finalized texture follows the live texture at the same storage (MNG hle_nvn.c)
     vk_texture_register(5, &b, NULL);
     vk_texture_release(&b);
@@ -980,6 +994,10 @@ static int fi_run(FrozenImport *d) {
 // probe_vkmem's shutdown after the failure hung, idle, until killed (30/11/2026).
 static int test_freeze_import(uint8_t *h) {
     VkCtx *c = vk_ctx();
+    if (vk_mem_shadow_on()) {   // the GPU works on copies of guest memory, never on its pages
+        printf("probe-vkmem: frozen import: skipped (needs MTF_SHADOW=0, imported pools)\n");
+        return 0;
+    }
     FrozenImport d = {.a = ((uintptr_t)h + 0x3000000 + FI_SIZE - 1) & ~(FI_SIZE - 1)};   // the tests above use up to h + 0x2800000
     GCHECK(d.a + FI_SIZE <= (uintptr_t)h + (64ull << 20), "frozen import: no 2 MiB region left in the 64 MiB heap (%#llx)",
            (unsigned long long)d.a);

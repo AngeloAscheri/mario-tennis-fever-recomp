@@ -833,6 +833,14 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     if ((d->target == NVN_TEXTURE_TARGET_CUBEMAP || d->target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) &&
         type == VK_IMAGE_TYPE_2D && layers >= 6 && w == h && samples == 1)
         flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    // mtf-recomp: Tennis makes its cubes (the reflection probes it renders, R11G11B10F 256x256, and the BC1 and BC7 ones
+    // it loads) as 2D arrays of 6 layers and registers them with a cube view (nvnTextureViewSetTarget). Without the flag
+    // that view cannot be made and the shaders read the black stand-in. A probe's image exists as a render target before
+    // its view is registered, so the shape decides; every 6-layer array of the academy and a match had a cube view
+    // (22/12/2026). Not sparse ones (vk_sparse.c takes the flag off).
+    if (d->target == NVN_TEXTURE_TARGET_2D_ARRAY && layers % 6 == 0 && w == h && samples == 1 &&
+        !(d->flags & NVN_TEXTURE_FLAGS_SPARSE))
+        flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     // NVN renders into a 3D texture slice by slice (a view's min layer is the depth plane, nvn_mtl.m), e.g. the
     // grading LUT of the menu background blur. Vulkan needs a 2D view of the slice for that.
     if (type == VK_IMAGE_TYPE_3D && (usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
@@ -1038,6 +1046,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
                  : d->target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY && (flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY
                  : layers > 1 || d->target == NVN_TEXTURE_TARGET_2D_ARRAY || d->target == NVN_TEXTURE_TARGET_2D_MULTISAMPLE_ARRAY
                      ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
+    p->cube = (flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) != 0;
     p->alpha_one = f.alpha_one;
     memcpy(p->chan, f.chan, sizeof p->chan);
     p->swz[0] = (uint8_t)d->swizzle_r, p->swz[1] = (uint8_t)d->swizzle_g;

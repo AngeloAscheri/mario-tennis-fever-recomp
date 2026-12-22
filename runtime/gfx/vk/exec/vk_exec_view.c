@@ -315,7 +315,11 @@ static VkImageView get_view(VkExec *ex, const VkTexImage *img, const view_t *v, 
     case VK_IMAGE_VIEW_TYPE_3D: ok = img->type == VK_IMAGE_TYPE_3D; break;
     case VK_IMAGE_VIEW_TYPE_CUBE:
     case VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:
-        ok = img->type == VK_IMAGE_TYPE_2D && (img->view_type == VK_IMAGE_VIEW_TYPE_CUBE || img->view_type == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY);
+        ok = img->type == VK_IMAGE_TYPE_2D && img->cube;
+        if (!ok && img->type == VK_IMAGE_TYPE_2D && img->layers >= 6)
+            warn_once(W_CUBE, "texture %#llx (VkFormat %d, %ux%u, %u layers) is read as a cube and was not made for it: "
+                      "black is read instead", (unsigned long long)img->addr, (int)img->format, img->width, img->height,
+                      img->layers);
         break;
     default: ok = img->type == VK_IMAGE_TYPE_2D; break;
     }

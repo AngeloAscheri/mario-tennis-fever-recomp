@@ -114,10 +114,15 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       `Initialize(Config)`, `nn::streamplay`). They answer as a console with nobody near: back to the menu, as Partido
       clasificatorio and Multijugador en línea already did.
 - [ ] The modes past their first screens (22/12/2026, 327680, no stop and no program without SPIR-V so far): Historia
-      through its prologue, the academy's halls and the director's office; the Mushroom Cup's first match, up to its
-      second game; the first tower, lost and retried. Not reached: Historia's first match, a tournament's end, a tower won.
-- [ ] `--probe-gfx-abi` fails 4 checks of its write-watch part on Linux (Fedora 45, kernel 7.3): one written page is
-      reported as 8. The play seems unaffected; not looked into.
+      through its prologue, the academy's halls, the director's office and out to its courtyard, saved and loaded there;
+      the Mushroom Cup's first match, played to its end (lost, retried by the game); the first tower, lost and retried.
+      Not reached: Historia's first match, a tournament's end, a tower won.
+- [x] Reflections were black everywhere (22/12/2026): the reflection cubes are 2D arrays the runtime could not read as
+      cubes. See [research.md](research.md), "Reflection probes".
+- [ ] `--probe-vkmem` with `MTF_SHADOW=0` (imported pools) stops at its write-watch count: 64 pages reported, 4 written.
+      Likely the fast scan's one-time report, as in `--probe-gfx-abi` below; not confirmed.
+- [x] `--probe-gfx-abi` failed 4 write-watch checks on Linux: the probe's fault. The fast resetting scan (`MTF_WW_FAST`)
+      reports once each page nobody touched, by design, and the probe drained 8 of the heap's 512 before counting.
 - The port is played with a traditional gamepad. Realista, the motion mode for single Joy-Con held upright, is not
   planned; a contribution is welcome. Where it stands (21/12/2026): `runtime/sdk/ov/ov_input.c` reports every player
   as a full-key controller (or handheld), so the game finds no Joy-Con and Realista goes back to the menu. Reporting
