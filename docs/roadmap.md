@@ -114,7 +114,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       `Initialize(Config)`, `nn::streamplay`). They answer as a console with nobody near: back to the menu, as Partido
       clasificatorio and Multijugador en línea already did.
 - [ ] The modes past their first screens (22/12/2026, 327680, no stop and no program without SPIR-V so far): Historia
-      through its prologue, the academy's halls, the director's office and out to its courtyard, saved and loaded there;
+      through its prologue, the academy's halls, the director's office, its courtyard (saved and loaded
+      there) and the training centre: the ball-return lesson passed, the trampolines played but not passed (10 points);
       the Mushroom Cup's first match, played to its end (lost, retried by the game); the first tower, lost and retried.
       Not reached: Historia's first match, a tournament's end, a tower won.
 - [x] Reflections were black everywhere (22/12/2026): the reflection cubes are 2D arrays the runtime could not read as
