@@ -303,12 +303,21 @@ tutorial (which PLUS ends) and before "Omitir" in the match's introduction, U+E0
 humanos", U+E0AB before "Confirmar". The bottom bars' minus, plus and stick icons are the game's own images, not text.
 libtesla's key table (GPL-2.0, facts only) gives A, B, X, Y, L, R, ZL, ZR, SL, SR at U+E0A0-E0A9 and plus/minus at
 U+E0B5/E0B6, outlined, and its "U+E0E1 Back  U+E0E0 OK" the filled set from U+E0E0, which the game's own uses agree with
-(U+E0E5 is R, U+E0EF/E0F0 plus/minus). No source we can use names U+E0AB, E0AD, E0AE, E0F1, E0F2.
+(U+E0E5 is R, U+E0EF/E0F0 plus/minus).
+
+**The engine's own table (22/12/2026).** The texts hold no code points: a button is the pair of u16 `F0A2`, id, and
+basic+0x11ca0e0 (327680) turns an id (0x80-0xca) and a style (0-3) into a code point. It names every one of them: L, R
+0x83, 0x84 (U+E0A4/E0E4, E0A5/E0E5), ZL, ZR 0xc9, 0xca (E0A6/E0E6, E0A7/E0E7), SL, SR 0xa7, 0xa8 (E0A8/E0E8, E0A9/E0E9),
+the sticks 0x8d, 0x8e (E0C1/E101, E0C2/E102), plus 0x8f (E0B5, E0F1, E0B3, E0EF for styles 0 to 3), minus 0x90 (E0B6,
+E0F2, E0B4, E0F0), and 0x95-0x98 the four face buttons, U+E0AB-E0AE in every style. Which is which the texts and the
+game's own pictures say: 0x95 confirms and serves (A, the right one in the Controls guide's picture of the topspin), 0x96
+is the slice (B, bottom), 0x97 the Fever Shot (X, top), 0x98 the flat shot (Y, left). U+E0AC was missing: the classic
+mode's settings showed "?" for the B of "A + B".
 
 `tools/make_shared_fonts.py` now adds icons of its own to the stand-in fonts at the known code points (circles and
 shoulder shapes around Noto Sans Bold's letters, outlined or filled with the letter cut out) and a blank button at the
-unknown ones, so no "?" is left on the way to a match; `--ext` serves the console's own Nintendo extension font, dumped
-by the player, for exact icons.
+unknown ones (since 22/12/2026 none: the face buttons by place are a diamond with one marked), so no "?" is left;
+`--ext` serves the console's own Nintendo extension font, dumped by the player, for exact icons.
 
 ### Colour textures in shadow slots (15/12/2026)
 
@@ -472,6 +481,15 @@ by `nn::util::BinaryFileHeader`, of sizes no extracted BNSH had; the package `sh
 is 4,400 bytes for a 33,664-byte BNSH, its member starting `94 00 00 00`, then the BNSH's own magic as the literals of
 an LZ4 sequence. With the three wrappers all 847 programs are in the census and the free match draws everything with
 the setup's SPIR-V alone, at 60 fps.
+
+**A program that was prepared and not found (22/12/2026).** Losing the first tower's match logged a compute program of
+`effect/nxt/chr/common.nptl` as having no SPIR-V, though the census has it: the runtime had hashed 0x1780 of its 0x1800
+bytes. It remembered a program's length (where its padding is cut) by address, size and first 64 bytes, and that package
+holds two compute programs of one size that start alike and are cut 0x80 apart. Over the census, 35,045 programs have
+8,690 such fingerprints, 1,263 of them with more than one length. So a program loaded where another had been could take
+its length, get a key no file has, and lose its draws for the rest of the run, depending on what had been loaded before.
+The length is no longer remembered: only the key needs it, which hashes the whole program anyway. mkw-recomp has the
+same code. `--probe-gfx-abi` checks it.
 
 Still open: the second TES in the archive (`shader/sea_of_clouds`) has 0x8e7c where the grass's has its tessellation
 parameters (control +0x5c, 0x202): the translator refuses it until that word is understood. No run has drawn it yet:

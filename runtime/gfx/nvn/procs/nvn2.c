@@ -169,6 +169,8 @@ static void dump_container(uint64_t ctl) {
            (unsigned long long)from, (unsigned long long)to, p);
 }
 
+static uint32_t program_length(const uint8_t *control, const uint8_t *code);
+
 // Each such program once (up to 1024): its key, code and control, a backtrace for the first 64, its BNSH (dump_container).
 void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd) {
     static volatile int32_t seen;
@@ -193,7 +195,7 @@ void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd) {
     char hex[65];
     for (int b = 0; b < 32; b++) snprintf(hex + 2 * b, 3, "%02x", key[b]);
     rt_log("nvn2: generated program %s, stage %d of %d, code %#llx +%#x control %p", hex, i, n,
-           (unsigned long long)sd[i].data, nvn2_program_length(sd[i].control, code), (const void *)sd[i].control);
+           (unsigned long long)sd[i].data, program_length(sd[i].control, code), (const void *)sd[i].control);
     if (k <= 64) kern_backtrace(c);
     dump_container((uint64_t)(uintptr_t)sd[i].control);
     gen_watch_start(sd[i].data);
@@ -406,40 +408,14 @@ int nvn2_program_stage(const uint8_t *control, const uint8_t *code) {
     return st < 8 ? st : 5;
 }
 
-static uint32_t program_length_scan(const uint8_t *code, uint32_t size);
-
-// The scan reads the whole program in 16-byte steps, and the replay asks again whenever a program gets a new serial
-// (nvnProgramSetShaders: vk_exec_draw.c find_stage), 0.6-0.9 % of a race's CPU samples (rt-k0). Kept per code address
-// and size, with the first 64 bytes after the header as a fingerprint against another program loaded at the same place.
-#define PLEN_N 4096
-static struct { const uint8_t *code; uint32_t size, len; uint64_t fp; } plen[PLEN_N];
-static PlatMutex plen_lock = PLAT_MUTEX_INIT;
-
-static uint64_t program_fp(const uint8_t *code, uint32_t size) {
-    uint32_t at = nvn2_sph_stage(code) >= 0 ? NVN2_SPH : 0;
-    uint64_t h = 0xcbf29ce484222325ull, w;
-    for (uint32_t i = at; i + 8 <= at + 64 && i + 8 <= size; i += 8) memcpy(&w, code + i, 8), h = (h ^ w) * 0x100000001b3ull;
-    return h;
-}
-
-uint32_t nvn2_program_length(const uint8_t *control, const uint8_t *code) {
+// The bytes of a program that count for its key. Never remembered by address: until 22/12/2026 the length was cached per
+// address, size and first 64 bytes, but Tennis's 35,045 programs have only 8,690 such fingerprints, 1,263 of them shared
+// by programs cut at different lengths (the effects' compute programs start alike). One loaded where another had been
+// took its length, so its key named no prepared SPIR-V and its draws were skipped for the rest of the run. Only the key
+// needs it, which hashes the whole program anyway.
+static uint32_t program_length(const uint8_t *control, const uint8_t *code) {
     uint32_t size;
     memcpy(&size, control + 0x44, 4);
-    uint64_t fp = program_fp(code, size);
-    typeof(plen[0]) *e = &plen[((uintptr_t)code >> 4) * 0x9E3779B97F4A7C15ull >> 52];
-    plat_mutex_lock(&plen_lock);
-    int hit = e->code == code && e->size == size && e->fp == fp;
-    uint32_t len = e->len;
-    plat_mutex_unlock(&plen_lock);
-    if (hit) return len;
-    len = program_length_scan(code, size);
-    plat_mutex_lock(&plen_lock);
-    e->code = code, e->size = size, e->fp = fp, e->len = len;
-    plat_mutex_unlock(&plen_lock);
-    return len;
-}
-
-static uint32_t program_length_scan(const uint8_t *code, uint32_t size) {
     int graphics = nvn2_sph_stage(code) >= 0;
     static const uint8_t zero[16];
     for (uint32_t at = graphics ? NVN2_SPH : 0; at + 16 <= size; at += 16) {
@@ -454,7 +430,7 @@ static uint32_t program_length_scan(const uint8_t *code, uint32_t size) {
 }
 
 void nvn2_program_key(const uint8_t *control, const uint8_t *code, uint8_t key[32]) {
-    uint32_t len = nvn2_program_length(control, code);
+    uint32_t len = program_length(control, code);
     uint8_t *buf = malloc(NVN2_CONTROL + len);
     if (!buf) rt_fatal("nvn2: program key buffer");
     memcpy(buf, control, NVN2_CONTROL);

@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include "gfx.h"
+#include "nvn_api.h"
 #include "platform/platform.h"
 
 static int failures, checks;
@@ -100,6 +101,26 @@ static void check_write_watch(void) {
     printf("write-watch: alias page written once: reported once, then not\n");
 }
 
+// A program's key depends on its bytes alone, not on what its address held before: two compute programs of one size that
+// start alike, the second cut 0x80 bytes earlier, one after the other at the same place (an effect's package freed and
+// another loaded there).
+static void check_program_key(void) {
+    enum { SIZE = 0x400 };
+    static uint8_t ctl[0xd8], place[SIZE], other[SIZE];
+    uint8_t first[32], second[32], want[32];
+    uint32_t size = SIZE;
+    memcpy(ctl + 0x44, &size, 4);
+    memset(place, 0x5a, SIZE);
+    nvn2_program_key(ctl, place, first);
+    memset(place + SIZE - 0x80, 0, 0x80);
+    memcpy(other, place, SIZE);
+    nvn2_program_key(ctl, place, second);
+    nvn2_program_key(ctl, other, want);
+    CHECK(memcmp(first, second, 32) != 0, "two programs at one address share a key");
+    CHECK(memcmp(second, want, 32) == 0, "a program's key depends on the program its address held before");
+    printf("program key: by the program's bytes, whatever its address held before\n");
+}
+
 int probe_gfx_abi(void) {
     size_t tightest = (size_t)-1;
     const char *tight = "";
@@ -117,6 +138,7 @@ int probe_gfx_abi(void) {
     CHECK(RT_GPU_VA_BASE >= RT_ADDRESS_LIMIT && RT_GPU_VA_SIZE > 0, "GPU address window %#llx overlaps the guest space",
           RT_GPU_VA_BASE);
     check_write_watch();
+    check_program_key();
     printf("gfx-abi: %d layouts fit (tightest %s, %zu bytes spare), cmd_t inline fields at +0x20/+0x28, "
            "NVNtextureView %zu bytes\n", (int)(sizeof fits / sizeof *fits), tight, tightest, sizeof(NVNtextureView));
     if (failures) {

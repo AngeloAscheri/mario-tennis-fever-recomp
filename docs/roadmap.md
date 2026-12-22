@@ -54,7 +54,11 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] The last 2 programs in the switch form (36 KB fragment programs): a jump out of a loop past the instruction after
       it is a `break` with a flag. None of the archive's programs keeps the switch now
       ([research.md](research.md#the-switch-form-and-the-prewarms-memory-17122026)).
-- [ ] Which buttons U+E0AB ("Confirmar"), E0AD, E0AE, E0F1 and E0F2 are: blank buttons in the stand-in fonts.
+- [x] Which buttons U+E0AB ("Confirmar"), E0AD, E0AE, E0F1 and E0F2 are: A, X, Y by their place, plus and minus, from
+      the engine's own table ([research.md](research.md#the-button-icons-27112026)). The stand-in fonts draw them all.
+- [x] Programs with prepared SPIR-V that a run now and then did not find, losing an effect for the rest of the session:
+      their length came from another program loaded at the same address before
+      ([research.md](research.md#shader-programs-the-archive-does-not-hold-15122026-solved-21122026-it-holds-them-all)).
 
 ## F4 — First picture
 
@@ -106,6 +110,14 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       saves and unlocks a character, and the next starts (`tools/run/scripts/matches.txt`,
       [research.md](research.md#a-match-to-its-end-27112026)). The intro movie's left channel was silent: fixed
       ([research.md](research.md#the-intro-movies-silent-left-channel-18122026)).
+- [x] The main menu's network entries, offline (22/12/2026): Juego local and GameShare stopped the run (`nn::socket`'s
+      `Initialize(Config)`, `nn::streamplay`). They answer as a console with nobody near: back to the menu, as Partido
+      clasificatorio and Multijugador en línea already did.
+- [ ] The modes past their first screens (22/12/2026, 327680, no stop and no program without SPIR-V so far): Historia
+      through its prologue, the academy's halls and the director's office; the Mushroom Cup's first match, up to its
+      second game; the first tower, lost and retried. Not reached: Historia's first match, a tournament's end, a tower won.
+- [ ] `--probe-gfx-abi` fails 4 checks of its write-watch part on Linux (Fedora 45, kernel 7.3): one written page is
+      reported as 8. The play seems unaffected; not looked into.
 - The port is played with a traditional gamepad. Realista, the motion mode for single Joy-Con held upright, is not
   planned; a contribution is welcome. Where it stands (21/12/2026): `runtime/sdk/ov/ov_input.c` reports every player
   as a full-key controller (or handheld), so the game finds no Joy-Con and Realista goes back to the menu. Reporting
