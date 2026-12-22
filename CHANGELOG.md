@@ -3,6 +3,32 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## 0.4.2
+
+Reflections work: metal and glossy surfaces were black, or missing what they should mirror, in every scene. On Linux
+with an AMD graphics card, a match takes about half the GPU power it did, at the same frame rate.
+
+### Changes
+
+- Reflections are drawn: the game keeps its reflection cubes as arrays of six pictures, which the runtime could not
+  read as cubes, so black was read instead. The golden ball of the Academy's fountain showed it most.
+- A discrete AMD GPU on Linux is no longer held at its highest clock all the time: it goes up only while the game
+  waits for it. On an RX 6700 XT a match went from 120 W to 62 W, still at 60 fps. `MTF_GPU_CLOCKS=peak` brings the
+  old behaviour back.
+- Every button icon the game names is drawn; some came out blank. An installation gets them when the setup runs again.
+- Local play and GameShare go back to the menu when offline: they stopped the game.
+- Some effects that were missing are drawn: one shader program could take the length of another.
+
+### Tested
+
+PENDING
+
+### Known issues
+
+- The internal resolution setting has no effect in this game yet.
+- Story mode was played up to its third training exercise; its matches, the end of a tournament and winning a tower
+  have not been reached.
+
 ## 0.4.1
 
 Every shader program of the game is translated now: 0.4.0's setup missed about 280, so free matches lacked half the
