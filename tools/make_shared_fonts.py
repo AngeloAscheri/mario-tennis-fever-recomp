@@ -9,11 +9,11 @@ glyphs are missing until the console's fonts are used instead.
 Button icons. The console's Nintendo extension font keeps the controller's buttons in the private use area, and the
 game's text names them by code point (the tutorial's "<-/+> Terminar", "Pulsa <R> para añadir más jugadores"). Noto
 has none of them, so they came out as "?". The stand-in fonts get icons of our own (drawn here: circles, shoulder
-shapes, the font's letters) at the code points whose button is known: A, B, X, Y, L, R, ZL, ZR, SL, SR at U+E0A0-E0A9
-and +/- at U+E0B5/E0B6, outlined (libtesla's key table, facts only), and the same buttons filled from U+E0E0, with +/-
-at U+E0EF/E0F0 (libtesla's "U+E0E1 Back  U+E0E0 OK"; the game: U+E0F0/U+E0EF beside "Terminar" in the tutorial that
-PLUS ends, U+E0E5 in "press R to add players"). The game also asks for U+E0AB (beside "Confirmar"), U+E0AD, U+E0AE,
-U+E0F1 and U+E0F2, whose buttons no source we can use names: they get a blank button, so the text reads without a "?".
+shapes, diamonds, the font's letters) at the code points of the engine's own table, a function from a button of the text
+to its code point in up to four styles (327680: basic+0x11ca0e0; docs/research.md, "The button icons"): A, B, X, Y, L,
+R, ZL, ZR, SL, SR outlined at U+E0A0-E0A9 and filled at U+E0E0-E0E9; +/- outlined at U+E0B5/E0B6 and U+E0B3/E0B4, filled
+at U+E0F1/E0F2 and U+E0EF/E0F0; the left and right stick at U+E0C1/E0C2 and U+E101/E102; and at U+E0AB-E0AE the four
+face buttons by their place (right, bottom, top, left: A, B, X, Y), which a single Joy-Con held sideways has too.
 --ext takes the console's own Nintendo extension font instead (TTF/OTF, or the BFTTF the console stores), for exact
 icons: dump it from your own console (its system data, or a shared-font dumper's output).
 
@@ -44,7 +44,7 @@ FILES = ("0-standard.bfttf", "1-chinese-simplified.bfttf", "2-chinese-simplified
          "3-chinese-traditional.bfttf", "4-korean.bfttf", "5-nintendo-extension.bfttf")
 DEFAULT_FONT = Path("/usr/share/fonts/google-noto/NotoSans-Regular.ttf")
 
-FACE, SHOULDER = "face", "shoulder"
+FACE, SHOULDER, DIAMOND = "face", "shoulder", "diamond"   # DIAMOND: the label is the place of the button meant
 # code point -> (label, shape, filled); see the docstring for where each comes from
 BUTTONS = {}
 for base, filled in ((0xE0A0, False), (0xE0E0, True)):
@@ -52,11 +52,12 @@ for base, filled in ((0xE0A0, False), (0xE0E0, True)):
         BUTTONS[base + k] = (label, FACE, filled)
     for k, label in enumerate(("L", "R", "ZL", "ZR", "SL", "SR")):
         BUTTONS[base + 4 + k] = (label, SHOULDER, filled)
-BUTTONS.update({0xE0B5: ("+", FACE, False), 0xE0B6: ("-", FACE, False),
-                0xE0EF: ("+", FACE, True), 0xE0F0: ("-", FACE, True)})
-BLANK = (0xE0AB, 0xE0AD, 0xE0AE, 0xE0F1, 0xE0F2)  # asked for by the game, button unknown
-for cp in BLANK:
-    BUTTONS[cp] = ("", FACE, False)
+for base, filled in ((0xE0B3, False), (0xE0B5, False), (0xE0EF, True), (0xE0F1, True)):
+    BUTTONS.update({base: ("+", FACE, filled), base + 1: ("-", FACE, filled)})
+for base, filled in ((0xE0C1, False), (0xE101, True)):
+    BUTTONS.update({base: ("L", FACE, filled), base + 1: ("R", FACE, filled)})
+PLACES = {"right": (1, 0), "bottom": (0, -1), "top": (0, 1), "left": (-1, 0)}
+BUTTONS.update({0xE0AB + k: (place, DIAMOND, False) for k, place in enumerate(PLACES)})
 
 
 def bfttf(font: bytes, key: int = KEY) -> bytes:
@@ -95,13 +96,31 @@ def _round_rect(x0: float, y0: float, x1: float, y1: float, r: float, clockwise:
     return pts if clockwise else pts[::-1]
 
 
+def _diamond(pen, cx: float, cy: float, h: float, place: str) -> None:
+    """The four face buttons as small rings, h high and wide in all, the one at `place` bigger and filled."""
+    r = h * 0.17
+    for name, (dx, dy) in PLACES.items():
+        big = r * 1.25 if name == place else r
+        x, y = cx + dx * (h / 2 - r), cy + dy * (h / 2 - r)
+        _shape(pen, _round_rect(x - big, y - big, x + big, y + big, big, True))
+        if name != place:
+            hole = r * 0.6
+            _shape(pen, _round_rect(x - hole, y - hole, x + hole, y + hole, hole, False))
+
+
 def button_glyph(font: TTFont, letters: TTFont, label: str, shape: str, filled: bool):
-    """One icon: a circle (face buttons, +/-) or a shoulder shape, outlined or filled, the label inside (cut out of a
-    filled one). Returns the glyph and its advance width."""
+    """One icon: a circle (face buttons, +/-, sticks) or a shoulder shape, outlined or filled, the label inside (cut out
+    of a filled one), or the diamond of face buttons with one marked. Returns the glyph and its advance width."""
     upm = font["head"].unitsPerEm
     cap = getattr(font["OS/2"], "sCapHeight", 0) or int(upm * 0.714)
     h = cap * 1.18                                   # the icon's height, centred on the capitals
     y0 = (cap - h) / 2
+    if shape == DIAMOND:
+        h *= 1.12
+        side = upm * 0.06
+        pen = TTGlyphPen(None)
+        _diamond(pen, side + h / 2, cap / 2, h, label)
+        return pen.glyph(), round(h + 2 * side)
     w = h if shape == FACE else h * (1.15 if len(label) <= 1 else 1.6)
     side = upm * 0.06
     x0 = side

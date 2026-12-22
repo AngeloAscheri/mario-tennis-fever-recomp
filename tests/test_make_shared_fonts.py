@@ -64,7 +64,18 @@ def test_button_icons_added():
         assert g.numberOfContours > 0 and font["hmtx"][cmap[cp]][0] > 0
     assert glyf[cmap[0xE0E5]].numberOfContours == 2   # filled R: the shape and the letter's hole
     assert glyf[cmap[0xE0A5]].numberOfContours == 3   # outlined R: two rings and the letter
-    assert glyf[cmap[0xE0AB]].numberOfContours == 2   # a blank button: a ring
+    # the engine's own table: U+E0AB-E0AE are A, B, X, Y by their place: three rings and one filled circle there
+    for cp, (axis, high) in {0xE0AB: (0, True), 0xE0AC: (1, False), 0xE0AD: (1, True), 0xE0AE: (0, False)}.items():
+        g = glyf[cmap[cp]]
+        assert g.numberOfContours == 7
+        coords, ends, _ = g.getCoordinates(glyf)
+        starts = [0] + [e + 1 for e in ends[:-1]]
+        circles = [coords[a:e + 1] for a, e in zip(starts, ends)]
+        sizes = [max(x for x, _ in c) - min(x for x, _ in c) for c in circles]
+        marked = circles[sizes.index(max(sizes))]
+        middle = [(min(p[k] for p in coords) + max(p[k] for p in coords)) / 2 for k in (0, 1)]
+        centre = [(min(p[k] for p in marked) + max(p[k] for p in marked)) / 2 for k in (0, 1)]
+        assert (centre[axis] > middle[axis] + 100) if high else (centre[axis] < middle[axis] - 100)
 
 
 def test_stand_in_is_a_bfttf(tmp_path):
