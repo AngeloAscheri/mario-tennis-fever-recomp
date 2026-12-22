@@ -474,7 +474,13 @@ an LZ4 sequence. With the three wrappers all 847 programs are in the census and 
 the setup's SPIR-V alone, at 60 fps.
 
 Still open: the second TES in the archive (`shader/sea_of_clouds`) has 0x8e7c where the grass's has its tessellation
-parameters (control +0x5c, 0x202): the translator refuses it until that word is understood. No run has drawn it yet.
+parameters (control +0x5c, 0x202): the translator refuses it until that word is understood. No run has drawn it yet:
+not the courts of Libre, Torneo, the first tower or Popurrí (Wonder court included), nor Historia up to the academy's
+hall (21/12/2026); the runtime would log its program as having no prepared SPIR-V. What the controls show: all four
+tessellation programs have 0x202 at +0x5c except this TES, and 0x901 at +0x64 except this TES, which has 0x900. A
+guess to check against a run that draws it: +0x64 bit 0 says the stage carries the parameters, and this pair has them
+in its TCS (as an HLSL hull shader declares domain, partitioning and output topology). The NVN2 driver reads the
+control through small per-stage getters (sdk+0x5e65xx), so its use of these words is not found yet.
 Also open: why the pieces of a streamed file decrypt with their own keys.
 
 ### The switch form, and the prewarm's memory (17/12/2026)

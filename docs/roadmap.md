@@ -42,7 +42,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] [#11](../../../issues/11) Every program of the game, not only the ones a run met: all are in `42` (#2), in three
       NARC member wrappers `tools/cra.py` did not open (LZ4, Deflate, `MMMM` pieces). 35,045 programs, 35,044 translate;
       a free match draws everything from the setup's SPIR-V alone ([research.md](research.md#shader-programs-the-archive-does-not-hold-15122026-solved-21122026-it-holds-them-all)).
-- [ ] The sea of clouds' TES (`shader/sea_of_clouds`): its tessellation parameters word is not understood yet.
+- [ ] The sea of clouds' TES (`shader/sea_of_clouds`): its tessellation parameters word is not understood yet, and no
+      scene tried so far draws it ([research.md](research.md#shader-programs-the-archive-does-not-hold-15122026-solved-21122026-it-holds-them-all)).
 - [x] The controller button icons came out as "?": the stand-in fonts lacked the Nintendo extension font's glyphs.
       They get icons of their own where the button is known, a blank button elsewhere, or the console's font with
       `--ext` ([research.md](research.md#the-button-icons-27112026)).
