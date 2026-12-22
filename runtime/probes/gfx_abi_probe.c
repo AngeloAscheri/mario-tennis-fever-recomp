@@ -39,11 +39,18 @@ _Static_assert(offsetof(cmd_t, inline_cur) == 0x20 && offsetof(cmd_t, inline_end
 _Static_assert(RT_GPU_VA_BASE >= RT_ADDRESS_LIMIT, "GPU address window overlaps the guest address space");
 
 // Write watch: a committed heap page and an alias page, written once, are reported once.
+// Every page of the range reported until none is left: Linux's resetting scan reports a page nobody touched since its
+// commit once (linux_mem.c scan_written, MTF_WW_FAST), more of them than one call of 8 returns.
+static void drain_written(uint64_t addr, uint64_t size) {
+    uint64_t pages[64];
+    for (uint64_t i = 0, n = 1; n && n != UINT64_MAX && i <= size / 0x1000; i++) n = mem_written_pages(addr, size, pages, 64);
+}
+
 static void check_write_watch(void) {
     const RtGuestLayout *g = mem_layout();
     uint64_t heap = 0, pages[8], n;
     CHECK(mem_set_heap_size(0x200000, &heap) == 0 && heap == g->heap.base, "SetHeapSize 2 MiB");
-    mem_written_pages(heap, 0x200000, pages, 8);   // drop whatever the commit itself marked
+    drain_written(heap, 0x200000);   // drop whatever the commit itself marked
     volatile uint8_t *p = (volatile uint8_t *)(uintptr_t)heap;
     p[0x5000] = 1;
     n = mem_written_pages(heap, 0x200000, pages, 8);
@@ -64,7 +71,7 @@ static void check_write_watch(void) {
 
     // Frozen region: read-only until the first write thaws it (the write lands and is reported); mem_thaw (a file
     // read) thaws it and holds it thawed; SetHeapSize below decommits it.
-    mem_written_pages(heap, 0x200000, pages, 8);
+    drain_written(heap, 0x200000);
     CHECK(mem_freeze(heap) == 1 && mem_frozen(heap), "freeze of an idle committed 2 MiB region");
     uint64_t end;
     CHECK(plat_mem_state(heap, heap + 1, &end) == PLAT_PROT_READ, "frozen region is not read-only");
@@ -80,7 +87,7 @@ static void check_write_watch(void) {
 
     uint64_t a = g->alias.base + 0x10000;
     CHECK(mem_map_physical(a, 0x4000) == 0, "MapPhysicalMemory");
-    mem_written_pages(a, 0x4000, pages, 8);
+    drain_written(a, 0x4000);
     *(volatile uint8_t *)(uintptr_t)(a + 0x1000) = 1;
     n = mem_written_pages(a, 0x4000, pages, 8);
     CHECK(n == 1 && pages[0] == a + 0x1000, "alias write: %llu pages reported (want 1)", (unsigned long long)n);

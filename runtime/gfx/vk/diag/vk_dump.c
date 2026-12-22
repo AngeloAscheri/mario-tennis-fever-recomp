@@ -19,7 +19,7 @@
 // as x/2+1/2, UNORM and sRGB bytes written as stored. Caps: MAX_PASSES passes copied, PNG_CAP bytes of PNGs,
 // INFLIGHT_CAP bytes of copies waiting for their submission; a race frame needs both raised: MTF_DUMP_INFLIGHT_MIB=4096
 // MTF_DUMP_PNG_MIB=8192.
-// MTF_DUMP_TEX=<id>|<w>x<h>[,...]: those texture slots, or 2D textures of that size, are copied where first sampled,
+// MTF_DUMP_TEX=<id>|<w>x<h>[,...]: those texture slots, or 2D textures of that size, are copied (every layer and level) where first sampled,
 // whatever their format.
 // MTF_DUMP_UBO=1: each listed pipeline also prints the first 32 vec4 (MTF_DUMP_UBO_ROWS=from-to adds those rows, and
 // rows holding a NaN or an infinity are listed) of its user uniform blocks (c3 and up), read from
@@ -160,7 +160,7 @@ static Ent ents[MAX_ENTS];
 static int nents, ents_over, pass_draws;
 static struct { uint64_t fs; int draws; } over_fs[64];   // fragment shaders of the draws past MAX_ENTS
 static int n_over_fs;
-typedef struct { VkImage image; VkFormat format; uint32_t w, h, d; int id, is2d; } Lut;
+typedef struct { VkImage image; VkFormat format; uint32_t w, h, d; int id, is2d; uint32_t layers, levels; } Lut;
 static Lut luts[MAX_LUTS];          // queued for the next pass end or dispatch
 static int nluts;
 static VkImage luts_done[MAX_LUTS];
@@ -175,7 +175,7 @@ static void queue_lut(const VkTexImage *t, int id, int wanted) {
     if (nluts_done >= MAX_LUTS - (wanted ? 0 : 16)) return;
     luts_done[nluts_done++] = t->image;
     luts[nluts++] = (Lut){t->image, t->format, t->width, t->height, t->type == VK_IMAGE_TYPE_3D ? t->depth : 1, id,
-                          t->type != VK_IMAGE_TYPE_3D};
+                          t->type != VK_IMAGE_TYPE_3D, wanted ? t->layers : 1, wanted ? t->levels : 1};
 }
 
 // The uncompressed format of a BC format's block size, UNDEFINED for other formats: a BC texture is dumped as its raw
@@ -201,6 +201,12 @@ static void flush_luts(VkExec *ex, int n) {
                              : copy_out(ex, l->image, l->format, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, l->w, l->h, l->d, name);
         fprintf(passes_f, "  %s tex %d -> %s.png%s%s\n", l->is2d ? "2D" : "3D", l->id, name, why ? " skipped: " : "",
                 why ? why : "");
+        // a wanted texture's other layers and levels: a cube's faces and its prefiltered mips
+        for (uint32_t k = 1; !bf && k < l->layers * l->levels; k++) {
+            uint32_t layer = k % l->layers, level = k / l->layers, w = l->w >> level, h = l->h >> level;
+            snprintf(name, sizeof name, "pass_%04d_tex%d_layer%u_level%u", n, l->id, layer, level);
+            copy_out(ex, l->image, l->format, VK_IMAGE_ASPECT_COLOR_BIT, level, layer, w ? w : 1, h ? h : 1, 1, name);
+        }
     }
     nluts = 0;
 }
