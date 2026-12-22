@@ -115,11 +115,14 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       clasificatorio and Multijugador en línea already did.
 - [ ] The modes past their first screens (22/12/2026, 327680, no stop and no program without SPIR-V so far): Historia
       through its prologue, the academy's halls, the director's office, its courtyard (saved and loaded
-      there) and the training centre: the ball-return lesson passed, the trampolines played but not passed (10 points);
+      there) and the training centre: two lessons and the trampolines' first level passed, the obstacle course played;
       the Mushroom Cup's first match, played to its end (lost, retried by the game); the first tower, lost and retried.
       Not reached: Historia's first match, a tournament's end, a tower won.
 - [x] Reflections were black everywhere (22/12/2026): the reflection cubes are 2D arrays the runtime could not read as
       cubes. See [research.md](research.md), "Reflection probes".
+- [x] The GPU ran hotter than the game needs on a discrete AMD card under Linux: its clock was held at the peak. It follows
+      the load now, for half the power ([research.md](research.md#what-a-match-costs-the-gpu-22122026)).
+- [ ] The menu's internal resolution (`MTF_RESOLUTION`) does nothing in Tennis: it rewrites files of Mario Kart World's.
 - [ ] `--probe-vkmem` with `MTF_SHADOW=0` (imported pools) stops at its write-watch count: 64 pages reported, 4 written.
       Likely the fast scan's one-time report, as in `--probe-gfx-abi` below; not confirmed.
 - [x] `--probe-gfx-abi` failed 4 write-watch checks on Linux: the probe's fault. The fast resetting scan (`MTF_WW_FAST`)

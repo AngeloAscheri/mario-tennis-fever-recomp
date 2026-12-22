@@ -612,3 +612,24 @@ view. The log names the first other array a shader reads as a cube ("is read as 
 Two suspects were ruled out first by looking at the same camera shot: the draws skipped while their pipeline builds
 (`MTF_PIPE_SKIP=0`) and the feedback layout (`MTF_FEEDBACK=restart`) leave the ball as black. From afar, in the scene's
 first shot, the ball looks golden either way.
+
+### What a match costs the GPU (22/12/2026)
+
+`tools/run/scripts/matches.txt` on an RX 6700 XT (RADV, 2560x1440, 60 fps), its clock held at the peak:
+`MTF_PASS_TIMING=draw` sums 4.2 ms of GPU work a frame in about 300 program pairs, and no pair takes more than 0.6 ms.
+By target size, the 2560x1440 passes take 1.8 ms and the 1024x1024 ones, with the shadow maps, 1.8 ms. The process
+used about 1.3 CPU cores.
+
+So a match needs under a third of that card, but the runtime held a discrete AMD GPU at its peak clock for the whole
+run, as Mario Kart World needs. The same match with each `MTF_GPU_CLOCKS`, means over 34 s of play:
+
+| Mode | Clock | Busy | Power | Mean fps |
+| --- | --- | --- | --- | --- |
+| `peak` (the default before) | 2675 MHz | 31 % | 120 W | 59.8 |
+| `standard` | 1810 MHz | 47 % | 62 W | 59.5 |
+| `adaptive` (the default now) | 1811 MHz | 47 % | 62 W | 59.9 |
+| `off` (amdgpu chooses) | 1300 MHz | 69 % | 52 W | 59.8 |
+
+`off` takes a little less but leaves the GPU little room, and amdgpu's choice is what once left it at its lowest clock.
+With a second match running as load, `adaptive` went to the peak by itself and the first stayed at 59.8 fps. Not
+measured on other cards.

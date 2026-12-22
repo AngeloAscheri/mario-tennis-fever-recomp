@@ -1,7 +1,7 @@
-// MTF_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux, standard on
+// MTF_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: adaptive on a discrete AMD GPU on Linux, standard on
 // the Steam Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere;
 // adaptive, Linux only: the standard pstate, the peak while the render thread waits for the GPU, vk_pstate_adapt.h; not
-// a default anywhere yet: on the Radeon 660M the peak cost the frame 1.9 ms even with the GPU waited for, gc-ab3
+// the default on integrated GPUs: on the Radeon 660M the peak cost the frame 1.9 ms even with the GPU waited for, gc-ab3
 // below, and it is unmeasured on the Deck in this game): on Linux the
 // clocks of an AMD GPU held at a stable pstate for the whole run, through the kernel's context op
 // AMDGPU_CTX_OP_SET_STABLE_PSTATE on a context of our own (libdrm_amdgpu, loaded at run time; the op the profilers
@@ -18,6 +18,11 @@
 // work a little longer, the GPU idles a little more and amdgpu lowers its clock further. In-run A/B of MTF_QUEUE_WAITS
 // and its inverted twin, one player: +15.3 ms a frame (medians) with amdgpu choosing the clock (qw-auto, qw-autoi:
 // 18-19 against 33-34 ms), +0.01 ms with the clock held (qw-pk, qw-pki: 16.7-16.8 both), 17/11/2026.
+//
+// mtf-recomp: a discrete GPU was held at the peak by default, as Mario Kart World needs. Tennis is far lighter: the
+// same scripted match (RX 6700 XT, 22/12/2026, means of its last 34 s) took 120 W at the peak (2675 MHz, 31 % busy),
+// 62 W at the standard one and 61 W with adaptive (1810 MHz, 47 %), 52 W left to amdgpu (1300 MHz, 69 % busy, little
+// room left), all at 59.5-59.9 fps with the same 1 % lows.
 //
 // Off by default on integrated GPUs (a Steam Deck, Ryzen APUs): their GPU shares the chip's power budget with the CPU,
 // and the peak GPU clock takes it from the game's threads. Radeon 660M (Ryzen 5 6600H, RADV, 1280x720), in-run A/B
@@ -171,7 +176,7 @@ static void apply(int want) {
 }
 
 static int mode_from_cfg(const char *e, int discrete, int deck) {
-    if (!e || !*e || !strcmp(e, "auto")) return discrete ? PSTATE_PEAK : deck ? PSTATE_STANDARD : PSTATE_NONE;
+    if (!e || !*e || !strcmp(e, "auto")) return discrete ? MODE_ADAPT : deck ? PSTATE_STANDARD : PSTATE_NONE;
     if (!strcmp(e, "peak") || !strcmp(e, "1")) return PSTATE_PEAK;
     if (!strcmp(e, "standard")) return PSTATE_STANDARD;
     if (!strcmp(e, "ab")) return MODE_AB;

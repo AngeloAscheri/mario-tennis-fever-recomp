@@ -29,7 +29,6 @@ hand: run the new AppImage, then press **Set up** again (the steps already done 
 
 - Early work: the game boots, and its tutorial and a free match play at 60 fps, but many scenes are incomplete or drawn wrong
   (see the open issues).
-- About 280 shader programs the engine makes while it runs are not prepared ahead: the draws that use them are missing.
 {known}
 
 ## Reporting a problem
