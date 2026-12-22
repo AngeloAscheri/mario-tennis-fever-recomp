@@ -22,7 +22,7 @@ static int ts_cur = -1;                    // the pair of the part being recorde
 static uint64_t ts_last_end;               // completion thread: end of the latest part read (ticks)
 static volatile int64_t ts_busy_ns, ts_parts, ts_missed;
 
-// On the first submission that wants timing (perf_gpu_timing: MTF_TRACE=perf or the full performance overlay).
+// On the first submission that wants timing (perf_gpu_timing).
 static void ts_setup(VkCtx *c) {
     ts_state = -1;
     uint32_t nq = 0;

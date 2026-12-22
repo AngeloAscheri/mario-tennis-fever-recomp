@@ -32,7 +32,13 @@ void perf_set_overlay(int mode) {
     __atomic_store_n(&perf_on, perf_base || mode == 2, __ATOMIC_RELAXED);
 }
 
-int perf_gpu_timing(void) { return (rt_trace & RT_TRACE_PERF) || __atomic_load_n(&overlay, __ATOMIC_RELAXED) == 2; }
+static volatile int gpu_timing_kept;
+void perf_gpu_timing_keep(void) { __atomic_store_n(&gpu_timing_kept, 1, __ATOMIC_RELAXED); }
+
+int perf_gpu_timing(void) {
+    return (rt_trace & RT_TRACE_PERF) || __atomic_load_n(&gpu_timing_kept, __ATOMIC_RELAXED) ||
+           __atomic_load_n(&overlay, __ATOMIC_RELAXED) == 2;
+}
 
 static volatile int64_t gpu_busy_total;
 

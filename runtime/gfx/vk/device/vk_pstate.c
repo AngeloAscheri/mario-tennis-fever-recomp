@@ -63,7 +63,9 @@ enum { OP_SET_STABLE_PSTATE = 6 };                                // AMDGPU_CTX_
 static struct {
     int mode;                 // PSTATE_* held, MODE_AB (switched each block) or MODE_ADAPT (vk_pstate_adapt.h)
     int set;                  // the pstate set now
+    int busy;                 // the last set was refused as another process holds one
     void *ctx;                // amdgpu_context_handle
+    char node[64];            // renderD*
     int (*op)(void *ctx, uint32_t op, uint32_t flags, uint32_t *out);
 } S = {.mode = PSTATE_NONE};
 
@@ -162,15 +164,53 @@ static void power_init(const char *node) {
     if (P.dir[0]) power_check();
 }
 
+// What the GPU did, one log line a minute: its load, core clock and power as amdgpu reports them (the figures an
+// overlay shows), beside the GPU time of the game's own submissions (perf_gpu_busy_total). A GPU 100 % busy with a few
+// ms of the game's work a frame is at a low clock, or busy with something else: no log told the two apart. A thread
+// of its own, once a second: amdgpu may take some ms to answer.
+enum { WATCH_SAMPLES = 60 };
+static char watch_node[64], watch_dev[300];   // renderD*, /sys/class/drm/renderD*/device
+
+static void watch_worker(void *arg) {
+    (void)arg;
+    double busy = 0, mhz = 0, watts = 0, top = 0;
+    int n = 0, nb = 0, nc = 0, nw = 0;
+    uint64_t t = kern_now_ns(), g = perf_gpu_busy_total();
+    for (;;) {
+        plat_sleep_ms(1000);
+        long b = sys_long(watch_dev, "gpu_busy_percent"), c = P.dir[0] ? sys_long(P.dir, "freq1_input") : -1;
+        long w = P.dir[0] ? sys_long(P.dir, "power1_average") : -1;
+        if (w < 0 && P.dir[0]) w = sys_long(P.dir, "power1_input");   // the newer GPUs have only this one
+        if (b >= 0) busy += (double)b, nb++;
+        if (c >= 0) mhz += (double)c / 1e6, nc++, top = (double)c / 1e6 > top ? (double)c / 1e6 : top;
+        if (w >= 0) watts += (double)w / 1e6, nw++;
+        if (++n < WATCH_SAMPLES) continue;
+        uint64_t t1 = kern_now_ns(), g1 = perf_gpu_busy_total();
+        char level[32];
+        dpm_level(watch_node, level, sizeof level);
+        rt_log("vk: GPU over %.0f s: %.0f%% busy, core %.0f MHz (highest %.0f), %.0f W, level %s; the game's own work "
+               "%.0f%% of the time", (double)(t1 - t) / 1e9, nb ? busy / nb : -1, nc ? mhz / nc : -1, top,
+               nw ? watts / nw : -1, level[0] ? level : "?", 100.0 * (double)(g1 - g) / (double)(t1 - t));
+        busy = mhz = watts = top = 0, n = nb = nc = nw = 0, t = t1, g = g1;
+    }
+}
+
+static void watch_init(const char *node) {
+    snprintf(watch_node, sizeof watch_node, "%s", node);
+    snprintf(watch_dev, sizeof watch_dev, "/sys/class/drm/%s/device", node);
+    if (sys_long(watch_dev, "gpu_busy_percent") < 0) return;
+    if (plat_thread_spawn(watch_worker, NULL, "gpu watch", 0)) perf_gpu_timing_keep();
+}
+
 static void apply(int want) {
     if (!S.ctx || want == S.set) return;
     uint32_t out = 0;
     int r = S.op(S.ctx, OP_SET_STABLE_PSTATE, (uint32_t)want, &out);
+    S.busy = r == -16;
     if (r) {
-        rt_log("vk: GPU clocks: the stable pstate %d was refused (%d%s); amdgpu chooses them", want, r,
-               r == -16 ? ": another process holds one" : "");
-        S.ctx = NULL;   // EBUSY: another process holds one; EINVAL: thermal limit or an old kernel. Leave it
-        return;
+        if (!S.busy) rt_log("vk: GPU clocks: the stable pstate %d was refused (%d); amdgpu chooses them", want, r);
+        if (!S.busy) S.ctx = NULL;   // EINVAL: thermal limit or an old kernel. Leave it
+        return;   // EBUSY: another process holds one, hold_worker tries again
     }
     S.set = want;
 }
@@ -184,11 +224,10 @@ static int mode_from_cfg(const char *e, int discrete, int deck) {
     return PSTATE_NONE;
 }
 
-// MTF_GPU_CLOCKS=adaptive: a tick every half second on a thread of its own, as amdgpu takes 5-11 ms to change the
+// MTF_GPU_CLOCKS=adaptive: a tick every half second on hold_worker's thread, as amdgpu takes 5-11 ms to change the
 // state (Longshot, Steam Deck OLED), so no frame waits for it. The share is the render thread's wait for GPU fences
 // over the tick (perf_fence_total).
-static void adapt_worker(void *arg) {
-    (void)arg;
+static void adapt_loop(void) {
     PstateAdapt a;
     uint64_t t = kern_now_ns(), f = perf_fence_total();
     pstate_adapt_init(&a, (int64_t)t);
@@ -239,6 +278,40 @@ static int open_ctx(const char *node, const char **why) {
     return 1;
 }
 
+// Holds the clocks once amdgpu's level is "auto". Another level at the start is the player's own setting, or a stable
+// pstate of another process: the run before this one still closing is enough (seen 22/12/2026: that match stayed at
+// 724 MHz, twice as busy, to its end, as the runtime gave up at the start). Both are left alone while they last.
+static void hold_worker(void *arg) {
+    (void)arg;
+    const char *why = "";
+    char level[32];
+    for (int told = 0;; plat_sleep_ms(500)) {
+        dpm_level(S.node, level, sizeof level);
+        if (!level[0] || !strcmp(level, "auto")) {
+            if (!S.ctx && !open_ctx(S.node, &why)) {
+                rt_log("vk: GPU clocks: no amdgpu context of our own (%s); amdgpu chooses them", why);
+                return;
+            }
+            if (S.mode == MODE_AB) break;
+            apply(S.mode == MODE_ADAPT ? PSTATE_STANDARD : S.mode);
+            if (!S.ctx) return;
+            if (!S.busy) break;
+        }
+        if (!told++)
+            rt_log("vk: GPU clocks left at the level set on this PC (%s: LACT, CoreCtrl, SteamOS, by hand or another "
+                   "game) while it lasts", level[0] ? level : "?");
+    }
+    if (S.mode == MODE_ADAPT) {
+        rt_log("vk: GPU clocks: adaptive: the standard stable pstate, the peak while the render thread waits for "
+               "the GPU more than %.0f%% of the time (MTF_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
+        adapt_loop();
+        return;
+    }
+    rt_log("vk: GPU clocks held at the %s stable pstate%s (MTF_GPU_CLOCKS: amdgpu left a GPU this frame chain keeps "
+           "half busy at its lowest clock)", S.mode == PSTATE_STANDARD ? "standard" : "peak",
+           S.mode == MODE_AB ? " in the B blocks" : "");
+}
+
 void vk_pstate_init(VkPhysicalDevice phys) {
     VkPhysicalDeviceProperties p;
     vkGetPhysicalDeviceProperties(phys, &p);
@@ -247,7 +320,7 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     int discrete = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     int deck = strstr(p.deviceName, "VANGOGH") != NULL;   // the Steam Deck's APU, as RADV names it
     S.mode = mode_from_cfg(e, discrete, deck);
-    char slot[32] = "", node[64], level[32];
+    char slot[32] = "", node[64];
     if (has_pci_bus_info(phys)) {
         VkPhysicalDevicePCIBusInfoPropertiesEXT pci = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
         VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pci};
@@ -255,37 +328,16 @@ void vk_pstate_init(VkPhysicalDevice phys) {
         snprintf(slot, sizeof slot, "%04x:%02x:%02x.%x", pci.pciDomain, pci.pciBus, pci.pciDevice, pci.pciFunction);
     }
     int have_node = find_node(&p, slot, node);
-    if (have_node) power_init(node);
+    if (have_node) power_init(node), watch_init(node);
     if (S.mode == PSTATE_NONE) {
         rt_log("vk: GPU clocks chosen by amdgpu (MTF_GPU_CLOCKS=%s%s)", e && *e ? e : "auto",
                discrete ? "" : ": off on an integrated GPU, whose CPU loses power to it");
         return;
     }
     if (!have_node) { rt_log("vk: GPU clocks: no render node for this GPU; amdgpu chooses them"); return; }
-    dpm_level(node, level, sizeof level);
-    if (level[0] && strcmp(level, "auto")) {
-        rt_log("vk: GPU clocks left at the level set on this PC (%s: LACT, CoreCtrl, SteamOS or by hand), not held",
-               level);
-        return;
-    }
-    const char *why = "";
-    if (!open_ctx(node, &why)) { rt_log("vk: GPU clocks: no amdgpu context of our own (%s); amdgpu chooses them", why); return; }
-    if (S.mode > 0) apply(S.mode);
-    if (S.mode == MODE_ADAPT) {
-        apply(PSTATE_STANDARD);
-        if (S.ctx && !plat_thread_spawn(adapt_worker, NULL, "gpu clocks", 0)) {
-            rt_log("vk: GPU clocks: no thread for MTF_GPU_CLOCKS=adaptive; held at the standard stable pstate");
-            return;
-        }
-        if (S.ctx)
-            rt_log("vk: GPU clocks: adaptive: the standard stable pstate, the peak while the render thread waits for "
-                   "the GPU more than %.0f%% of the time (MTF_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
-        return;
-    }
-    if (S.ctx)
-        rt_log("vk: GPU clocks held at the %s stable pstate%s (MTF_GPU_CLOCKS: amdgpu left a GPU this frame chain keeps "
-               "half busy at its lowest clock)", S.mode == PSTATE_STANDARD ? "standard" : "peak",
-               S.mode == MODE_AB ? " in the B blocks" : "");
+    snprintf(S.node, sizeof S.node, "%s", node);
+    if (!plat_thread_spawn(hold_worker, NULL, "gpu clocks", 0))
+        rt_log("vk: GPU clocks: no thread to hold them; amdgpu chooses them");
 }
 
 void vk_pstate_frame(void) {

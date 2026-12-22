@@ -633,3 +633,8 @@ run, as Mario Kart World needs. The same match with each `MTF_GPU_CLOCKS`, means
 `off` takes a little less but leaves the GPU little room, and amdgpu's choice is what once left it at its lowest clock.
 With a second match running as load, `adaptive` went to the peak by itself and the first stayed at 59.8 fps. Not
 measured on other cards.
+
+A stable pstate has one holder. When another process had it at the start, the runtime left the clocks alone for the
+whole run: such a match stayed at about 720 MHz. It now waits for its turn. A report of an RX 9070 XT "100 % busy at
+about 100 W" (Bazzite, 0.4.1) is not explained yet; `mtf.log` has a line a minute since 0.4.2 (`vk: GPU over 60 s`)
+with load, clock, power and the game's own share, which tells a low clock from work that is not the game's.
