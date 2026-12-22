@@ -15,13 +15,27 @@ with an AMD graphics card, a match takes about half the GPU power it did, at the
 - A discrete AMD GPU on Linux is no longer held at its highest clock all the time: it goes up only while the game
   waits for it. On an RX 6700 XT a match went from 120 W to 62 W, still at 60 fps. `MTF_GPU_CLOCKS=peak` brings the
   old behaviour back.
+- The GPU's clock is taken care of also when another program held it as the game started, such as the last run still
+  closing: the game gave up on it, and that whole session ran at a low clock with the GPU twice as busy.
+- The log says once a minute how busy the GPU was, its clock and its power, and how much of it was the game's own work
+  (Linux, AMD): attach `logs/mtf.log` when the game asks too much of a card.
 - Every button icon the game names is drawn; some came out blank. An installation gets them when the setup runs again.
 - Local play and GameShare go back to the menu when offline: they stopped the game.
 - Some effects that were missing are drawn: one shader program could take the length of another.
 
 ### Tested
 
-PENDING
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV), once for each version. Easy Setup ran from a fresh
+  folder with a build of the same day; the runtime alone was then replaced by the final one (the clock's wait and the
+  log's GPU line), and the game started with no save:
+  - update 327680: Easy Setup in 145 s; free matches for 6 minutes at 59.1-60.0 fps, no fatal error. Another program
+    held the GPU's clock for the first five minutes, and the game took it over when it was let go.
+  - the base game: Easy Setup in 140 s; the tutorial and free matches for 6 minutes at 59.4-60.0 fps, no fatal error,
+    the GPU at about 59 W.
+- With a second match running on the same GPU, its clock went up by itself and the first stayed at 59.8 fps.
+- Not tested on an RX 9000 card: a report of one at 100 % load with 0.4.1 is still open.
+- `uv run pytest -q` (293 tests), ruff, the content guard and the runtime built with `--werror`.
 
 ### Known issues
 
