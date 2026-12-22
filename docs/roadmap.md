@@ -106,6 +106,11 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       saves and unlocks a character, and the next starts (`tools/run/scripts/matches.txt`,
       [research.md](research.md#a-match-to-its-end-27112026)). The intro movie's left channel was silent: fixed
       ([research.md](research.md#the-intro-movies-silent-left-channel-18122026)).
+- The port is played with a traditional gamepad. Realista, the motion mode for single Joy-Con held upright, is not
+  planned; a contribution is welcome. Where it stands (21/12/2026): `runtime/sdk/ov/ov_input.c` reports every player
+  as a full-key controller (or handheld), so the game finds no Joy-Con and Realista goes back to the menu. Reporting
+  player 1 as a right Joy-Con (style 0x10, handle style index 7) makes the title screen ask for L + R, which reaches
+  the menu; the single Joy-Con's buttons, its sensors held upright and the swings are still to do.
 
 ## F6 and later
 
