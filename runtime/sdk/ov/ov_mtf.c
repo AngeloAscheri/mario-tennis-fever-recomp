@@ -107,6 +107,8 @@ HOST_OVERRIDE("_ZN2nn7friends28DeclareOpenOnlinePlaySessionERKNS_7account3UidE",
 HOST_OVERRIDE("_ZN2nn7friends29DeclareCloseOnlinePlaySessionERKNS_7account3UidE", ov_ok);
 HOST_OVERRIDE("_ZN2nn7friends21StartFriendInvitationERKNS_7account3UidEiRKNS0_35FriendInvitationGameModeDescriptionEPKvm",
               ov_friends_unavailable);
+// Result Friend::GetProfileImage(size_t *size, void *buffer, size_t capacity) const: no friends, no pictures
+HOST_OVERRIDE("_ZNK2nn7friends6Friend15GetProfileImageEPmPvm", ov_friends_unavailable);
 HOST_OVERRIDE("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendERKNS_7account3UidEPKNS3_23NetworkServiceAccountIdEi",
               ov_friends_unavailable);
 
@@ -116,3 +118,74 @@ HOST_OVERRIDE("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendERKNS_7account3UidEP
 // could give are the service's failures, which the engine has no reason to expect offline.
 static void ov_ngc_init(Cpu *c) { ret_x(c, 0); }
 HOST_OVERRIDE("_ZN2nn3ngc15ProfanityFilter10InitializeEPvm", ov_ngc_init);
+
+// ==== nn::ssl, offline. Initialize succeeds, as on a console without a network (the service is there, the engine asks
+// for it before it knows of any connection); contexts and certificates, which only a connection to a server uses, are
+// refused. The engine turns any failure into its own network error (basic+0x126218). Module 123; the description is a
+// hypothesis.
+#define SSL_R_UNAVAILABLE (123u | (1u << 9))
+static void ov_ssl_unavailable(Cpu *c) { ret_x(c, SSL_R_UNAVAILABLE); }
+HOST_OVERRIDE("_ZN2nn3ssl10InitializeEv", ov_ok);
+HOST_OVERRIDE("_ZN2nn3ssl8FinalizeEv", ov_ok);
+HOST_OVERRIDE("_ZN2nn3ssl7Context6CreateENS1_10SslVersionE", ov_ssl_unavailable);
+HOST_OVERRIDE("_ZN2nn3ssl7Context15ImportClientPkiEPmPKcS4_jj", ov_ssl_unavailable);
+HOST_OVERRIDE("_ZN2nn3ssl7Context15ImportServerPkiEPmPKcjNS0_17CertificateFormatE", ov_ssl_unavailable);
+HOST_OVERRIDE("_ZN2nn3ssl7Context9ImportCrlEPmPKcj", ov_ssl_unavailable);
+HOST_OVERRIDE("_ZN2nn3ssl14BuiltInManager28GetBuiltInCertificateBufSizeEPjPNS0_15CaCertificateIdEj", ov_ssl_unavailable);
+HOST_OVERRIDE("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS0_26BuiltInCertificateInfoBaseEPhjPNS0_15CaCertificateIdEj",
+              ov_ssl_unavailable);
+
+// ==== nn::streamplay (GameShare): a console with nobody near and no GameChat. The engine creates the guests' displays
+// (three NVN windows, only presented to once a guest connects), initializes the library on a thread of its own and
+// opens the matchmaking session, the applet where guests join. That one answer decides the rest: 0x3d1f (module 287,
+// description 30) is the only failure the engine shows no error for (basic+0xd36618): it finalizes and goes back to its
+// menu, as when the player closes the applet. Every other call answers that no guest is connected.
+#define STREAMPLAY_R_CANCELED (287u | (30u << 9))
+static uint64_t streamplay_event;   // nn::os::SystemEventType of the connection state, never signalled
+
+// size_t GetRequiredMemorySize(StreamPlayType, StreamingMode, int guests): a page, so the engine's allocation succeeds
+static void ov_streamplay_memory(Cpu *c) { ret_x(c, 0x1000); }
+// NativeWindowHandle GetNativeWindowHandle(GuestId): only NVN's window builder takes it, and it never reads it
+static void ov_streamplay_window(Cpu *c) { ret_x(c, (arg_x(c, 0) & 0xff) + 1); }
+// SystemEventType *GetConnectionStateChangedEvent()
+static void ov_streamplay_event(Cpu *c) { ret_x(c, bound_event(c, &streamplay_event, "streamplay connection event")); }
+// GetConnectionState(ConnectionState *): its first word is a bit per connected guest
+static void ov_streamplay_state(Cpu *c) {
+    ST32(arg_x(c, 0), 0);
+    ret_x(c, 0);
+}
+static void ov_streamplay_open(Cpu *c) { ret_x(c, STREAMPLAY_R_CANCELED); }
+// int GetGuestPadStates(...), GetGuestSixAxisSensor...(...), NpadStyleSet GetGuestPadStyleSet(...): none
+static void ov_streamplay_none(Cpu *c) { ret_x(c, 0); }
+
+HOST_OVERRIDE("_ZN2nn10streamplay24CreateIndividualDisplaysEi", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay25DestroyIndividualDisplaysEv", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay21GetNativeWindowHandleENS0_7GuestIdE", ov_streamplay_window);
+HOST_OVERRIDE("_ZN2nn10streamplay21GetRequiredMemorySizeENS0_14StreamPlayTypeENS0_13StreamingModeEi", ov_streamplay_memory);
+HOST_OVERRIDE("_ZN2nn10streamplay10InitializeENS0_14StreamPlayTypeENS0_13StreamingModeEPvm", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay8FinalizeEv", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay25SetSupportedHidFeatureSetENS_4util10BitFlagSetILi32ENS0_13HidFeatureTagEEE", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay23SetGuestNpadJoyHoldTypeENS_3hid15NpadJoyHoldTypeE", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay29SetSupportedGuestNpadStyleSetENS_4util10BitFlagSetILi32ENS_3hid12NpadStyleTagEEE", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay31OpenSessionWithMatchmakeSupportEPNS0_11SessionInfoERKNS0_15MatchmakeConfigE",
+              ov_streamplay_open);
+HOST_OVERRIDE("_ZN2nn10streamplay12CloseSessionEv", ov_ok);
+HOST_OVERRIDE("_ZN2nn10streamplay14StartStreamingEv", ov_streamplay_open);
+HOST_OVERRIDE("_ZN2nn10streamplay30GetConnectionStateChangedEventEv", ov_streamplay_event);
+HOST_OVERRIDE("_ZN2nn10streamplay18GetConnectionStateEPNS0_15ConnectionStateE", ov_streamplay_state);
+HOST_OVERRIDE("_ZN2nn10streamplay21WriteGuestAudioStreamENS0_7GuestIdEPKvi", ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay19GetGuestPadStyleSetERKNS0_10GuestPadIdE", ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay17GetGuestPadStatesEPNS0_13GuestPadStateINS_3hid16NpadFullKeyStateEEEiRKNS0_10GuestPadIdE",
+              ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay17GetGuestPadStatesEPNS0_13GuestPadStateINS_3hid16NpadJoyDualStateEEEiRKNS0_10GuestPadIdE",
+              ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay17GetGuestPadStatesEPNS0_13GuestPadStateINS_3hid16NpadJoyLeftStateEEEiRKNS0_10GuestPadIdE",
+              ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay17GetGuestPadStatesEPNS0_13GuestPadStateINS_3hid17NpadJoyRightStateEEEiRKNS0_10GuestPadIdE",
+              ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay17GetGuestPadStatesEPNS0_13GuestPadStateINS_3hid17NpadHandheldStateEEEiRKNS0_10GuestPadIdE",
+              ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay27GetGuestSixAxisSensorStatesEPNS0_23GuestSixAxisSensorStateEiRKNS0_24GuestSixAxisSensorHandleE",
+              ov_streamplay_none);
+HOST_OVERRIDE("_ZN2nn10streamplay28GetGuestSixAxisSensorHandlesEPNS0_24GuestSixAxisSensorHandleEiRKNS0_10GuestPadIdENS_4util10BitFlagSetILi32ENS_3hid12NpadStyleTagEEE",
+              ov_streamplay_none);

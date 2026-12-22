@@ -24,6 +24,8 @@
 #define NIFM_R_NO_NETWORK (110u | (1u << 9))
 #define FRIENDS_R_UNAVAILABLE (121u | (1u << 9))
 #define LDN_R_DISABLED (203u | (22u << 9))
+#define SSL_R_UNAVAILABLE (123u | (1u << 9))
+#define STREAMPLAY_R_CANCELED (287u | (30u << 9))
 #define ACCOUNT_R_NSA_UNAVAILABLE (124u | (280u << 9))
 #define R_BUSY 0x1c266fu
 
@@ -54,6 +56,38 @@ static void probe_offline(void) {
         {"ldn::SetStationAcceptPolicy", LDN_R_DISABLED}, {"ldn::Reject", LDN_R_DISABLED},
         {"ldn::AttachStateChangeEvent", VOID},
         {"nsd::GetEnvironmentIdentifier", NIFM_R_NO_NETWORK}, {"nsd::ResolveEx", NIFM_R_NO_NETWORK},
+        // what Mario Tennis Fever adds (ov_net.c, ov_socket.c, ov_mtf.c)
+        {"nifm::SubmitNetworkRequest", VOID}, {"nifm::IsNetworkRequestOnHold", 0},
+        {"nifm::GetCurrentIpConfigInfo(InAddr)", NIFM_R_NO_NETWORK}, {"ldn::SetProtocol", LDN_R_DISABLED},
+        {"socket::Initialize", 0}, {"ssl::Initialize", 0}, {"ssl::Finalize", 0},
+        {"ssl::Context::Create", SSL_R_UNAVAILABLE}, {"ssl::Context::ImportServerPki", SSL_R_UNAVAILABLE},
+        {"ssl::Context::ImportClientPki", SSL_R_UNAVAILABLE}, {"ssl::Context::ImportCrl", SSL_R_UNAVAILABLE},
+        {"ssl::BuiltInManager::GetBuiltInCertificateBufSize", SSL_R_UNAVAILABLE},
+        {"ssl::BuiltInManager::GetBuiltInCertificates", SSL_R_UNAVAILABLE},
+        {"friends::Friend::GetProfileImage", FRIENDS_R_UNAVAILABLE},
+        {"streamplay::CreateIndividualDisplays", 0},
+        {"streamplay::DestroyIndividualDisplays", 0},
+        {"streamplay::GetNativeWindowHandle", 1},
+        {"streamplay::GetRequiredMemorySize", 0x1000},
+        {"streamplay::Initialize", 0},
+        {"streamplay::Finalize", 0},
+        {"streamplay::SetSupportedHidFeatureSet", 0},
+        {"streamplay::SetGuestNpadJoyHoldType", 0},
+        {"streamplay::SetSupportedGuestNpadStyleSet", 0},
+        {"streamplay::OpenSessionWithMatchmakeSupport", STREAMPLAY_R_CANCELED},
+        {"streamplay::CloseSession", 0},
+        {"streamplay::StartStreaming", STREAMPLAY_R_CANCELED},
+        {"streamplay::GetConnectionStateChangedEvent", VOID},
+        {"streamplay::GetConnectionState", 0},
+        {"streamplay::WriteGuestAudioStream", 0},
+        {"streamplay::GetGuestPadStyleSet", 0},
+        {"streamplay::GetGuestPadStates(NpadFullKeyState)", 0},
+        {"streamplay::GetGuestPadStates(NpadJoyDualState)", 0},
+        {"streamplay::GetGuestPadStates(NpadJoyLeftState)", 0},
+        {"streamplay::GetGuestPadStates(NpadJoyRightState)", 0},
+        {"streamplay::GetGuestPadStates(NpadHandheldState)", 0},
+        {"streamplay::GetGuestSixAxisSensorStates", 0},
+        {"streamplay::GetGuestSixAxisSensorHandles", 0},
         // nn::socket as with the network down (ov_net.c): every socket call -1, errno ENETDOWN
         {"socket::internal::Initialize", 0}, {"socket::SetAllocator", VOID}, {"socket::Finalize", 0}, {"socket::IsInitialized", 1}, {"socket::GetLastErrno", SOCK_ENETDOWN}, {"socket::GetLastError", SOCK_ENETDOWN}, {"socket::Socket(int)", -1}, {"socket::Socket", -1}, {"socket::EventFd", -1}, {"socket::EventFdRead", -1}, {"socket::EventFdWrite", -1}, {"socket::Bind", -1}, {"socket::Bind(sockaddr)", -1}, {"socket::SetSockOpt", -1}, {"socket::SendTo(sockaddr)", -1}, {"socket::SendTo", -1}, {"socket::RecvFrom(sockaddr)", -1}, {"socket::RecvFrom", -1}, {"socket::Poll", -1}, {"socket::Shutdown", -1}, {"socket::Close", -1}, {"socket::GetAddrInfo(addrinfo)", SOCK_EAI_FAIL}, {"socket::GetAddrInfo", SOCK_EAI_FAIL}, {"socket::FreeAddrInfo(addrinfo)", VOID}, {"socket::FreeAddrInfo", VOID},
     };
@@ -76,6 +110,9 @@ static void probe_offline(void) {
           "CheckFriendListAvailability: %u", *avail);
     CHECK(CALL("friends::GetFriendList", U(count), U(b + 0x800), U(b + 0xc00), 0, 4, U(b + 0x1000)) == 0 && *count == 0,
           "GetFriendList: %d friends", *count);
+    const char *gai = (const char *)(uintptr_t)CALL("socket::GAIStrError", SOCK_EAI_FAIL);
+    CHECK(gai && *gai, "GAIStrError gave no text");
+    CHECK((const char *)(uintptr_t)CALL("socket::GAIStrError(C)", SOCK_EAI_FAIL) == gai, "nnsocketGAIStrError");
     printf("net: nifm, friends, ldn and nsd answer as a console with no network: %d of %d results as expected\n",
            (int)(sizeof cases / sizeof *cases) - bad, (int)(sizeof cases / sizeof *cases));
 

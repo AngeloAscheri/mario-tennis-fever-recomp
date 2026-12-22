@@ -52,6 +52,12 @@ HOST_OVERRIDE("_ZN2nn4nifm27SubmitNetworkRequestAndWaitEv", ov_nothing);
 HOST_OVERRIDE("_ZN2nn4nifm31HandleNetworkRequestErrorResultEv", ov_request_result);
 HOST_OVERRIDE("_ZN2nn4nifm22GetCurrentIpConfigInfoEP7in_addrS2_S2_S2_S2_", ov_ip_config);
 HOST_OVERRIDE("_ZN2nn4nifm22GetCurrentProxySettingEPNS0_12ProxySettingE", ov_no_network);
+// mtf-recomp: Mario Tennis Fever's Pia submits its request without waiting, polls it and takes nn::socket's addresses.
+// void SubmitNetworkRequest(); bool IsNetworkRequestOnHold(): the request is over at once, as SubmitNetworkRequestAndWait
+static void ov_not_on_hold(Cpu *c) { ret_x(c, 0); }
+HOST_OVERRIDE("_ZN2nn4nifm20SubmitNetworkRequestEv", ov_nothing);
+HOST_OVERRIDE("_ZN2nn4nifm22IsNetworkRequestOnHoldEv", ov_not_on_hold);
+HOST_OVERRIDE("_ZN2nn4nifm22GetCurrentIpConfigInfoEPNS_6socket6InAddrES3_S3_S3_S3_", ov_ip_config);
 
 // ---- nn::friends: no friend list offline; play history registration is accepted and dropped.
 #define FRIENDS_R_UNAVAILABLE (121u | (1u << 9))   // module 121; description is a hypothesis
@@ -94,6 +100,7 @@ HOST_OVERRIDE("_ZN2nn3ldn10DisconnectEv", ov_ldn_disabled);
 HOST_OVERRIDE("_ZN2nn3ldn11OpenStationEv", ov_ldn_disabled);
 HOST_OVERRIDE("_ZN2nn3ldn12CloseStationEv", ov_ldn_disabled);
 HOST_OVERRIDE("_ZN2nn3ldn15OpenAccessPointEv", ov_ldn_disabled);
+HOST_OVERRIDE("_ZN2nn3ldn11SetProtocolENS0_8ProtocolE", ov_ldn_disabled);   // mtf-recomp
 HOST_OVERRIDE("_ZN2nn3ldn16CloseAccessPointEv", ov_ldn_disabled);
 HOST_OVERRIDE("_ZN2nn3ldn14DestroyNetworkEv", ov_ldn_disabled);
 HOST_OVERRIDE("_ZN2nn3ldn4ScanEPNS0_11NetworkInfoEPiiRKNS0_10ScanFilterEi", ov_ldn_disabled);

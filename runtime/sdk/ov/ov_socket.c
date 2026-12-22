@@ -642,7 +642,18 @@ static void ov_getaddrinfo(Cpu *c) {
     ret_x(c, 4);
 }
 
+// mtf-recomp: const char *GAIStrError(AiErrno), and its C name: the text of GetAddrInfo's one answer. The SDK's asks the
+// resolver service for it. Guest pointers are host pointers, so a constant of the runtime serves.
+static void ov_gai_strerror(Cpu *c) {
+    ret_x(c, (uint64_t)(uintptr_t)"Non-recoverable failure in name resolution");
+}
+HOST_OVERRIDE("_ZN2nn6socket11GAIStrErrorENS0_7AiErrnoE", ov_gai_strerror);
+HOST_OVERRIDE("nnsocketGAIStrError", ov_gai_strerror);
+
 HOST_OVERRIDE("_ZN2nn6socket8internal10InitializeEi", ov_init);
+// mtf-recomp: Result Initialize(const Config &): Mario Tennis Fever's; the buffers the Config gives are the service's,
+// the host's sockets have their own
+HOST_OVERRIDE("_ZN2nn6socket10InitializeERKNS0_6ConfigE", ov_init);
 HOST_OVERRIDE("_ZN2nn6socket8FinalizeEv", ov_finalize);
 HOST_OVERRIDE("_ZN2nn6socket13IsInitializedEv", ov_is_initialized);
 HOST_OVERRIDE("_ZN2nn6socket12SetAllocatorEPNS_14MemoryResourceE", ov_nothing);
