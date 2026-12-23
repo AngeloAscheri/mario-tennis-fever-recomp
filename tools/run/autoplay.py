@@ -10,7 +10,7 @@ Linux only (/proc/PID/mem, which needs the same user and kernel.yama.ptrace_scop
 address below is that build's. The game must run with MTF_CTL=<fifo> (runtime/core/base/ctl.c).
 
 Usage: MTF_CTL=build/run/ctl build/mtf ... &
-       uv run tools/run/autoplay.py --ctl build/run/ctl [--seconds 600] [--win] [--pid PID]
+       uv run tools/run/autoplay.py --ctl build/run/ctl [--seconds 600] [--speed 2] [--win] [--pid PID]
 """
 
 import argparse
@@ -33,8 +33,8 @@ GRAVITY = 9.8
 
 
 class Game:
-    def __init__(self, pid: int, ctl: str):
-        self.pid, self.ctl = pid, ctl
+    def __init__(self, pid: int, ctl: str, speed: int = 1):
+        self.pid, self.ctl, self.speed = pid, ctl, speed
         self.mem = os.open(f"/proc/{pid}/mem", os.O_RDWR)
 
     def read(self, addr: int, size: int) -> bytes:
@@ -46,9 +46,19 @@ class Game:
     def write(self, addr: int, data: bytes) -> None:
         os.pwrite(self.mem, data, addr)
 
-    def press(self, line: str) -> None:
+    def command(self, line: str) -> None:
         with open(self.ctl, "w") as f:
-            f.write(f"press 1 {line}\n")
+            f.write(line + "\n")
+
+    def press(self, line: str) -> None:
+        self.command(f"press 1 {line}")
+
+    def now(self) -> float:
+        """Seconds of game time, which goes `speed` times faster than the clock."""
+        return time.time() * self.speed
+
+    def wait(self, seconds: float) -> None:
+        time.sleep(seconds / self.speed)
 
     def alive(self) -> bool:
         return os.path.exists(f"/proc/{self.pid}")
@@ -117,7 +127,7 @@ def locate(game: Game) -> tuple[int, int, int]:
     if len(mine) > 1:  # things on the court repeat theirs too (a banana skin's bones): mine is the one the stick moves
         before = [game.vec3(a) for a in mine]
         game.press(f"LSTICK {-32000 if before[0][0] > 0 else 32000} 0 14")
-        time.sleep(0.35)
+        game.wait(0.35)
         moved = [a for a, b in zip(mine, before, strict=True) if 0.05 < abs(game.vec3(a)[0] - b[0]) < 5]
         mine = moved or mine
     return ball, mine[0] if mine else 0, rivals[0] if rivals else 0
@@ -141,10 +151,10 @@ def rally(game: Game, ball_at: int, me_at: int, rival_at: int, win: bool, until:
     """Plays until the ball object is gone, the player's matrix holds something else, or the time is up."""
     seen: list[tuple[float, ...]] = []
     swung = 0.0
-    start = moving = last_a = time.time()
+    start = moving = last_a = game.now()
     lost = 0
-    while time.time() < until and game.alive():
-        now = time.time()
+    while game.now() < until and game.alive():
+        now = game.now()
         if not scan(game.read(ball_at, 16 * BALL_ROWS), ball_at)[0]:
             return "the match ended"
         if win:
@@ -194,19 +204,23 @@ def main() -> int:
     ap.add_argument("--ctl", required=True, help="the running game's MTF_CTL fifo")
     ap.add_argument("--pid", type=int, help="the game's process (default: the one named mtf)")
     ap.add_argument("--seconds", type=float, default=600)
+    ap.add_argument("--speed", type=int, default=1, help="run the game this many times faster (MTF_TURBO, 2 to 8)")
     ap.add_argument("--win", action="store_true", help="keep the score at 40-0 for player 1")
     args = ap.parse_args()
     pids = [args.pid] if args.pid else [int(p) for p in subprocess.run(
         ["pgrep", "-x", "mtf"], capture_output=True, text=True).stdout.split()]
     if len(pids) != 1:
         sys.exit(f"{len(pids)} games named mtf are running: start one with MTF_CTL, or pass --pid")
-    game, t0 = Game(pids[0], args.ctl), time.time()
+    game, t0 = Game(pids[0], args.ctl, args.speed), time.time()
+    if args.speed > 1:
+        game.command(f"set MTF_TURBO_SPEED {args.speed}")
+    game.command(f"set MTF_TURBO {'on' if args.speed > 1 else 'off'}")
     while time.time() - t0 < args.seconds and game.alive():
         ball, me, rival = locate(game)
         if ball and me and rival:
             print(f"{time.time() - t0:.0f} s: in a match", flush=True)
             # players are looked for again now and then: the heap block of one can be reused between games
-            why = rally(game, ball, me, rival, args.win, min(t0 + args.seconds, time.time() + 45))
+            why = rally(game, ball, me, rival, args.win, game.now() + 45)
             print(f"{time.time() - t0:.0f} s: {why}, games and points {list(game.read(SCORE, 4))}", flush=True)
         else:
             game.press("A 5")
