@@ -1,0 +1,207 @@
+"""Play tennis matches in a running game, to reach the screens that come after a win.
+
+Why: the port's open frontier (issue #7) is behind matches somebody has to win: a tournament's next round, a tower's
+next floor, the story. An input script cannot rally, as it does not see the ball. This reads the ball's and both
+players' positions from the running game's memory, stands on the ball's line, hits and aims at the open side, and
+presses A through the screens between matches. With --win it also keeps the score at 40-0, so any point it wins is the
+game: the aim is to see the port draw and run what comes next, not to play fair.
+
+Linux only (/proc/PID/mem, which needs the same user and kernel.yama.ptrace_scope 0) and update 327680 only: the two
+addresses below are that build's. The game must run with MTF_CTL=<fifo> (runtime/core/base/ctl.c).
+
+Usage: MTF_CTL=build/run/ctl build/mtf ... &
+       uv run tools/run/autoplay.py --ctl build/run/ctl [--seconds 600] [--win] [--pid PID]
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+BASIC = 0x7000E00000  # where the runtime loads the engine ("loaded basic at" in the log)
+BALL_VTABLE = BASIC + 0x1708A80  # the ball's class: one object of it exists during a match
+BALL_POS = 0x70  # x, y, z floats in that object; metres, y up, the net at z = 0
+SCORE = BASIC + 0x3E4A832  # bytes: games of player 1, of player 2, points of player 1, of player 2 (3 is 40)
+GUEST_HEAP = (0x540000000, 0x940000000)
+MIN_BONES = 8  # a skeleton at the start of a match repeats its root matrix for every bone at rest
+GRAVITY = 9.8
+
+
+class Game:
+    def __init__(self, pid: int, ctl: str):
+        self.pid, self.ctl = pid, ctl
+        self.mem = os.open(f"/proc/{pid}/mem", os.O_RDWR)
+
+    def read(self, addr: int, size: int) -> bytes:
+        return os.pread(self.mem, size, addr)
+
+    def vec3(self, addr: int) -> tuple[float, float, float]:
+        return tuple(float(v) for v in np.frombuffer(self.read(addr, 12), "<f4"))
+
+    def write(self, addr: int, data: bytes) -> None:
+        os.pwrite(self.mem, data, addr)
+
+    def press(self, line: str) -> None:
+        with open(self.ctl, "w") as f:
+            f.write(f"press 1 {line}\n")
+
+    def alive(self) -> bool:
+        return os.path.exists(f"/proc/{self.pid}")
+
+    def regions(self) -> list[tuple[int, int]]:
+        out = []
+        with open(f"/proc/{self.pid}/maps") as f:
+            for line in f:
+                span, perms = line.split()[:2]
+                lo, hi = (int(x, 16) for x in span.split("-"))
+                if perms.startswith("rw") and GUEST_HEAP[0] <= lo < GUEST_HEAP[1]:
+                    out.append((lo, hi - lo))
+        return out
+
+    def region_bytes(self, lo: int, size: int) -> bytes:
+        """The region, with zeros where a page cannot be read."""
+        buf = bytearray(size)
+        view, at = memoryview(buf), 0
+        while at < size:
+            try:
+                got = os.preadv(self.mem, [view[at : at + (64 << 20)]], lo + at)
+            except OSError:
+                got = 0
+            at = at + got if got else (at // 4096 + 1) * 4096
+        return bytes(buf)
+
+
+def scan(data: bytes, base: int) -> tuple[list[int], list[tuple[bytes, int, int]]]:
+    """Ball positions' addresses, and (matrix, end, address of its position) of each upright matrix on the court.
+
+    A matrix is four rows of four floats, the fourth the position; end is 1 for z > 0 (player 1's side), else -1."""
+    words = np.frombuffer(data[: len(data) // 16 * 16], "<u8")
+    balls = [base + int(i) * 8 + BALL_POS for i in np.nonzero(words == BALL_VTABLE)[0]]
+    rows = words.view("<f4").reshape(-1, 4)
+    if len(rows) < 4:
+        return balls, []
+    pos, up = rows[3:], rows[1:-2]
+    with np.errstate(all="ignore"):
+        x, z = np.abs(pos[:, 0]), np.abs(pos[:, 2])
+        ok = (z > 3) & (z < 16) & (x > 2e-3) & (x < 9) & (np.abs(pos[:, 1]) < 0.08) & (pos[:, 3] == 0)
+        ok &= (np.abs(up[:, 1] - 1) < 0.02) & (np.abs(up[:, 0]) < 0.02) & (up[:, 3] == 0)
+    return balls, [(rows[i : i + 4].tobytes(), 1 if pos[i, 2] > 0 else -1, base + (int(i) + 3) * 16)
+                   for i in np.nonzero(ok)[0]]
+
+
+def pick(found: list[tuple[list[int], list[tuple[bytes, int, int]]]]) -> tuple[int, dict[int, int]]:
+    """The ball and each end's player (its most repeated matrix) from every region's scan; 0 and {} when not found."""
+    balls = [b for r in found for b in r[0]]
+    same: dict[tuple[bytes, int], list[int]] = {}
+    for _, matrices in found:
+        for matrix, end, addr in matrices:
+            same.setdefault((matrix, end), []).append(addr)
+    players: dict[int, int] = {}
+    for (_, end), addrs in sorted(same.items(), key=lambda kv: -len(kv[1])):
+        if end not in players and len(addrs) >= MIN_BONES:
+            players[end] = min(addrs)
+    return (balls[0] if balls else 0), players
+
+
+def locate(game: Game) -> tuple[int, dict[int, int]]:
+    with ThreadPoolExecutor(8) as pool:
+        return pick(list(pool.map(lambda r: scan(game.region_bytes(*r), r[0]), game.regions())))
+
+
+def intercept(ball, vel, me) -> tuple[float, float, float]:
+    """(seconds until the ball reaches my line, sideways metres to it, metres to step back) for a ball coming to +z."""
+    eta = (me[2] - ball[2]) / vel[2]
+    land = (vel[1] + max(0.0, vel[1] ** 2 + 2 * GRAVITY * ball[1]) ** 0.5) / GRAVITY
+    bounce = ball[2] + vel[2] * land
+    stand = min(13.0, max(5.0, bounce + 4)) if ball[1] > 0.3 and bounce > 0 else me[2]
+    return eta, ball[0] + vel[0] * eta - me[0], stand - me[2]
+
+
+def stick(dx: float, dz: float, hold: int) -> str:
+    n = max(1.0, (dx * dx + dz * dz) ** 0.5)
+    return f"LSTICK {int(32000 * dx / n)} {int(32000 * dz / n)} {hold}"
+
+
+def rally(game: Game, ball_at: int, me_at: int, rival_at: int, win: bool, until: float) -> str:
+    """Plays until the ball object is gone, the player's matrix holds something else, or the time is up."""
+    seen: list[tuple[float, ...]] = []
+    swung = 0.0
+    start = moving = last_a = time.time()
+    lost = 0
+    while time.time() < until and game.alive():
+        now = time.time()
+        if game.read(ball_at - BALL_POS, 8) != BALL_VTABLE.to_bytes(8, "little"):
+            return "the match ended"
+        if win:
+            # at least 3 for me, never fewer: a tower's match goes to 5 points or more
+            game.write(SCORE + 2, bytes([max(3, game.read(SCORE + 2, 1)[0]), 0]))
+        ball, me, rival = game.vec3(ball_at), game.vec3(me_at), game.vec3(rival_at)
+        lost = lost + 1 if not (abs(me[0]) < 25 and abs(me[1]) < 6 and 0 < me[2] < 30) else 0
+        if lost > 60:
+            return "lost the player"
+        if now - max(swung, start) > 12:  # located during the introduction, whose matrices are not the match's
+            return "no rally"
+        seen = [*seen, (now, *ball)][-6:]
+        if len(seen) < 6:
+            time.sleep(0.012)
+            continue
+        vel = [(seen[-1][i] - seen[0][i]) / (now - seen[0][0]) for i in (1, 2, 3)]
+        if sum(v * v for v in vel) > 0.16:
+            moving = now
+        at_me = abs(ball[0] - me[0]) < 1.6 and abs(ball[2] - me[2]) < 1.6
+        if max(abs(seen[-1][i] - seen[-2][i]) for i in (1, 2, 3)) > 3:  # put back for the next point
+            seen = []
+        elif at_me and abs(vel[2]) < 1.5 and ball[1] > 1.6 and vel[1] < 0.8 and now - last_a > 0.3:  # my toss, on top
+            game.press(stick(-1 if me[0] > 0 else 1, 0.6, 8))
+            game.press("A 4")
+            last_a = now
+        elif (now - moving > 0.6 and now - last_a > 0.9) or now - last_a > 4:  # nothing moves, or a replay: toss, skip
+            game.press("A 4")
+            last_a = now
+        elif vel[2] > 3 and ball[2] < me[2] + 0.5:
+            eta, dx, dz = intercept(ball, vel, me)
+            # pressed early on the ball's line, the shot charges until the ball arrives
+            if (eta < 0.55 and abs(dx) < 1.6 or eta < 0.95 and abs(dx) < 0.5) and now - last_a > 0.8:
+                game.press("A 5")
+                last_a = swung = now
+            if now - swung < 1.0:
+                game.press(stick(-1 if rival[0] > 0 else 1, 0.15, 4))
+            elif abs(dx) > 0.35 or abs(dz) > 1:
+                game.press(stick(dx, -dz if abs(dz) > 1 else 0, 3))
+        elif vel[2] < -3 and (abs(me[0]) > 0.6 or me[2] < 11):  # hit: back to the middle of the baseline
+            game.press(stick(-me[0], me[2] - 11.8, 3))
+        time.sleep(0.012)
+    return "time"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--ctl", required=True, help="the running game's MTF_CTL fifo")
+    ap.add_argument("--pid", type=int, help="the game's process (default: the one named mtf)")
+    ap.add_argument("--seconds", type=float, default=600)
+    ap.add_argument("--win", action="store_true", help="keep the score at 40-0 for player 1")
+    args = ap.parse_args()
+    pids = [args.pid] if args.pid else [int(p) for p in subprocess.run(
+        ["pgrep", "-x", "mtf"], capture_output=True, text=True).stdout.split()]
+    if len(pids) != 1:
+        sys.exit(f"{len(pids)} games named mtf are running: start one with MTF_CTL, or pass --pid")
+    game, t0 = Game(pids[0], args.ctl), time.time()
+    while time.time() - t0 < args.seconds and game.alive():
+        ball, players = locate(game)
+        if ball and len(players) == 2:
+            print(f"{time.time() - t0:.0f} s: in a match", flush=True)
+            # players are looked for again now and then: the heap block of one can be reused between games
+            why = rally(game, ball, players[1], players[-1], args.win, min(t0 + args.seconds, time.time() + 45))
+            print(f"{time.time() - t0:.0f} s: {why}, games and points {list(game.read(SCORE, 4))}", flush=True)
+        else:
+            game.press("A 5")
+            time.sleep(0.5)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

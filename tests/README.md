@@ -11,6 +11,7 @@ Run with `uv run pytest -q` (seconds). None needs the game: they run in CI on ev
 | `prepare/` | The player's setup (`tools/prepare/`), without the game ([prepare/README.md](prepare/README.md)) |
 | `test_cra.py` | The archive reader on a made-up engine and archive: every variant against a slow reference, the key's cancelling stack values, front-coded names with `$` and extensions, the sums, NARC members, the instruction reader |
 | `test_make_shared_fonts.py` | The stand-in fonts' BFTTF container reads back as the runtime reads it |
+| `test_autoplay.py` | `tools/run/autoplay.py` finds the ball and both players in memory and stands on the ball's line |
 | `test_boot_explain.py` | `tools/run/boot.py` finds the SDK call to replace in a stop's stack |
 | `test_glsl_tex_dyn.py` | TEX by a handle in a uniform register and ULEA's carry out (`sm86/translate/glsl`) |
 | `test_missing_overrides.py` | `tools/analysis/missing_overrides.py`: names split over literals, and `--reach` on a synthetic lifted module (service paths, replaced functions, aborts) |
