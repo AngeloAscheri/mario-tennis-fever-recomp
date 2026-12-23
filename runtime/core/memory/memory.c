@@ -808,7 +808,7 @@ uint32_t mem_set_attribute(uint64_t a, uint64_t n, uint32_t mask, uint32_t at) {
 }
 
 // ---- 0x04/0x05 MapMemory, UnmapMemory: thread stacks move from heap, alias or a module's writable data into the stack
-// region by copy; the source is inaccessible while moved and gets the contents back on unmap.
+// region by copy; the source is read-only while moved and gets the contents back on unmap.
 // A module's data (.data, .bss: CodeData on Horizon, which can be aliased as heap memory can) holds the static stacks
 // some games give their threads (mtf-recomp: Mario Tennis Fever's engine starts one from basic's .bss when a free match
 // is set up; nn::os::CreateThread tries 64 random places in the stack region and aborts when every MapMemory fails).
@@ -872,7 +872,11 @@ static uint32_t stack_move(int unmap, uint64_t dst, uint64_t src, uint64_t n) {
         commit(dst, n, "moved stack");
         memcpy((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
         mem_mark(dst, n);
-        protect(src, n, PLAT_PROT_NONE, "moved stack source");
+        // Read-only, not without access: Horizon takes the source from the CPU's page table only, and a GPU read of it
+        // (our upload threads and the shadows' copies) goes on working. The first tower of Mario Tennis Fever gave a
+        // texture's heap pages to a thread's stack with a draw of it still to run, and its deswizzle faulted here
+        // ("page state 0, not trapped", 23/12/2026). Its bytes are those of the move: the game owns them no more.
+        protect(src, n, PLAT_PROT_READ, "moved stack source");
         stack_maps[nstack_maps++] = (StackMap){dst, src, n};
     }
 out:
@@ -1052,8 +1056,8 @@ uint32_t mem_query(uint64_t a, RtMemoryInfo *out) {
 // For the runtime's own reads through a pointer it does not trust (patches.c's UI hooks): 1 when every byte of
 // [a, a+n) is in the game's heap below its size or in mapped pages of the alias region, in no moved stack's source and
 // on no trapped page, from this file's books, with no system call. Those pages are committed, or committed by
-// lazy_fault on a first read (Windows), as for the game's own reads. A moved stack's source has no access and no fault
-// gives it back (stack_move). A trapped page (Linux) stays with the platform's test, as before: it refuses the
+// lazy_fault on a first read (Windows), as for the game's own reads. A moved stack's source is not
+// the game's to read (stack_move). A trapped page (Linux) stays with the platform's test, as before: it refuses the
 // no-access ones (read traps, early reads' watches, spilled pages), where a read would fill the page or wait for the
 // GPU, and accepts a base's read-only page. Only the pages of the range are looked at: mem_query also measures the
 // whole run around a, which in the alias region means scanning its map. 0 means these books cannot vouch for the

@@ -539,6 +539,8 @@ static void check_memory(void) {
     CHECK(q.base == a && q.state == 5 && q.perm == 0, "QueryMemory on a moved stack's source");
     CHECK(!mem_guest_readable(a, 8) && !mem_guest_readable(a + 0x3ff0, 0x20) && mem_guest_readable(a + 0x4000, 0x100),
           "the books (mem_guest_readable) vouch for a moved stack's source");
+    // MapMemory takes the source from the CPU only: the GPU, whose reads our threads do, still reads it (stack_move)
+    CHECK(plat_mem_readable(a, 0x4000), "the back end cannot read a moved stack's source");
     CHECK(mem_unmap_physical(a, 0x4000) != 0, "UnmapPhysicalMemory under a moved stack");
     CHECK(mem_unmap(stack, a, 0x4000) == 0 && LD64(a + 0x10) == 0x5678, "UnmapMemory did not copy the stack back");
     CHECK(mem_guest_readable(a, 0x4000), "the books (mem_guest_readable) left out a stack's source after UnmapMemory");
