@@ -121,7 +121,10 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       the unlocks and the next cup; the first tower won, its ten levels (singles, doubles, two and three against one,
       rings, the Piranha Plants, returns) on several courts, and the second one unlocked. One stop on the way, fixed: a
       thread's stack made from the memory of a texture still being uploaded.
-      Not reached: Historia's first match.
+      Historia's first match, the practical exam against Toad, won 3-0 the same way, and its sticker given. On the road
+      to it: the lessons of the three basic shots and the serve, and the first level of the trampolines, the obstacle
+      course (its points helped along), the disc throw and the hammer. Not reached: the rest of Historia (the infant
+      class's last two stickers, then levels E to A), the other cups and towers.
 - [x] Reflections were black everywhere (22/12/2026): the reflection cubes are 2D arrays the runtime could not read as
       cubes. See [research.md](research.md), "Reflection probes".
 - [x] The GPU ran hotter than the game needs on a discrete AMD card under Linux: its clock was held at the peak. It follows

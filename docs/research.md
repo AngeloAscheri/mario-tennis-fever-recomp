@@ -659,3 +659,5 @@ Update 327680, where `tools/run/autoplay.py` reads it (`basic` loads at 0x7000e0
 - The challenges with balls left (the Piranha Plants', the returns) keep them in a 32-bit word on the heap, 3 at the
   start, which the game reads back: kept at 3 the challenge does not end. In the Piranha Plants' the points are the word
   0x34 bytes before it and the target the one 0x20 after.
+- Historia's obstacle course counts its points in a 32-bit word on the heap too, with the target 0x10 bytes before it.
+  The game reads it back. It stays at one address over a retry, and the disc throw's block has another shape.
