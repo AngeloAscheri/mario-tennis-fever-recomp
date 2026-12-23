@@ -117,7 +117,11 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       through its prologue, the academy's halls, the director's office, its courtyard (saved and loaded
       there) and the training centre: two lessons and the trampolines' first level passed, the obstacle course played;
       the Mushroom Cup's first match, played to its end (lost, retried by the game); the first tower, lost and retried.
-      Not reached: Historia's first match, a tournament's end, a tower won.
+      23/12/2026, with `tools/run/autoplay.py` playing and its score helped along: the Mushroom Cup won, with its trophy,
+      the unlocks and the next cup; the first tower won, its ten levels (singles, doubles, two and three against one,
+      rings, the Piranha Plants, returns) on several courts, and the second one unlocked. One stop on the way, fixed: a
+      thread's stack made from the memory of a texture still being uploaded.
+      Not reached: Historia's first match.
 - [x] Reflections were black everywhere (22/12/2026): the reflection cubes are 2D arrays the runtime could not read as
       cubes. See [research.md](research.md), "Reflection probes".
 - [x] The GPU ran hotter than the game needs on a discrete AMD card under Linux: its clock was held at the peak. It follows

@@ -160,7 +160,8 @@ def rally(game: Game, ball_at: int, me_at: int, rival_at: int, win: bool, until:
         if win:
             # at least 3 for me, never fewer: a tower's match goes to 5 points or more
             game.write(SCORE + 2, bytes([max(3, game.read(SCORE + 2, 1)[0]), 0]))
-        ball, me, rival = game.vec3(ball_at), game.vec3(me_at), game.vec3(rival_at)
+        ball, me = game.vec3(ball_at), game.vec3(me_at)
+        rival = game.vec3(rival_at) if rival_at else (0.0, 0.0, 0.0)  # not found (Bowser): only the shot's side needs it
         lost = lost + 1 if not (abs(me[0]) < 25 and abs(me[1]) < 6 and 0 < me[2] < 30) else 0
         if lost > 60:
             return "lost the player"
@@ -217,14 +218,15 @@ def main() -> int:
     game.command(f"set MTF_TURBO {'on' if args.speed > 1 else 'off'}")
     while time.time() - t0 < args.seconds and game.alive():
         ball, me, rival = locate(game)
-        if ball and me and rival:
+        if ball and me:
             print(f"{time.time() - t0:.0f} s: in a match", flush=True)
             # players are looked for again now and then: the heap block of one can be reused between games
             why = rally(game, ball, me, rival, args.win, game.now() + 45)
             print(f"{time.time() - t0:.0f} s: {why}, games and points {list(game.read(SCORE, 4))}", flush=True)
         else:
-            game.press("A 5")
-            time.sleep(0.5)
+            for _ in range(2):  # through a screen, or a serve: the toss and the hit
+                game.press("A 5")
+                game.wait(0.55)
     return 0
 
 

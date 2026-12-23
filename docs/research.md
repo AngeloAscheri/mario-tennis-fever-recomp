@@ -653,3 +653,9 @@ Update 327680, where `tools/run/autoplay.py` reads it (`basic` loads at 0x7000e0
   to 3 and 0, the board shows 40-0 and the next point is the game.
 - A character has no fixed address known yet. Its skeleton's matrices repeat the root's for each bone at rest, 20 to 30
   times, which no scenery in the court does: that is how the tool finds both.
+- The towers' ring challenge counts its points in a 32-bit word on the heap. The board's copy follows 0x3c bytes after
+  it, with the target (400) in the next word: write the copy and the game puts the count back; write the count and the
+  challenge takes it. Passing the target starts extra time.
+- The challenges with balls left (the Piranha Plants', the returns) keep them in a 32-bit word on the heap, 3 at the
+  start, which the game reads back: kept at 3 the challenge does not end. In the Piranha Plants' the points are the word
+  0x34 bytes before it and the target the one 0x20 after.
