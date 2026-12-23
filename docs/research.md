@@ -638,3 +638,18 @@ A stable pstate has one holder. When another process had it at the start, the ru
 whole run: such a match stayed at about 720 MHz. It now waits for its turn. A report of an RX 9070 XT "100 % busy at
 about 100 W" (Bazzite, 0.4.1) is not explained yet; `mtf.log` has a line a minute since 0.4.2 (`vk: GPU over 60 s`)
 with load, clock, power and the game's own share, which tells a low clock from work that is not the game's.
+
+### A match in memory (23/12/2026)
+
+Update 327680, where `tools/run/autoplay.py` reads it (`basic` loads at 0x7000e00000):
+
+- The ball's position (three floats, metres: y up, the net at z = 0, the baselines near z = 12, player 1 at z > 0) heads
+  a block of constants, likely of an effect drawn around it. Rows 3 and 4 of the block, (r, any, 50, 0) and
+  (0, r, 1.5, 0), tell it from everything else: three copies in memory, all the ball. An object of the class with its
+  vtable at `basic+0x1708a80` has the ball at +0x70 on the stadium's court, but stays at 0 on the jungle's.
+- The game computes a shot's whole flight ahead: an array of positions a frame apart, 16 bytes each.
+- The score is four bytes in `basic`'s data at `basic+0x3e4a832`: games of player 1 and of player 2, then points of each
+  (0 to 3 for 0, 15, 30, 40; a plain count where a match goes to a number of points). The match reads them back: written
+  to 3 and 0, the board shows 40-0 and the next point is the game.
+- A character has no fixed address known yet. Its skeleton's matrices repeat the root's for each bone at rest, 20 to 30
+  times, which no scenery in the court does: that is how the tool finds both.

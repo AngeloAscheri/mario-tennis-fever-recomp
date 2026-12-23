@@ -6,8 +6,8 @@ players' positions from the running game's memory, stands on the ball's line, hi
 presses A through the screens between matches. With --win it also keeps the score at 40-0, so any point it wins is the
 game: the aim is to see the port draw and run what comes next, not to play fair.
 
-Linux only (/proc/PID/mem, which needs the same user and kernel.yama.ptrace_scope 0) and update 327680 only: the two
-addresses below are that build's. The game must run with MTF_CTL=<fifo> (runtime/core/base/ctl.c).
+Linux only (/proc/PID/mem, which needs the same user and kernel.yama.ptrace_scope 0) and update 327680 only: the score's
+address below is that build's. The game must run with MTF_CTL=<fifo> (runtime/core/base/ctl.c).
 
 Usage: MTF_CTL=build/run/ctl build/mtf ... &
        uv run tools/run/autoplay.py --ctl build/run/ctl [--seconds 600] [--win] [--pid PID]
@@ -23,8 +23,9 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 BASIC = 0x7000E00000  # where the runtime loads the engine ("loaded basic at" in the log)
-BALL_VTABLE = BASIC + 0x1708A80  # the ball's class: one object of it exists during a match
-BALL_POS = 0x70  # x, y, z floats in that object; metres, y up, the net at z = 0
+# The ball's position (x, y, z floats; metres, y up, the net at z = 0) heads the constants of an effect drawn around it.
+# Of these, rows 3 and 4 are (r, any, 50, 0) and (0, r, 1.5, 0), which nothing else in memory was found to have.
+BALL_ROWS = 5
 SCORE = BASIC + 0x3E4A832  # bytes: games of player 1, of player 2, points of player 1, of player 2 (3 is 40)
 GUEST_HEAP = (0x540000000, 0x940000000)
 MIN_BONES = 8  # a skeleton at the start of a match repeats its root matrix for every bone at rest
@@ -79,11 +80,12 @@ def scan(data: bytes, base: int) -> tuple[list[int], list[tuple[bytes, int, int]
     """Ball positions' addresses, and (matrix, end, address of its position) of each upright matrix on the court.
 
     A matrix is four rows of four floats, the fourth the position; end is 1 for z > 0 (player 1's side), else -1."""
-    words = np.frombuffer(data[: len(data) // 16 * 16], "<u8")
-    balls = [base + int(i) * 8 + BALL_POS for i in np.nonzero(words == BALL_VTABLE)[0]]
-    rows = words.view("<f4").reshape(-1, 4)
-    if len(rows) < 4:
-        return balls, []
+    rows = np.frombuffer(data[: len(data) // 16 * 16], "<f4").reshape(-1, 4)
+    if len(rows) < BALL_ROWS:
+        return [], []
+    a, b = rows[3:-1], rows[4:]
+    ball = (a[:, 2] == 50) & (a[:, 3] == 0) & (a[:, 0] > 0) & (b[:, 0] == 0) & (b[:, 1] == a[:, 0]) & (b[:, 2] == 1.5)
+    balls = [base + int(i) * 16 for i in np.nonzero(ball & (b[:, 3] == 0))[0]]
     pos, up = rows[3:], rows[1:-2]
     with np.errstate(all="ignore"):
         x, z = np.abs(pos[:, 0]), np.abs(pos[:, 2])
@@ -93,23 +95,32 @@ def scan(data: bytes, base: int) -> tuple[list[int], list[tuple[bytes, int, int]
                    for i in np.nonzero(ok)[0]]
 
 
-def pick(found: list[tuple[list[int], list[tuple[bytes, int, int]]]]) -> tuple[int, dict[int, int]]:
-    """The ball and each end's player (its most repeated matrix) from every region's scan; 0 and {} when not found."""
+def pick(found: list[tuple[list[int], list[tuple[bytes, int, int]]]]) -> tuple[int, dict[int, list[int]]]:
+    """The ball (0 when there is none) and each end's candidates for its player, the most repeated matrix first."""
     balls = [b for r in found for b in r[0]]
     same: dict[tuple[bytes, int], list[int]] = {}
     for _, matrices in found:
         for matrix, end, addr in matrices:
             same.setdefault((matrix, end), []).append(addr)
-    players: dict[int, int] = {}
+    players: dict[int, list[int]] = {}
     for (_, end), addrs in sorted(same.items(), key=lambda kv: -len(kv[1])):
-        if end not in players and len(addrs) >= MIN_BONES:
-            players[end] = min(addrs)
+        if len(addrs) >= MIN_BONES:
+            players.setdefault(end, []).append(min(addrs))
     return (balls[0] if balls else 0), players
 
 
-def locate(game: Game) -> tuple[int, dict[int, int]]:
+def locate(game: Game) -> tuple[int, int, int]:
+    """(ball, my player, the rival), 0 for what is not there."""
     with ThreadPoolExecutor(8) as pool:
-        return pick(list(pool.map(lambda r: scan(game.region_bytes(*r), r[0]), game.regions())))
+        ball, players = pick(list(pool.map(lambda r: scan(game.region_bytes(*r), r[0]), game.regions())))
+    mine, rivals = players.get(1, []), players.get(-1, [])
+    if len(mine) > 1:  # things on the court repeat theirs too (a banana skin's bones): mine is the one the stick moves
+        before = [game.vec3(a) for a in mine]
+        game.press(f"LSTICK {-32000 if before[0][0] > 0 else 32000} 0 14")
+        time.sleep(0.35)
+        moved = [a for a, b in zip(mine, before, strict=True) if 0.05 < abs(game.vec3(a)[0] - b[0]) < 5]
+        mine = moved or mine
+    return ball, mine[0] if mine else 0, rivals[0] if rivals else 0
 
 
 def intercept(ball, vel, me) -> tuple[float, float, float]:
@@ -134,7 +145,7 @@ def rally(game: Game, ball_at: int, me_at: int, rival_at: int, win: bool, until:
     lost = 0
     while time.time() < until and game.alive():
         now = time.time()
-        if game.read(ball_at - BALL_POS, 8) != BALL_VTABLE.to_bytes(8, "little"):
+        if not scan(game.read(ball_at, 16 * BALL_ROWS), ball_at)[0]:
             return "the match ended"
         if win:
             # at least 3 for me, never fewer: a tower's match goes to 5 points or more
@@ -191,11 +202,11 @@ def main() -> int:
         sys.exit(f"{len(pids)} games named mtf are running: start one with MTF_CTL, or pass --pid")
     game, t0 = Game(pids[0], args.ctl), time.time()
     while time.time() - t0 < args.seconds and game.alive():
-        ball, players = locate(game)
-        if ball and len(players) == 2:
+        ball, me, rival = locate(game)
+        if ball and me and rival:
             print(f"{time.time() - t0:.0f} s: in a match", flush=True)
             # players are looked for again now and then: the heap block of one can be reused between games
-            why = rally(game, ball, players[1], players[-1], args.win, min(t0 + args.seconds, time.time() + 45))
+            why = rally(game, ball, me, rival, args.win, min(t0 + args.seconds, time.time() + 45))
             print(f"{time.time() - t0:.0f} s: {why}, games and points {list(game.read(SCORE, 4))}", flush=True)
         else:
             game.press("A 5")

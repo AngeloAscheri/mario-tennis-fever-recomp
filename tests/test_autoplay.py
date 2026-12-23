@@ -16,7 +16,7 @@ def matrix(x: float, z: float, facing: float = 1) -> bytes:
 
 
 def region() -> bytes:
-    ball = struct.pack("<Q", autoplay.BALL_VTABLE) + bytes(autoplay.BALL_POS - 8) + struct.pack("<4f", 1, 2, 3, 0)
+    ball = struct.pack("<20f", 1, 2, 3, 0.14, *[0] * 8, 0.125, 0.5, 50, 0, 0, 0.125, 1.5, 0)
     lone = matrix(-3.8, 13.2) * 4  # scenery: not repeated enough
     centre = matrix(0, 13) * 30  # an unset position
     return bytes(64) + ball + lone + centre + matrix(0.98, 12.4, -1) * 27 + matrix(-1.55, -13.36) * 24
@@ -26,7 +26,7 @@ def test_finds_the_ball_and_both_players():
     ball, players = autoplay.pick([autoplay.scan(bytes(4096), 0x530000000), autoplay.scan(region(), BASE)])
     data = region()
     assert struct.unpack_from("<3f", data, ball - BASE) == (1, 2, 3)
-    assert {end: [round(v, 2) for v in struct.unpack_from("<3f", data, at - BASE)] for end, at in players.items()} == {
+    assert {end: [round(v, 2) for v in struct.unpack_from("<3f", data, at - BASE)] for end, (at, *_) in players.items()} == {
         1: [0.98, 0, 12.4], -1: [-1.55, 0, -13.36]}
 
 
