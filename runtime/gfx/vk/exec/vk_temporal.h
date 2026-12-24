@@ -13,9 +13,8 @@ enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };   // FSR4 appended: 
 
 int vk_tmp_engine(void);   // the engine the setting asks for now (VK_TMP_*)
 // The share of the screen's lines the 3D scene renders at for MTF_TEMPORAL_QUALITY, in thousandths; 1000 for native,
-// 0 when MTF_TEMPORAL is off (romfs_res.c reads it to write the game's 3D resolution).
+// 0 when MTF_TEMPORAL is off.
 int vk_tmp_scene_permille(void);
-int vk_tmp_engine_usable(void);   // before the device: the engine asked for can come up here (romfs_res.c)
 // The last frame the upscaler made: its engine (VK_TMP_*; VK_TMP_OFF when none ran in the last half second), the 3D
 // size it took (w x h, with the game's dynamic resolution) and the picture it gave (ow x oh). Any thread (the
 // performance overlay).

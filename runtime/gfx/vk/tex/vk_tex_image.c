@@ -542,16 +542,16 @@ static size_t rt_max_blocks;                // rt_lock: VMA's maxBlockCount of a
 static size_t rt_min_blocks;                // rt_lock: VMA's minBlockCount (a discrete GPU's: of its first pool only)
 static uint64_t rt_room_mib;                // set with rt_blocks: what a discrete GPU's texture pool leaves free at start
 
-// The targets' lines and aspect for the room left free at start: MTF_RESOLUTION's lines, original the
-// console's 1440 (1.8.0 draws its last passes at the 2560x1440 screen size, patches.c output_size; 346-350 MiB of
-// targets at the title on this PC's 1440-line window, big-base 01/12/2026), and the window's shape (16:9 while it is
-// unknown). A replay sizes it from these settings too: set them to the capture's.
+// The targets' lines and aspect for the room left free at start: MTF_RESOLUTION's lines, original the console's 1440,
+// and the window's shape (16:9 while it is unknown). A replay sizes it from these settings too: set them to the
+// capture's.
+int ov_resolution_lines(void);   // sdk/ov/ov_gfx.c
 static uint32_t rt_lines(uint32_t *aw, uint32_t *ah) {
-    const char *res = cfg_value("MTF_RESOLUTION");
     int w = 0, h = 0;
     *aw = *ah = 0;
     if (gfx_window_shape(&w, &h) && w > 0) *aw = (uint32_t)w, *ah = (uint32_t)h;
-    return strcmp(res, "original") ? (uint32_t)cfg_int_in("MTF_RESOLUTION", 0, 4320) : 1440;
+    int lines = ov_resolution_lines();
+    return lines ? (uint32_t)lines : 1440;
 }
 static PlatMutex rt_lock = PLAT_MUTEX_INIT;
 

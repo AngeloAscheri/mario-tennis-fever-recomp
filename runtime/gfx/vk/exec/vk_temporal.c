@@ -2,7 +2,7 @@
 // vk_tmp_ffx.cpp; FSR 3.1 in its place where it cannot run) in the place of the game's own upscale pass.
 //
 // Where it runs (measured with MTF_DUMP in races, 15/11/2026). MKW renders its 3D scene and its screen (HUD, menus) at
-// two resolutions of its own, from GamePerformanceGraphicsConfigGParam (romfs_res.c): with the 3D lines below the
+// two resolutions of its own, from GamePerformanceGraphicsConfigGParam: with the 3D lines below the
 // screen's, the frame is the scene into an R11G11B10F light target with a D32FS8 depth, bloom, the tonemap pass, SMAA
 // (agl's three passes: edges, weights, blend, fs 9e672c00f0cd8eb1 / 68b69c76ad2d7905 / 138f5b8eb8a6b9e0), then one
 // compute dispatch (cs 5d920a71d444c084: tex slot 0 the anti-aliased scene, img slot 1 the screen-size target) scales
@@ -67,7 +67,9 @@ static const struct { const char *name; int permille; } qualities[] = {
     {"native", 1000}, {"quality", 667}, {"balanced", 580}, {"performance", 500}, {"ultra", 333},
 };
 
-int romfs_resolution_scene_permille(void);   // sdk/fs/romfs_res.c
+// The 3D scene's share of the screen's lines, in thousandths. mtf-recomp: always the whole: Tennis renders the scene at
+// the picture's size (sdk/ov/ov_gfx.c ov_resolution_lines); Mario Kart World's own scaling was a resource of its RomFS.
+static int scene_permille(void) { return 1000; }
 
 int vk_tmp_engine(void) {
     const char *v = cfg_value("MTF_TEMPORAL");
@@ -295,53 +297,6 @@ static int core_load(void) {
     N.loaded = 1;
     rt_log("temporal: NGX core %s", path);
     return 1;
-}
-
-// Before the device (romfs_res.c, when it writes the game's 3D resolution at start): whether the engine MTF_TEMPORAL
-// asks for can come up on this PC. Without one the scene keeps the game's own resolution: scaled down for an engine
-// that is not there, the game's bilinear upscale stretched it with nothing said (PR 462 review: all of Linux, AMD
-// and Intel with dlss, no DLL next to mtf.exe). DLSS: the NGX core and nvngx_dlss.dll next to mtf.exe; FSR 3.1: AMD's
-// DLL loads. A DLSS that still fails on the device is logged by read_cfg. FSR 4: FSR 3.1 can come up (it takes FSR 4's
-// place where FSR 4 cannot run, read_cfg: the scene is made smaller for an upscaler either way), or on Linux FSR 4's
-// own library is found; whether FSR 4 itself runs is known only once the device exists (its library lists the
-// versions this GPU can run).
-int vk_tmp_engine_usable(void) {
-    int e = vk_tmp_engine();
-    if (e == VK_TMP_FSR3) return vk_tmp_ffx_load();
-    if (e == VK_TMP_FSR4) {
-        char path[4096];
-        return vk_tmp_ffx_load() || vk_tmp_fsr4_library_path(path, sizeof path);
-    }
-    if (e != VK_TMP_DLSS || !core_load()) return 0;
-#ifdef _WIN32
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
-    while (n && path[n - 1] != '\\') n--;
-    snprintf(path + n, MAX_PATH - n, "nvngx_dlss.dll");
-    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return 1;
-    rt_log("temporal: no %s: DLSS unavailable", path);
-#else
-    // libnvidia-ngx-dlss.so.<version> as NVIDIA ships it, or renamed without the version, in the game folder (where
-    // the menu downloads it: the AppImage's own folder is read-only) or next to mtf (both handed to NGX by ngx_init),
-    // else the driver's own copy
-    for (int k = 0; k < 2; k++) {
-        const char *dir = ngx_dirs()[k];
-        DIR *d = *dir ? opendir(dir) : NULL;
-        for (struct dirent *e; d && (e = readdir(d));)
-            if (!strncmp(e->d_name, "libnvidia-ngx-dlss.so", 21) && (!e->d_name[21] || e->d_name[21] == '.')) {
-                closedir(d);
-                return 1;
-            }
-        if (d) closedir(d);
-    }
-    static const char *const sys[] = {"/usr/lib/libnvidia-ngx-dlss.so",
-                                      "/usr/lib/x86_64-linux-gnu/libnvidia-ngx-dlss.so"};
-    for (size_t i = 0; i < sizeof sys / sizeof *sys; i++)
-        if (!access(sys[i], R_OK)) return 1;
-    rt_log("temporal: no libnvidia-ngx-dlss.so in %s or %s: DLSS unavailable (turning DLSS on in the menu downloads it; "
-           "NVIDIA's DLSS repository, lib/Linux_x86_64/rel)", ngx_dirs()[0], ngx_dirs()[1]);
-#endif
-    return 0;
 }
 
 // The menu's note under MTF_TEMPORAL or MTF_FG_ENGINE (key) for its value now: 0 none, 1 after a restart (NGX is
@@ -677,12 +632,12 @@ static void read_cfg(void) {
     // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, off in
     // main, so only once an engine runs (it stays on after)
     if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted = 1;
-    if (asked != VK_TMP_OFF && T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() && !T.warned_scene) {
+    if (asked != VK_TMP_OFF && T.engine == VK_TMP_OFF && scene_permille() && !T.warned_scene) {
         // the scene was made smaller at start for an engine that did not come up: the game's own upscale stretches it
         T.warned_scene = 1;
         rt_log("temporal: WARNING: the 3D scene renders at %d/1000 of the screen's lines for an upscaler that is not "
                "available; the game's own upscale stretches it (set MTF_TEMPORAL=off and restart)",
-               romfs_resolution_scene_permille());
+               scene_permille());
     }
     T.kart = cfg_bool("MTF_TEMPORAL_KART");
     const char *d = cfg_get("MTF_TEMPORAL_DEBUG");
@@ -814,7 +769,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     if (jit) T.jit_draws++;
     // the SMAA blend is followed also with the upscaler off: the game's own upscale after it draws black in this port
     // (vanilla runs with 3D lines below the screen's, 15/11/2026), and vk_tmp_dispatch then scales it itself
-    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() >= 1000)) return 1;
+    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && scene_permille() >= 1000)) return 1;
     int smaa = smaa_pass(fs);
     if (smaa) trace_hash("fs-smaa", prog_key(fs), ex);
     if (smaa != 3) return 1;
@@ -847,7 +802,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     // blend into a target of the scene's size followed by the upscale dispatch is told apart by MTF_TEMPORAL_QUALITY.
     // with the game's upscale dispatch in the recent frames, the blend writes the scene's own target and the dispatch
     // follows (vk_tmp_dispatch); else the blend writes the screen target and the upscaler goes here
-    if (!T.upscale_frame && romfs_resolution_scene_permille() < 1000) T.upscale_frame = T.frame;   // the likely path
+    if (!T.upscale_frame && scene_permille() < 1000) T.upscale_frame = T.frame;   // the likely path
     if (T.upscale_frame && T.frame - T.upscale_frame < 30) return 1;
     // a target of one split-screen view's size (split_target, against the game's last upscale output) is not the
     // screen: in the 3P/4P race load (no dispatch for 30 frames) its 640x360 retargeted to the 1920x1080 window was
@@ -1389,7 +1344,7 @@ static int retarget_wanted(uint32_t sw, uint32_t sh) {
 static int split_target(const Img *in, Img *out) {
     // Three/four-player views share the full-size upscale image, with one dispatch per quadrant.
     // At 1080p quality each dispatch takes 640x360 to 960x540, not to the whole 1920x1080 allocation.
-    unsigned pm = (unsigned)romfs_resolution_scene_permille();
+    unsigned pm = (unsigned)scene_permille();
     if (!pm || pm >= 1000) return 0;
     uint32_t w = out->w / 2, h = out->h / 2;
     if (in->w >= w || in->h >= h) return 0;   // (two players: the game draws their race with neither SMAA nor an upscale)

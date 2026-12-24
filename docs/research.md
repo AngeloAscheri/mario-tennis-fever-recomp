@@ -639,6 +639,24 @@ whole run: such a match stayed at about 720 MHz. It now waits for its turn. A re
 about 100 W" (Bazzite, 0.4.1) is not explained yet; `mtf.log` has a line a minute since 0.4.2 (`vk: GPU over 60 s`)
 with load, clock, power and the game's own share, which tells a low clock from work that is not the game's.
 
+### The size the game renders at (24/12/2026)
+
+One function of the engine (`basic+0x125e8fc` in 327680) picks the size of each frame, scene and HUD alike:
+
+1. By the performance mode: 2560x1440 docked, 1920x1080 in handheld mode; 1920x1080 and 1280x720 when an object at
+   `basic+0x3e17e80` exists (not identified).
+2. No larger than what `nn::vi::QueryDisplayBufferMaxResolution` answers: 0 is 1280x720, 1 1920x1080, 2 2560x1440,
+   3 3840x2160.
+3. Times 4/5 or 2/3 when `nn::oe::GetCurrentGraphicsScale` says 1 or 2.
+
+When the size changes, the engine remakes its render targets and sets the window's crop. The window's own textures stay
+at 2560x1440 times a multiplier (`basic+0x17999d4`, 1). The runtime had no answer for the second call, so `MTF_RESOLUTION`
+is now that answer: no code of the game is patched, both versions take it, and it changes while the game plays.
+
+GPU time of a match on an RX 6700 XT (`MTF_PASS_TIMING=1`, another program using the GPU too, so only the proportions
+count): the full-size passes take 1.85 ms a frame at 2560x1440, 1.2-1.4 at 1920x1080 and 0.8-0.9 at 1280x720. The shadow
+maps, 1.5-2.2 ms, do not depend on the resolution.
+
 ### A match in memory (23/12/2026)
 
 Update 327680, where `tools/run/autoplay.py` reads it (`basic` loads at 0x7000e00000):

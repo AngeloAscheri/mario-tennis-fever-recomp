@@ -16,6 +16,9 @@ const char *ov_text_language(void);
 const char *ov_shared_font_dir(char *buf, size_t n);   // MTF_SHARED_FONTS, else <romfs>/../../firmware/shared-fonts
 uint64_t ov_bfttf_size(const uint8_t *p, uint64_t len); // decoded font size of a BFTTF image, 0 if it is not one
 
+// ---- ov_gfx.c
+int ov_resolution_lines(void);             // MTF_RESOLUTION: 720, 1080, 0 the game's own; live
+
 // ---- ov_socket.c
 int ov_lan(void);                                    // MTF_LAN set: sockets and nifm's local mode are live
 int ov_lan_only(uint32_t host_order);                 // 1 for an IPv4 address that never leaves a local network

@@ -3,6 +3,16 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## Unreleased
+
+The internal resolution setting works, and changes while the game plays.
+
+### Changes
+
+- The internal resolution is 720p, 1080p or the game's own (2560x1440): the setting did nothing before, so a Steam Deck
+  drew four times the pixels its screen shows. On the Deck it is 720p unless you choose another one.
+- The Quality presets no longer count two settings that did nothing in this game (detail distance and shadow size).
+
 ## 0.4.3
 
 One fix: the game could stop on leaving a match, with "page state 0, not trapped" in the log. It happened once, in the

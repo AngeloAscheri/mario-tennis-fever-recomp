@@ -72,9 +72,10 @@ static const CfgRow rows[] = {
     // psychov; not a menu row
     S("HDR_SYSTEM", "display", "", NULL, LIVE),
     S("DEVICE_PROFILE", "display", "auto", "auto|desktop|deck", RESTART),
-    S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160|2880", RESTART),
-    // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
-    // game's 3D resolution (romfs_res.c) and applies at the next start
+    // the sizes the engine has (sdk/ov/ov_gfx.c ov_resolution_lines); the kart game's other values still parse
+    S("RESOLUTION", "display", "original", "original|720|1080", LIVE),
+    // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality applies at the
+    // next start
     S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
     S("TEMPORAL_QUALITY", "display", "quality", "native|quality|balanced|performance|ultra", RESTART),
     S("TEMPORAL_SHARPNESS", "display", "20", "0..100", LIVE),
@@ -99,8 +100,6 @@ static const CfgRow rows[] = {
     S("QUALITY", "graphics", "console", "low|medium|console|high|ultra|custom", RESTART),   // the menu's presets; nothing reads it
     S("ANISO", "graphics", "game", "game|2|4|8|16", RESTART),
     S("TEX_QUALITY", "graphics", "full", "full|half|quarter", RESTART),
-    S("DETAIL_DISTANCE", "graphics", "2", "1|1.5|2|3|4", RESTART),
-    S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),
     // Sound, Controls, Menu
     S("VOLUME", "audio", "100", "0..100", LIVE),
     S("MUSIC_VOLUME", "audio", "100", "0..100", LIVE),     // audio/audio_tags.c: BGM_ sound files (#834)
@@ -561,11 +560,8 @@ int cfg_reload_key(const char *name) {
 //
 // The Steam Deck (LCD Jupiter, OLED Galileo; 1280x800, 16:10, 4 Zen 2 cores, RDNA 2 with 8 CUs sharing 16 GB): a
 // window at the screen's 1280x800, fullscreen and vsync, as gamescope composes Game Mode.
-// RESOLUTION 720: with "original" the output already shrinks to the 720 lines a 16:9 picture gets on the 800-line
-// screen (patches.c output_size), but the 3D scene still renders at the console's docked 2560x1440 (romfs_res.c),
-// passes of that size taking 16 of the GPU's 42 ms a frame (MTF_PASS_TIMING with MTF_VK_RECORDER=0). With 720 they
-// go: race median 36.3 -> 23.4 ms (time trial, low quality preset, UMA 1 GB, 13/11/2026), 35.7 -> 24.6 ms without the
-// timing; a docked Deck on a large screen can pick a higher one in the menu.
+// RESOLUTION 720: the lines a 16:9 picture gets on the 800-line screen, where "original" renders the console's docked
+// 2560x1440 to shrink it; a docked Deck on a large screen can pick a higher one in the menu.
 static const struct { const char *key, *value; } DECK[] = {
     {"FULLSCREEN", "1"}, {"WINDOW_SIZE", "1280x800"}, {"VK_PRESENT", "fifo"}, {"RESOLUTION", "720"},
 };

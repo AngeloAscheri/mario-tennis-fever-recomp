@@ -367,12 +367,9 @@ int romfs_original_sha(const char *rel, char hex[65]) {
 }
 
 static void overlay_init(void) {
-    // MTF_ROMFS_PATCHES (the scripts' build/romfs-res) goes first, as before the mods; else the resolution setting
-    // writes its own last, over whatever the mods left of its archive (a mod that ships general_format, as Classic
-    // GP does, replaced the resolution's copy and the setting did nothing)
+    // MTF_ROMFS_PATCHES (the scripts' build/romfs-res) goes first, as before the mods
     const char *patches = cfg_get("MTF_ROMFS_PATCHES");
     if (patches && *patches && strcmp(patches, "0")) {
-        romfs_resolution_external();
         load_seq++;
         overlay_load(patches);
     }
@@ -420,13 +417,6 @@ static void overlay_init(void) {
     if (lang && *lang) {
         load_seq++;
         overlay_load(lang);
-    }
-    // "0" is no patches directory, as above: the setting writes its own (the runner's MTF_ROMFS_PATCHES=0 for a setup
-    // folder of another version left it without one, 03/12/2026)
-    const char *res = patches && *patches && strcmp(patches, "0") ? NULL : romfs_resolution_overlay();
-    if (res) {
-        load_seq++;
-        overlay_load(res);
     }
     added_init();
     if (noverlay) qsort(overlays, noverlay, sizeof *overlays, overlay_order);

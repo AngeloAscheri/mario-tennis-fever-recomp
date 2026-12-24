@@ -3,10 +3,13 @@
 // of MacNativeGames' NVN entry (third_party/d2r_gfx/gfx/nvn/hle_nvn.c:115-118); no code of it is copied.
 // Graphics bring-up:
 //   nv::*        record the game's allocator callbacks and graphics work memory (guest addresses) for the NVN layer
-//   nn::vi::*    display, layer and native window identities; the vsync event is bound here; HDR status (gfx_hdr.c)
+//   nn::vi::*    display, layer and native window identities; the vsync event is bound here; HDR status (gfx_hdr.c);
+//                the largest picture the display takes, which is the internal resolution
 //   nvnBootstrapLoader   the end of --boot (rt_boot_event "nvn"); otherwise the synthetic address of an NVN proc (nvn_procs.c)
 #include <stdint.h>
+#include <string.h>
 
+#include "cfg.h"
 #include "gfx.h"
 #include "host.h"
 #include "ov.h"
@@ -139,6 +142,34 @@ static void ov_hdr_paper_white(Cpu *c) {
     ret_x(c, 0);
 }
 
+// The internal resolution (MTF_RESOLUTION): the engine picks the size it renders at every frame (basic+0x125e8fc in
+// 327680): 2560x1440 docked, 1920x1080 in handheld mode, smaller for GameShare. Then it asks nn::vi for the largest
+// picture the display takes and renders no larger, remaking its targets when the size changes. So the setting is that
+// answer, for the frames from the next on, and nothing of the game is patched. 0 (original): no limit.
+int ov_resolution_lines(void) {
+    static volatile uint64_t seen;   // cfg_version + 1 << 32 | lines, so both are read at once
+    uint64_t v = (uint64_t)cfg_version() + 1, s = seen;
+    if (s >> 32 == (v & 0xffffffffu)) return (int)(uint32_t)s;
+    const char *set = cfg_value("MTF_RESOLUTION");
+    int n = strcmp(set, "original") ? cfg_int_in("MTF_RESOLUTION", 0, 4320) : 0;
+    // the values mkw-recomp's setting had: the size the engine has at or above them, 720 the smallest
+    int lines = n <= 0 || n > 1080 ? 0 : n > 720 ? 1080 : 720;
+    if (!(s >> 32) || (int)(uint32_t)s != lines)
+        rt_log("vi: the game renders at %s (MTF_RESOLUTION %s)", lines == 720 ? "1280x720" : lines ? "1920x1080 at most"
+                                                                                                  : "its own resolution", set);
+    seen = v << 32 | (uint32_t)lines;
+    return lines;
+}
+
+// mtf-recomp: Result nn::vi::QueryDisplayBufferMaxResolution(BufferMaxResolution *out, const Display *display):
+// 0 1280x720, 1 1920x1080, 2 2560x1440, 3 3840x2160 (the engine's switch over it)
+static void ov_buffer_max_resolution(Cpu *c) {
+    uint32_t *out = arg_p(c, 0);
+    int lines = ov_resolution_lines();
+    if (out) *out = lines == 720 ? 0u : lines ? 1u : 3u;
+    ret_x(c, 0);
+}
+
 // Result nn::vi::SetLayerNextHdr{Standard,Extended}ContentLuminanceRangeMetadata(Layer *, u16 min, u16 max): the
 // game's own range for its next frame; logged when it changes
 static void ov_hdr_range(Cpu *c, const char *which) {
@@ -176,6 +207,7 @@ HOST_OVERRIDE("_ZN2nn2vi20GetDisplayVsyncEventEPNS_2os15SystemEventTypeEPNS0_7Di
 HOST_OVERRIDE("nvnBootstrapLoader", ov_nvn_bootstrap);
 HOST_OVERRIDE("_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE", ov_hdr_status);
 HOST_OVERRIDE("_ZN2nn2vi25QueryDisplayHdrPaperWhiteEPtPKNS0_7DisplayE", ov_hdr_paper_white);
+HOST_OVERRIDE("_ZN2nn2vi31QueryDisplayBufferMaxResolutionEPNS0_19BufferMaxResolutionEPKNS0_7DisplayE", ov_buffer_max_resolution);
 HOST_OVERRIDE("_ZN2nn2vi52SetLayerNextHdrStandardContentLuminanceRangeMetadataEPNS0_5LayerEtt", ov_hdr_standard);
 HOST_OVERRIDE("_ZN2nn2vi52SetLayerNextHdrExtendedContentLuminanceRangeMetadataEPNS0_5LayerEtt", ov_hdr_extended);
 

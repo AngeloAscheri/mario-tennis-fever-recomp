@@ -557,9 +557,9 @@ static void perf_label(UiTextId label, const ImVec4 &c) {
 
 static float perf_gb(float mb) { return mb < 0 ? -1 : mb / 1024; }
 
-// The picture lines: the window, the game image the present shows, the resolution the game renders at inside it (the
-// MTF_RESOLUTION applied at start, sdk/fs/romfs_res.c: the scene at those lines, 16:9), how the present scales the image to
-// the window (gfx_present.c, the last present) and the presentation mode in use.
+// The picture lines: the window, the game image the present shows, the resolution the game renders at (in Tennis the
+// same: the scene and the picture have one size, sdk/ov/ov_gfx.c ov_resolution_lines), how the present scales the image
+// to the window (gfx_present.c, the last present) and the presentation mode in use.
 // The upscaler that made the frame, as vk_tmp_upscale_sizes gives it (vk_temporal.h's VK_TMP_DLSS 1, VK_TMP_FSR3 2,
 // VK_TMP_FSR4 3): the engine that ran, so FSR 3.1 where it ran in FSR 4's place.
 static const char *upscale_engine_name(int up) { return up == 1 ? "DLSS" : up == 3 ? "FSR 4" : "FSR 3.1"; }
@@ -583,9 +583,7 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     if (up) snprintf(v[5], sizeof v[5], menu_text(UI_MENU_OV_FMT_UPSCALE), engine, uw, uh, uow, uoh);
     snprintf(v[0], sizeof v[0], menu_text(UI_MENU_OV_FMT_SIZE), t->width, t->height);
     snprintf(v[1], sizeof v[1], menu_text(UI_MENU_OV_FMT_SIZE), (unsigned)t->image_w, (unsigned)t->image_h);
-    int lines = romfs_resolution_lines();
-    if (lines > 0) snprintf(v[2], sizeof v[2], menu_text(UI_MENU_OV_FMT_SIZE), (unsigned)(lines * 16 / 9), (unsigned)lines);
-    else snprintf(v[2], sizeof v[2], "%s", menu_text(lines ? UI_MENU_OV_NONE : UI_MENU_RESOLUTION_ORIGINAL));
+    snprintf(v[2], sizeof v[2], "%s", v[1]);
     if (t->scaler == 2) {
         int s = cfg_int("MTF_SHARPNESS");
         snprintf(v[3], sizeof v[3], menu_text(UI_MENU_OV_FMT_FSR), s < 0 ? 0 : s > 100 ? 100 : s);

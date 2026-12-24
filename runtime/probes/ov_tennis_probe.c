@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "host.h"
 #include "ov.h"
 #include "ov_probe.h"
@@ -118,6 +119,18 @@ static void probe_tennis_outputs(void) {
     memset(rev, 0, 0x40);
     CALL("oe::GetDefaultDisplayResolutionChangeEvent", U(rev));
     CHECK(!signalled(U(rev)), "the default resolution change event fired");
+
+    // vi: the largest picture is the internal resolution's, live; a value of the kart game's list goes to the engine's
+    // size at or above it (when the environment sets MTF_RESOLUTION, cfg_set changes nothing)
+    static const struct { const char *set; uint32_t want; } res[] = {
+        {"720", 0}, {"1080", 1}, {"540", 0}, {"900", 1}, {"2160", 3}, {"original", 3}};
+    uint32_t *max = ovp_alloc(16);
+    for (size_t i = 0; i < sizeof res / sizeof *res && !cfg_from_env("MTF_RESOLUTION"); i++) {
+        cfg_set("MTF_RESOLUTION", res[i].set);
+        *max = 77;
+        CHECK(CALL("vi::QueryDisplayBufferMaxResolution", U(max), 0) == 0 && *max == res[i].want,
+              "MTF_RESOLUTION=%s: largest picture %u, not %u", res[i].set, *max, res[i].want);
+    }
 
     // account: no profile picture, size 0
     uint64_t *size = ovp_alloc(16);

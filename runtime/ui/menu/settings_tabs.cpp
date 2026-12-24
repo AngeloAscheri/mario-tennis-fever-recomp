@@ -242,23 +242,22 @@ static void hdr_rows(void) {
     opt_slider_auto("MTF_HDR_WHITE", UI_MENU_HDR_WHITE, 40, 1000, UI_MENU_HDR_WHITE_DESC, fmt, menu_text(UI_MENU_FPS_AUTO), (int)sw);
 }
 
-// The Quality presets: the values each one gives the four rows below it, in the order
-// of kQualityKeys. Console is every row's default. The others are a first guess until each row's cost is measured on
-// the Radeon 660M and the GTX 1050 Ti (its PLAN).
-static const char *const kQualityKeys[] = {"MTF_ANISO", "MTF_TEX_QUALITY", "MTF_DETAIL_DISTANCE", "MTF_SHADOW_SIZE"};
-static const struct { const char *name; const char *v[4]; } kPresets[] = {
-    {"low", {"game", "quarter", "1", "1024"}},     {"medium", {"game", "half", "1.5", "2048"}},
-    {"console", {"game", "full", "2", "console"}}, {"high", {"8", "full", "3", "4096"}},
-    {"ultra", {"16", "full", "4", "4096"}},
+// The Quality presets: the values each one gives the rows below it, in the order of kQualityKeys. Console is every
+// row's default. mtf-recomp: no detail distance or shadow size, which only acted on Mario Kart World.
+enum { NQUALITY = 2 };
+static const char *const kQualityKeys[NQUALITY] = {"MTF_ANISO", "MTF_TEX_QUALITY"};
+static const struct { const char *name; const char *v[NQUALITY]; } kPresets[] = {
+    {"low", {"game", "quarter"}}, {"medium", {"game", "half"}}, {"console", {"game", "full"}},
+    {"high", {"8", "full"}},      {"ultra", {"16", "full"}},
 };
 enum { NPRESETS = sizeof kPresets / sizeof *kPresets };
 
-// The preset whose values the four rows hold now; NPRESETS (Custom) when none.
+// The preset whose values the rows hold now; NPRESETS (Custom) when none.
 static int quality_now(void) {
     for (int p = 0; p < NPRESETS; p++) {
         int k = 0;
-        while (k < 4 && !strcmp(cfg_value(kQualityKeys[k]), kPresets[p].v[k])) k++;
-        if (k == 4) return p;
+        while (k < NQUALITY && !strcmp(cfg_value(kQualityKeys[k]), kPresets[p].v[k])) k++;
+        if (k == NQUALITY) return p;
     }
     return NPRESETS;
 }
@@ -275,16 +274,15 @@ static void row_quality(void) {
     const char *picked = cfg_value("MTF_QUALITY");
     for (int p = 0; p < NPRESETS; p++)
         if (!strcmp(picked, kPresets[p].name))
-            for (int k = 0; k < 4; k++) cfg_set(kQualityKeys[k], kPresets[p].v[k]);
+            for (int k = 0; k < NQUALITY; k++) cfg_set(kQualityKeys[k], kPresets[p].v[k]);
 }
 
 // Auto-set: the preset, the internal resolution and AMD FSR 1 from the graphics card in use and the screen, only when
 // the player asks (the defaults stay the console's). A first guess from the cards in the README's table, like the
-// presets: no dedicated card or under 6 GB (GTX 1050 Ti, 1650 SUPER, RTX 3050 Laptop: 22-37 fps at 720-1080p) Medium
-// at 720p; under 16 GB (RTX 3060: ~48 fps at 1080p) Console at 1080p; above (RX 7900 XTX: 60 fps at 2160p) High at the
-// screen's height. Never above the screen. Undo puts back what it changed.
-static const char *const kAutoKeys[] = {"MTF_QUALITY",         "MTF_ANISO",       "MTF_TEX_QUALITY", "MTF_DETAIL_DISTANCE",
-                                        "MTF_SHADOW_SIZE", "MTF_RESOLUTION", "MTF_UPSCALER"};
+// presets: no dedicated card or under 6 GB Medium at 720p; under 16 GB Console at 1080p; above High at the game's own
+// resolution. Not above 1080p on a screen of up to 1080 lines. Undo puts back what it changed.
+static const char *const kAutoKeys[] = {"MTF_QUALITY",         "MTF_ANISO",       "MTF_TEX_QUALITY",
+                                        "MTF_RESOLUTION", "MTF_UPSCALER"};
 enum { NAUTO = sizeof kAutoKeys / sizeof *kAutoKeys };
 static char g_auto_before[NAUTO][32];   // the rows' values before Auto-set ("" unset)
 static bool g_auto_done;
@@ -310,26 +308,21 @@ static void auto_set(void) {
     uint32_t mb = g_gpu_n > 0 ? g_gpu_vram_mb[gi] : 0;
     bool weak = g_gpu_n <= 0 || !g_gpu_discrete[gi] || mb < 6 * 1024, strong = !weak && mb >= 16 * 1024;
     const char *preset = weak ? "medium" : strong ? "high" : "console";
-    int want = weak ? 720 : strong ? mh : 1080;
-    static const int kRes[] = {540, 720, 900, 1080, 1440, 2160};
-    int res = kRes[0];
-    for (int r : kRes)
-        if (r <= want && r <= mh) res = r;
+    // a 16:10 laptop's 1200 lines show a 1080-line picture
+    const char *res = weak || mh <= 800 ? "720" : !strong || mh <= 1200 ? "1080" : "original";
     for (int k = 0; k < NAUTO && !g_auto_done; k++) {   // pressed again, Undo still goes back to before the first
         const char *v = cfg_get(kAutoKeys[k]);
         snprintf(g_auto_before[k], sizeof g_auto_before[k], "%s", v ? v : "");
     }
     for (int p = 0; p < NPRESETS; p++)
         if (!strcmp(kPresets[p].name, preset))
-            for (int k = 0; k < 4; k++) cfg_set(kQualityKeys[k], kPresets[p].v[k]);
-    char r[8];
-    snprintf(r, sizeof r, "%d", res);
+            for (int k = 0; k < NQUALITY; k++) cfg_set(kQualityKeys[k], kPresets[p].v[k]);
     cfg_set("MTF_QUALITY", preset);
-    cfg_set("MTF_RESOLUTION", r);
+    cfg_set("MTF_RESOLUTION", res);
     cfg_set("MTF_UPSCALER", "fsr");
     g_auto_done = true;
     opt_save_soon();
-    rt_log("menu: auto-set for %s (%u MB, %s), screen %d lines: %s at %dp", g_gpu_n > 0 ? g_gpu_names[gi] : "no device",
+    rt_log("menu: auto-set for %s (%u MB, %s), screen %d lines: %s, resolution %s", g_gpu_n > 0 ? g_gpu_names[gi] : "no device",
            mb, weak ? "light" : strong ? "strong" : "middle", mh, preset, res);
 }
 
@@ -467,14 +460,14 @@ static void tab_graphics(float scale) {
     }
     static const UiTextId texq[] = {UI_MENU_TEX_QUALITY_FULL, UI_MENU_TEX_QUALITY_HALF, UI_MENU_TEX_QUALITY_QUARTER};
     opt_choice("MTF_TEX_QUALITY", UI_MENU_TEX_QUALITY, texq, 3, UI_MENU_TEX_QUALITY_DESC);
-    // mtf-recomp: no Detail distance or Shadow quality rows: the first rewrites a Mario Kart World resource
-    // (sdk/fs/romfs_res.c LODDistanceRatio), the second needs the shadow patch set, not in Tennis's patches
+    // mtf-recomp: no Detail distance or Shadow quality rows: the first rewrote a Mario Kart World resource, the second
+    // needs the shadow patch set, not in Tennis's patches
     (void)UI_MENU_DETAIL, (void)UI_MENU_DETAIL_DESC, (void)UI_MENU_SHADOW, (void)UI_MENU_SHADOW_DESC;
     opt_indent(false);
     opt_group(UI_MENU_GROUP_RESOLUTION);
-    {   // the game's internal render resolution (sdk/fs/romfs_res.c), read at start
-        static const char *const vals[] = {"original", "540", "720", "900", "1080", "1440", "2160", "2880"};   // 2160: issue #55
-        const char *names[] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "540p", "720p", "900p", "1080p", "1440p", "2160p", "2880p (5K)"};
+    {   // the size the engine renders at (sdk/ov/ov_gfx.c ov_resolution_lines), live
+        static const char *const vals[] = {"original", "720", "1080"};
+        const char *names[] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "720p", "1080p"};
         opt_choice_list("MTF_RESOLUTION", UI_MENU_RESOLUTION, vals, names, sizeof(vals) / sizeof(vals[0]), UI_MENU_RESOLUTION_DESC);
         // #880: on a 4 GB card at 1080 lines the driver counted 5380 MiB in a race (w880a, 1050 Ti); FSR 3.1's
         // upscaling and frame generation were 65 and 105 of it, so the note goes here, not under those engines
