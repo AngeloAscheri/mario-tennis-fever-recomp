@@ -30,6 +30,11 @@ _Static_assert(sizeof(NpadState) == 40, "hid state ABI");
 _Static_assert(sizeof(ControllerSupportResult) == 8, "controller support result ABI");
 
 enum { STYLE_FULL_KEY = 1, STYLE_HANDHELD = 2, ATTR_CONNECTED = 1 };
+// NpadAttribute bits 0-5 (libnx HidNpadAttribute): connected and wired, for the whole, the left and the right side: a
+// console's handheld controller with both Joy-Con attached. mtf-recomp: Mario Tennis Fever takes the handheld
+// controller as present only with both sides connected (basic+0x123e710 in 327680), else it opens the controller
+// applet after five seconds and then on every frame.
+enum { ATTR_HANDHELD = 0x3f };
 
 enum { ID_HANDHELD = 0x20, BIT_HANDHELD = 8 };   // id bits (supported, disconnected): 0-7 the players' ids, 8 handheld
 
@@ -117,7 +122,7 @@ static void npad_states(Cpu *c, uint32_t want) {
     int live = player >= 0 && want == style && (styles & want);
     plat_mutex_unlock(&lock);
     if (live) {
-        s.attributes = ATTR_CONNECTED;
+        s.attributes = style == STYLE_HANDHELD ? ATTR_HANDHELD : ATTR_CONNECTED;
         input_poll_player(player, &s.buttons, &s.lx, &s.ly, &s.rx, &s.ry);
     }
     *out = s;

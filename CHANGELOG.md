@@ -13,6 +13,7 @@ The internal resolution setting works, and changes while the game plays; shadows
   drew four times the pixels its screen shows. On the Deck it is 720p unless you choose another one.
 - Shadows take about a third of the GPU time they took, with the same picture: on an RX 6700 XT a match at 720p needs
   3.0-3.8 ms of GPU time a frame instead of 4.8-5.6.
+- Handheld console mode no longer opens the controller applet over and over during play.
 - The Quality presets no longer count two settings that did nothing in this game (detail distance and shadow size).
 
 ## 0.4.3
