@@ -3,9 +3,10 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
-## Unreleased
+## 0.4.4
 
-The internal resolution setting works, and changes while the game plays; shadows cost the GPU a third of what they did.
+Lighter on the GPU, which should help a Steam Deck most: the internal resolution setting works, and shadows cost a third
+of what they did.
 
 ### Changes
 
@@ -13,10 +14,34 @@ The internal resolution setting works, and changes while the game plays; shadows
   drew four times the pixels its screen shows. On the Deck it is 720p unless you choose another one.
 - Shadows take about a third of the GPU time they took, with the same picture: on an RX 6700 XT a match at 720p needs
   3.0-3.8 ms of GPU time a frame instead of 4.8-5.6.
-- The list of pipelines the game saves is used at the next start again: since 0.4.0 it was thrown away at every start,
-  and the pipelines were built in the middle of play. The lists already saved are kept.
+- The list of pipelines the game saves while you play is used at the next start again: since 0.4.0 it was thrown away at
+  every start, and they were put together again during play. A small gain: the setup's own list, which holds most of
+  that work, was never affected. The lists already saved are kept.
 - Handheld console mode no longer opens the controller applet over and over during play.
 - The Quality presets no longer count two settings that did nothing in this game (detail distance and shadow size).
+
+### Tested
+
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV), once for each version from a fresh folder and with no
+  save:
+  - update 327680: Easy Setup in 185 s; free matches for 6 minutes at 57.9-59.7 fps, with another game running on the
+    same graphics card for part of it, no fatal error and no program without SPIR-V.
+  - the base game: Easy Setup in 184 s; the tutorial and free matches for 6 minutes at 59.0-60.0 fps, no fatal error
+    and no program without SPIR-V.
+- Both start with the Steam Deck's settings at 1280x720 in a 1280x800 window; this was on the same PC, not on a Deck.
+  The pipelines saved in one session are loaded in the next one.
+- From a development build, on both versions: the internal resolution changed during a match between 720p, 1080p and
+  the game's own, and the picture fills the window at each. On update 327680, the same frames drawn with the shadows'
+  old and new cost are equal to the pixel, and a match in handheld mode does not open the controller applet.
+- `uv run pytest -q` (297 tests), ruff, the content guard and the runtime built with `--werror`.
+
+### Known issues
+
+- Not measured on a Steam Deck: if it is still slow there, please open an issue with `logs/mtf.log`.
+- Story mode was played up to its first match, in the first class; the later classes, the cups after the first and the
+  towers after the first have not been played.
+- A report of an RX 9070 XT at 100 % load is still open.
 
 ## 0.4.3
 
