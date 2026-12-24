@@ -3,6 +3,39 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## 0.4.3
+
+One fix: the game could stop on leaving a match, with "page state 0, not trapped" in the log. It happened once, in the
+first tower.
+
+### Changes
+
+- A new thread's stack can take memory a texture still has to be read from, as on the console: the GPU goes on reading
+  it. The runtime closed that memory to everybody, and the picture's upload stopped the game.
+
+### Tested
+
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV), once for each version from a fresh folder and with no
+  save:
+  - update 327680: Easy Setup in 146 s; free matches for 6 minutes at 57.9-60.0 fps, no fatal error and no program
+    without SPIR-V.
+  - the base game: Easy Setup in 139 s; the tutorial and free matches for 6 minutes at 58.7-59.9 fps, no fatal error
+    and no program without SPIR-V.
+- The stop was not made to happen again on purpose: its cause was worked out from the log and the code. The runtime's
+  self-test covers it, and it did not come back in the rest of the first tower and 37 minutes of story mode.
+- From a development build: the Mushroom Cup, the first tower and story mode's first match were won, to see that each
+  mode goes on past its end. Their scores were helped through the game's memory, so this says nothing of how hard they
+  are.
+- `uv run pytest -q` (297 tests), ruff, the content guard and the runtime built with `--werror`.
+
+### Known issues
+
+- The internal resolution setting has no effect in this game yet.
+- Story mode was played up to its first match, in the first class; the later classes, the cups after the first and the
+  towers after the first have not been played.
+- A report of an RX 9070 XT at 100 % load is still open; this version changes nothing there.
+
 ## 0.4.2
 
 Reflections work: metal and glossy surfaces were black, or missing what they should mirror, in every scene. On Linux
