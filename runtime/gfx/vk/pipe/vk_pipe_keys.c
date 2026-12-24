@@ -24,6 +24,9 @@
 // with another magic, version or record size is ignored and rewritten. Bump KEYS_VERSION when VkPipeState or the
 // record changes meaning without changing size.
 #define KEYS_VERSION 7                 // 3: shaders named by input id (gfx_shader.c); 4: prepared shaders by program key; 5: VkPipeState.mesh; 6: the geometry stage, 7: tessellation stages (mtf-recomp)
+// mtf-recomp: the file's first 8 bytes. v0.4.0 to v0.4.3 wrote the old ones, looked for the new ones and so dropped the
+// list at every start; the records are the same, so those files are read too.
+static const char KEYS_MAGIC[9] = "MTF_PKEY", KEYS_MAGIC_OLD[9] = "MKW_PKEY";
 KeyFile K = {.io = PLAT_MUTEX_INIT};
 
 static uint64_t rec_hash(const KeyRec *r) {
@@ -97,7 +100,8 @@ void keys_flush(void) {
         FILE *f = fopen(K.path, K.header_ok ? "ab" : "wb");
         int ok = f != NULL;
         if (ok && !K.header_ok) {
-            KeysHeader h = {{'M', 'K', 'W', '_', 'P', 'K', 'E', 'Y'}, KEYS_VERSION, sizeof(KeyRec)};   // keys_open checks it
+            KeysHeader h = {.version = KEYS_VERSION, .rec_size = sizeof(KeyRec)};   // keys_open checks it
+            memcpy(h.magic, KEYS_MAGIC, sizeof h.magic);
             ok = fwrite(&h, sizeof h, 1, f) == 1;
         }
         if (ok) ok = fwrite(r, sizeof *r, n, f) == n;
@@ -123,8 +127,9 @@ void keys_open(void) {
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (len >= (long)sizeof h && fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, "MTF_PKEY", 8) &&
-        h.version == KEYS_VERSION && h.rec_size == sizeof(KeyRec)) {
+    if (len >= (long)sizeof h && fread(&h, sizeof h, 1, f) == 1 &&
+        (!memcmp(h.magic, KEYS_MAGIC, 8) || !memcmp(h.magic, KEYS_MAGIC_OLD, 8)) && h.version == KEYS_VERSION &&
+        h.rec_size == sizeof(KeyRec)) {
         K.header_ok = 1;
         size_t n = ((size_t)len - sizeof h) / sizeof(KeyRec);
         if (n && (K.file = malloc(n * sizeof(KeyRec))) && fread(K.file, sizeof(KeyRec), n, f) == n) K.file_n = n;

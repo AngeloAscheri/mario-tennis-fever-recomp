@@ -171,22 +171,25 @@ static uint64_t mix(uint64_t h, uint64_t v) { return pipe_fnv(h, &v, sizeof v); 
 
 uint64_t cache_id_gkey(const GKey *k) {
     GKey c = *k;
-    c.vs = c.fs = c.mesh = NULL;
+    c.vs = c.fs = c.mesh = c.gs = c.tcs = c.tes = NULL;
     uint64_t h = pipe_fnv(FNV0 ^ 0x6b, &c, sizeof c);
-    return mix(mix(mix(h, shader_id(k->vs)), shader_id(k->fs)), shader_id(k->mesh));
+    h = mix(mix(mix(h, shader_id(k->vs)), shader_id(k->fs)), shader_id(k->mesh));
+    // mtf-recomp: the geometry and tessellation stages, which were hashed as pointers: another id at every run
+    return k->gs || k->tcs || k->tes ? mix(mix(mix(h, shader_id(k->gs)), shader_id(k->tcs)), shader_id(k->tes)) : h;
 }
 
 uint64_t cache_id_lib(int kind, const void *key) {
     union { ViKey v; PrKey p; FsKey f; FoKey o; } c;
-    const GfxShader *s = NULL;
+    const GfxShader *s = NULL, *gs = NULL;
     size_t n = 0;
     switch (kind) {
     case LIB_VI: n = sizeof c.v, memcpy(&c.v, key, n); break;
-    case LIB_PR: n = sizeof c.p, memcpy(&c.p, key, n), s = c.p.vs, c.p.vs = NULL; break;
+    case LIB_PR: n = sizeof c.p, memcpy(&c.p, key, n), s = c.p.vs, gs = c.p.gs, c.p.vs = c.p.gs = NULL; break;
     case LIB_FS: n = sizeof c.f, memcpy(&c.f, key, n), s = c.f.fs, c.f.fs = NULL; break;
     default: n = sizeof c.o, memcpy(&c.o, key, n); break;
     }
-    return mix(pipe_fnv(FNV0 ^ (0x10 + (unsigned)kind), &c, n), shader_id(s));
+    uint64_t h = mix(pipe_fnv(FNV0 ^ (0x10 + (unsigned)kind), &c, n), shader_id(s));
+    return gs ? mix(h, shader_id(gs)) : h;   // mtf-recomp: the geometry stage
 }
 
 uint64_t cache_id_cs(const GfxShader *cs, uint32_t first) { return mix(mix(FNV0 ^ 0x63, shader_id(cs)), first); }

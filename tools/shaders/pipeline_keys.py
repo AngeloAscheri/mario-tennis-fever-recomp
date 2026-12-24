@@ -25,7 +25,7 @@ FIELDS = {"rt": (16, 52), "misc": (52, 64), "blend": (64, 128), "colchm": (128, 
 def records(path: Path) -> list[bytes]:
     b = path.read_bytes()
     magic, _version, size = struct.unpack_from("<8sII", b)
-    if magic != b"MTF_PKEY":
+    if magic not in (b"MTF_PKEY", b"MKW_PKEY"):  # the second: written up to v0.4.3
         raise SystemExit(f"{path}: not a pipeline key file")
     return [b[16 + i * size : 16 + (i + 1) * size] for i in range((len(b) - 16) // size)]
 
