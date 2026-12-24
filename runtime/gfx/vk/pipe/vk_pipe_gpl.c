@@ -129,7 +129,7 @@ static VkPipeline lib_create(int kind, const VkPipeState *s, const GKey *k, VkPi
         pi.layout = lay;
         if (pk->gs) {   // the geometry stage with it (mtf-recomp): its bindings follow the vertex stage's in set 0
             uint64_t gw = 0;
-            uint32_t *gcode = gs_code(pk->gs, s->vs, vs_have, pk->topo, gs_offset(s), &gw);
+            uint32_t *gcode = gs_code(pk->gs, s->vs, vs_have, pk->topo, (uint32_t)pk->gs_inv, gs_offset(s), &gw);
             gm = gcode ? make_module(gcode, gw) : VK_NULL_HANDLE;
             free(gcode);
             if (!gm) goto out;
@@ -346,7 +346,7 @@ void lib_keys(const VkPipeState *s, const GKey *k, ViKey *v, PrKey *pk, FsKey *f
     memset(pk, 0, sizeof *pk);
     GfxShaderIo fin[32];
     pk->kind = LIB_PR, pk->vs = s->vs, pk->clamp = k->clamp, pk->poly_mode = k->poly_mode, pk->minus_w = k->minus_w;
-    pk->gs = s->gs, pk->topo = s->gs ? k->topo_class : 0;
+    pk->gs = s->gs, pk->topo = s->gs ? k->topo_class : 0, pk->gs_inv = k->gs_inv;
     pk->missing = vs_union_missing(s, fin);
     for (int i = 0; i < 32; i++)
         if (pk->missing >> i & 1) pk->fin[i] = fin[i];

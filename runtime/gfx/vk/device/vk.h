@@ -879,6 +879,9 @@ typedef struct VkPipeState {
                                            // (mtf-recomp: vk_spirv_patch.c spirv_gs_adapt)
     const GfxShader *tcs, *tes;            // the program's tessellation stages (mtf-recomp), both or neither; NULL none
     uint8_t patch;                         // OP_PATCH_SIZE: control points of a patch (NVN's default 3); only with tcs
+    uint8_t gs_inv;                        // viewports a passthrough geometry stage may send a primitive to: its
+                                           // invocations (mtf-recomp); 0 all 16, or no such stage. In what was padding,
+                                           // so the key records keep their size and the old ones read 0
 } VkPipeState;
 _Static_assert(__builtin_offsetof(VkPipeState, blend) == 64, "pad_ref must stay in the padding (KeyRec size)");
 void vk_pipe_state_defaults(VkPipeState *s);   // NVN defaults of every state object (shaders and formats left 0)

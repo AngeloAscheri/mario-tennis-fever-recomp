@@ -24,7 +24,7 @@ uint32_t *spirv_alpha_test(const uint32_t *w, uint64_t n, int func, uint64_t *ou
 uint32_t *spirv_depth_minus_w(const uint32_t *w, uint64_t n, uint64_t *out_n);
 uint32_t *spirv_fixup(const uint32_t *w, uint64_t n, uint64_t *out_n);
 uint32_t *spirv_gs_adapt(const uint32_t *w, uint64_t n, int topo_class, uint32_t keep, int clip, uint32_t vs_clip_len,
-                         uint32_t vs_cull_len, int inputs_only, uint64_t *out_n);
+                         uint32_t vs_cull_len, int inputs_only, uint32_t invocations, uint64_t *out_n);
 int spirv_vs_block(const uint32_t *w, uint64_t n, uint32_t *clip_len, uint32_t *cull_len);
 uint32_t *spirv_clamp_shared(const uint32_t *w, uint64_t n, uint32_t limit, uint64_t *out_n, uint32_t *from,
                              uint32_t *to);

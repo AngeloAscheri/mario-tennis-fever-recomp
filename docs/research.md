@@ -657,6 +657,29 @@ GPU time of a match on an RX 6700 XT (`MTF_PASS_TIMING=1`, another program using
 count): the full-size passes take 1.85 ms a frame at 2560x1440, 1.2-1.4 at 1920x1080 and 0.8-0.9 at 1280x720. The shadow
 maps, 1.5-2.2 ms, do not depend on the resolution.
 
+### The shadow cascades' geometry stage (24/12/2026)
+
+The game draws the shared shadow casters once (434 draws in a match) and a passthrough geometry program sends each
+triangle to the cascades of its viewport mask, as described [above](#geometry-programs-27112026). Only NVIDIA has
+viewport masks in Vulkan, so the translated program has one invocation per viewport and leaves the ones whose bit is
+clear. It had 16, NVN's viewport count, but the game sets four: 12 of 16 runs for every triangle drew nothing, and the
+driver reserved output for them.
+
+The runtime now lowers the module's `Invocations` to the viewports the draw has, when it builds the pipeline
+(`vk_spirv_patch.c` `spirv_gs_adapt`, `VkPipeState.gs_inv`); the prepared shaders are the same. Measured by replaying
+the same four frames of a match at 1280x720 (`--replay`, RX 6700 XT, four runs of each build, all within 0.1 ms):
+
+| | 16 invocations | 4 |
+| --- | --- | --- |
+| 1024x1024 passes, ms a frame | 2.65 | 0.84 |
+| GPU busy, ms a frame | 4.8-5.6 | 3.0-3.8 |
+
+The frames are the same to the pixel. With a single invocation, which loses three cascades, they are not (the check that
+the comparison sees the shadows), and the passes take 0.38 ms.
+
+A replay needs `MTF_SPIRV` when the binary is not in `build/`: without the prepared shaders it skips the draws, and two
+builds then compare equal.
+
 ### A match in memory (23/12/2026)
 
 Update 327680, where `tools/run/autoplay.py` reads it (`basic` loads at 0x7000e00000):

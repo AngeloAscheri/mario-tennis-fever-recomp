@@ -875,6 +875,10 @@ static void prewarm_run(void) {
             dropped++;
             continue;
         }
+        if (gs && !gfx_shader_gs_emits(gs) && gfx_shader_vp_fix(gs) && !r[i].s.gs_inv) {   // mtf-recomp: a record from
+            dropped++;   // before VkPipeState.gs_inv, with all 16 invocations: no draw asks for that pipeline any more
+            continue;
+        }
         VkPipeState s = r[i].s;
         s.gs = gs, s.tcs = tcs, s.tes = tes;
         // A vertex shader fed integer attributes was drawn as its integer-input variant, which the record names by

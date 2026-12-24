@@ -127,6 +127,7 @@ typedef struct {                       // normalized: zero where the state is dy
     const GfxShader *gs;               // VkPipeState.gs
     const GfxShader *tcs, *tes;        // VkPipeState.tcs, tes (mtf-recomp)
     uint32_t patch;                    // VkPipeState.patch with tessellation stages, else 0
+    uint32_t gs_inv;                   // VkPipeState.gs_inv (mtf-recomp)
 } GKey;
 
 extern PlatCond work_cv, done_cv;
@@ -139,9 +140,9 @@ typedef struct Lib { struct Lib *next; uint64_t hash; VkPipeline pipe; uint32_t 
 typedef struct { uint32_t kind, topo_class, attr_fmt[32], attr_off[32]; uint8_t attr_bind[32], rate[17], pad[3]; } ViKey;
 
 // gs: the geometry stage, adapted to the vertex stage's outputs (vs, missing) and to topo, the topology class (only
-// set with gs: a library without one serves every class).
+// set with gs: a library without one serves every class). gs_inv: VkPipeState.gs_inv.
 typedef struct { uint32_t kind, missing; const GfxShader *vs; uint8_t clamp, poly_mode, minus_w, topo; GfxShaderIo fin[32];
-                 const GfxShader *gs; } PrKey;
+                 const GfxShader *gs; uint64_t gs_inv; } PrKey;
 
 typedef struct { uint32_t kind; uint8_t dsb, samples, a2c, alpha_func; const GfxShader *fs; } FsKey;
 
@@ -253,7 +254,8 @@ void vertex_input(const VkPipeState *s, VtxInput *v);
 uint32_t vs_union_missing(const VkPipeState *s, GfxShaderIo fin[32]);
 // The geometry stage's module for a pipeline (mtf-recomp): adapted to the topology class and to vs_have, the Locations
 // the vertex module declares after its added outputs; bindings moved by off; set 0. NULL when it cannot (logged).
-uint32_t *gs_code(const GfxShader *gs, const GfxShader *vs, uint32_t vs_have, int topo_class, uint32_t off, uint64_t *n);
+uint32_t *gs_code(const GfxShader *gs, const GfxShader *vs, uint32_t vs_have, int topo_class, uint32_t invocations,
+                  uint32_t off, uint64_t *n);
 uint32_t gs_offset(const VkPipeState *s);   // binding offset of the geometry stage: after the vertex stage's
 void stage_offsets(const VkPipeState *s, uint32_t off[5]);   // vertex, tess control, tess evaluation, geometry, fragment (mtf-recomp)
 // vk_pipe_gpl.c

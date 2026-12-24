@@ -132,7 +132,8 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
 - [x] The menu's internal resolution (`MTF_RESOLUTION`) did nothing in Tennis: it rewrote files of Mario Kart World's. It
       is 720, 1080 or the game's own now, live ([research.md](research.md#the-size-the-game-renders-at-24122026)).
 - [ ] Above 1440 lines: the engine has a multiplier for its targets (`basic+0x17999d4`), not tried.
-- [ ] Steam Deck: not measured. At 720 lines the shadow maps (five 1024x1024 passes) are the largest cost left.
+- [ ] Steam Deck: not measured. The shadow maps cost a third of what they did
+      ([research.md](research.md#the-shadow-cascades-geometry-stage-24122026)).
 - [ ] `MTF_OPERATION_MODE=handheld`: the game opens the controller applet again on every frame of a match.
 - [ ] `--probe-vkmem` with `MTF_SHADOW=0` (imported pools) stops at its write-watch count: 64 pages reported, 4 written.
       Likely the fast scan's one-time report, as in `--probe-gfx-abi` below; not confirmed.

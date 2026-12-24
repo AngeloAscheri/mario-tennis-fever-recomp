@@ -639,7 +639,7 @@ uint32_t vk_pipeline_target_wmask(const VkPipeState *s, int i) { return target_w
 
 void gkey_fill(const VkPipeState *s, GKey *k) {
     memset(k, 0, sizeof *k);
-    k->vs = s->vs, k->fs = s->fs, k->gs = s->gs;
+    k->vs = s->vs, k->fs = s->fs, k->gs = s->gs, k->gs_inv = s->gs ? s->gs_inv : 0;
     k->indep = (uint8_t)P.indep;
     if (mesh_pipe(s)) k->meshp = 1, k->mesh = s->mesh, k->indep = 0;
     if (s->tcs && s->tes && !k->meshp)   // mtf-recomp: tessellation: a monolithic pipeline with one set
@@ -739,7 +739,7 @@ static uint32_t *tess_stage_code(const GfxShader *sh, const char *what, uint32_t
                                  int topo_class, uint32_t off, uint64_t *n) {
     uint64_t w = 0, n1 = 0;
     const uint32_t *code = gfx_shader_spirv(sh, &w);
-    uint32_t *a = code ? spirv_gs_adapt(code, w, topo_class, keep, 0, prev_clip, prev_cull, 1, &n1) : NULL;
+    uint32_t *a = code ? spirv_gs_adapt(code, w, topo_class, keep, 0, prev_clip, prev_cull, 1, 0, &n1) : NULL;
     if (!a) {
         LOG_ONCE("vk_pipeline: a %s stage cannot be adapted (inputs %#x, clip %u, cull %u, topology class %d)", what, keep,
                  prev_clip, prev_cull, topo_class);
@@ -754,7 +754,8 @@ static uint32_t *tess_stage_code(const GfxShader *sh, const char *what, uint32_t
     return a;
 }
 
-uint32_t *gs_code(const GfxShader *gs, const GfxShader *vs, uint32_t vs_have, int topo_class, uint32_t off, uint64_t *n) {
+uint32_t *gs_code(const GfxShader *gs, const GfxShader *vs, uint32_t vs_have, int topo_class, uint32_t invocations,
+                  uint32_t off, uint64_t *n) {
     // the vertex module's gl_PerVertex as make_module will create it (spirv_fixup may drop its CullDistance)
     uint64_t vw = 0, fw = 0, w = 0, n1 = 0;
     const uint32_t *vcode = gfx_shader_spirv(vs, &vw);
@@ -762,7 +763,8 @@ uint32_t *gs_code(const GfxShader *gs, const GfxShader *vs, uint32_t vs_have, in
     int vblock = vcode && spirv_vs_block(vfixed ? vfixed : vcode, vfixed ? fw : vw, &clip_len, &cull_len);
     free(vfixed);
     const uint32_t *code = gfx_shader_spirv(gs, &w);
-    uint32_t *a = code && vblock ? spirv_gs_adapt(code, w, topo_class, vs_have, gfx_shader_clip(vs), clip_len, cull_len, 0, &n1)
+    uint32_t *a = code && vblock ? spirv_gs_adapt(code, w, topo_class, vs_have, gfx_shader_clip(vs), clip_len, cull_len, 0,
+                                                 invocations, &n1)
                                  : NULL;
     if (!a) {
         LOG_ONCE("vk_pipeline: a geometry stage cannot be adapted (topology class %d, vertex outputs %#x, vertex block %d)",
@@ -1116,7 +1118,7 @@ VkPipeline create_graphics(const VkPipeState *s, const GKey *k, const Layout *l,
         free(tc), free(te), free(gc);
     } else if (s->gs) {
         uint64_t gw = 0;
-        uint32_t *gcode = gs_code(s->gs, s->vs, vs_have, k->topo_class, gs_offset(s), &gw);
+        uint32_t *gcode = gs_code(s->gs, s->vs, vs_have, k->topo_class, k->gs_inv, gs_offset(s), &gw);
         if (gcode) gm = make_module(gcode, gw);
         free(gcode);
     }

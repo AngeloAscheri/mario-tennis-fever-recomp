@@ -347,6 +347,10 @@ out:
 // A pipeline gets it adapted to its vertex stage and topology:
 //  - topology class 0 points, 1 lines, 2 triangles: the input and output execution modes, OutputVertices, the length of
 //    the per-vertex Input arrays and GS_NV become 1, 2 or 3;
+//  - invocations (0: as translated) lowers the Invocations of a program with a viewport mask, translated with one for
+//    each of NVN's 16 viewports, to the viewports the draw has. Each invocation runs for every primitive even when its
+//    bit is clear, and the driver reserves output for it: with 16, Mario Tennis Fever's four shadow cascades cost
+//    more than its 720p scene (docs/research.md);
 //  - GS_CLIP becomes the clip distances the vertex stage writes, and the input gl_PerVertex block gets the members of
 //    the vertex module's output block (ClipDistance's length, CullDistance), as interface matching requires;
 //  - every Input and Output variable at a Location outside keep (what the vertex stage writes: Vulkan requires each
@@ -356,6 +360,7 @@ out:
 enum { GS_OP_NAME = 5, GS_OP_EXECUTION_MODE = 16, GS_OP_TYPE_ARRAY = 28, GS_OP_TYPE_STRUCT = 30, GS_OP_SPEC_CONSTANT = 50,
        GS_OP_LOAD = 61, GS_OP_STORE = 62, GS_OP_COPY_MEMORY = 63, GS_OP_ACCESS_CHAIN = 65, GS_OP_IN_BOUNDS_ACCESS_CHAIN = 66,
        GS_OP_MEMBER_NAME = 6, GS_OP_MEMBER_DECORATE = 72, GS_DEC_SPEC_ID = 1, GS_SC_INPUT = 1,
+       GS_EM_INVOCATIONS = 0,
        GS_EM_INPUT_POINTS = 19, GS_EM_INPUT_LINES = 20, GS_EM_TRIANGLES = 22, GS_EM_OUTPUT_VERTICES = 26,
        GS_EM_OUTPUT_POINTS = 27, GS_EM_OUTPUT_LINE_STRIP = 28, GS_EM_OUTPUT_TRIANGLE_STRIP = 29 };
 
@@ -398,7 +403,7 @@ int spirv_vs_block(const uint32_t *w, uint64_t n, uint32_t *clip_len, uint32_t *
 }
 
 uint32_t *spirv_gs_adapt(const uint32_t *w, uint64_t n, int topo_class, uint32_t keep, int clip, uint32_t vs_clip_len,
-                         uint32_t vs_cull_len, int inputs_only, uint64_t *out_n) {
+                         uint32_t vs_cull_len, int inputs_only, uint32_t invocations, uint64_t *out_n) {
     if (n < 5 || topo_class < 0 || topo_class > 2 || clip < 0 || clip > 8 || vs_clip_len > 8 || vs_cull_len > 8 ||
         (!inputs_only && vs_clip_len < 1) || (!vs_clip_len && vs_cull_len))
         return NULL;
@@ -522,7 +527,12 @@ uint32_t *spirv_gs_adapt(const uint32_t *w, uint64_t n, int topo_class, uint32_t
             i += len;
             continue;
         }
-        else if (op == GS_OP_EXECUTION_MODE && len >= 3 && topo_class != 2) {
+        else if (op == GS_OP_EXECUTION_MODE && len == 4 && a[1] == GS_EM_INVOCATIONS && !inputs_only) {
+            memcpy(o + at, w + i, len * 4);
+            if (invocations && invocations < a[2]) o[at + 3] = invocations;
+            at += len, i += len;
+            continue;
+        } else if (op == GS_OP_EXECUTION_MODE && len >= 3 && topo_class != 2) {
             uint32_t m = a[1];
             static const uint32_t in_mode[3] = {GS_EM_INPUT_POINTS, GS_EM_INPUT_LINES, GS_EM_TRIANGLES};
             static const uint32_t out_mode[3] = {GS_EM_OUTPUT_POINTS, GS_EM_OUTPUT_LINE_STRIP, GS_EM_OUTPUT_TRIANGLE_STRIP};
