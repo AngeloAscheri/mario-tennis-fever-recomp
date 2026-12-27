@@ -154,17 +154,17 @@ void glyph_ps_face(GlyphCanvas *c, GlyphBox b, int face) {
 }
 
 void glyph_menu_button(GlyphCanvas *c, GlyphBox b, int start, int ps) {
-    float x = b.cx, y = b.cy, s = b.s, t = s * 0.045f;
+    float x = b.cx, y = b.cy, s = b.s, t = s * (ps ? 0.045f : 0.05f);   // large: a text draws it 24 texels high
     if (ps) fill(c, c->body, box(x, y, minf(b.w / 2, s * 0.5f), s * 0.3f, s * 0.3f));
     else fill(c, c->body, circle(x, y, s / 2));
     if (start) {
-        float w = s * (ps ? 0.2f : 0.19f), dy = s * (ps ? 0.11f : 0.14f);
+        float w = s * (ps ? 0.2f : 0.25f), dy = s * (ps ? 0.11f : 0.18f);
         for (int i = -1; i <= 1; i++) fill(c, c->mark, seg(x - w, y + i * dy, x + w, y + i * dy, t));
     } else if (ps) {
         fill(c, c->mark, ring(box(x, y, s * 0.1f, s * 0.1f, s * 0.02f), t));
     } else {
-        fill(c, c->mark, ring(box(x - s * 0.05f, y - s * 0.05f, s * 0.12f, s * 0.1f, 0), t));
-        fill(c, c->mark, ring(box(x + s * 0.06f, y + s * 0.06f, s * 0.12f, s * 0.1f, 0), t));
+        fill(c, c->mark, ring(box(x - s * 0.08f, y - s * 0.07f, s * 0.17f, s * 0.14f, 0), t));
+        fill(c, c->mark, ring(box(x + s * 0.08f, y + s * 0.08f, s * 0.17f, s * 0.14f, 0), t));
     }
 }
 
