@@ -3,8 +3,8 @@
 Why: the port's open frontier (issue #7) is behind matches somebody has to win: a tournament's next round, a tower's
 next floor, the story. An input script cannot rally, as it does not see the ball. This reads the ball's and both
 players' positions from the running game's memory, stands on the ball's line, hits and aims at the open side, and
-presses A through the screens between matches. With --win it also keeps the score at 40-0, so any point it wins is the
-game: the aim is to see the port draw and run what comes next, not to play fair.
+presses A through the screens between matches. With --win it also keeps the score at 1-0 in games and 40-0, so any point it
+wins is the game, and in a cup the set: the aim is to see the port draw and run what comes next, not to play fair.
 
 Linux only (/proc/PID/mem, which needs the same user and kernel.yama.ptrace_scope 0) and update 327680 only: the score's
 address below is that build's. The game must run with MTF_CTL=<fifo> (runtime/core/base/ctl.c).
@@ -129,7 +129,8 @@ def locate(game: Game) -> tuple[int, int, int]:
         game.press(f"LSTICK {-32000 if before[0][0] > 0 else 32000} 0 14")
         game.wait(0.35)
         moved = [a for a, b in zip(mine, before, strict=True) if 0.05 < abs(game.vec3(a)[0] - b[0]) < 5]
-        mine = moved or mine
+        # none moved (the serve holds me): the one nearest the baseline, as Bowser's fire lies inside the court
+        mine = moved or sorted(mine, key=lambda a: -game.vec3(a)[2])
     return ball, mine[0] if mine else 0, rivals[0] if rivals else 0
 
 
@@ -159,7 +160,8 @@ def rally(game: Game, ball_at: int, me_at: int, rival_at: int, win: bool, until:
             return "the match ended"
         if win:
             # at least 3 for me, never fewer: a tower's match goes to 5 points or more
-            game.write(SCORE + 2, bytes([max(3, game.read(SCORE + 2, 1)[0]), 0]))
+            games, points = game.read(SCORE, 1)[0], game.read(SCORE + 2, 1)[0]
+            game.write(SCORE, bytes([max(1, games), 0, max(3, points), 0]))
         ball, me = game.vec3(ball_at), game.vec3(me_at)
         rival = game.vec3(rival_at) if rival_at else (0.0, 0.0, 0.0)  # not found (Bowser): only the shot's side needs it
         lost = lost + 1 if not (abs(me[0]) < 25 and abs(me[1]) < 6 and 0 < me[2] < 30) else 0
@@ -174,10 +176,10 @@ def rally(game: Game, ball_at: int, me_at: int, rival_at: int, win: bool, until:
         vel = [(seen[-1][i] - seen[0][i]) / (now - seen[0][0]) for i in (1, 2, 3)]
         if sum(v * v for v in vel) > 0.16:
             moving = now
-        at_me = abs(ball[0] - me[0]) < 1.6 and abs(ball[2] - me[2]) < 1.6
+        toss = ball[2] > 9 and abs(vel[0]) < 1.5 and abs(vel[2]) < 1.5  # straight up behind my baseline
         if max(abs(seen[-1][i] - seen[-2][i]) for i in (1, 2, 3)) > 3:  # put back for the next point
             seen = []
-        elif at_me and abs(vel[2]) < 1.5 and ball[1] > 1.6 and vel[1] < 0.8 and now - last_a > 0.3:  # my toss, on top
+        elif toss and ball[1] > 1.6 and vel[1] < 0.8 and now - last_a > 0.3:  # my toss, on top
             game.press(stick(-1 if me[0] > 0 else 1, 0.6, 8))
             game.press("A 4")
             last_a = now
@@ -206,7 +208,7 @@ def main() -> int:
     ap.add_argument("--pid", type=int, help="the game's process (default: the one named mtf)")
     ap.add_argument("--seconds", type=float, default=600)
     ap.add_argument("--speed", type=int, default=1, help="run the game this many times faster (MTF_TURBO, 2 to 8)")
-    ap.add_argument("--win", action="store_true", help="keep the score at 40-0 for player 1")
+    ap.add_argument("--win", action="store_true", help="keep the score at 1-0 and 40-0 for player 1")
     args = ap.parse_args()
     pids = [args.pid] if args.pid else [int(p) for p in subprocess.run(
         ["pgrep", "-x", "mtf"], capture_output=True, text=True).stdout.split()]
