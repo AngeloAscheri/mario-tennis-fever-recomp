@@ -358,6 +358,15 @@ def gs_main(b) -> str:
     ])
 
 
+def unwritten_attrs(out_attrs: set[int], body: str) -> list[str]:
+    """The components of a generic attribute that a program does not write are (0, 0, 0, 1) on the console, like the
+    position's (core.py), and undefined in Vulkan. Tennis's particle programs write x, y and z of a colour whose w the
+    fragment program multiplies into its alpha: the Fire Bar racket's flames were transparent. Only for the attributes
+    with a component left out, so the other programs keep their SPIR-V."""
+    return [f"    out_attr{a} = vec4(0.0, 0.0, 0.0, 1.0);" for a in sorted(out_attrs)
+            if any(f"out_attr{a}[{c}] = " not in body for c in range(4))]  # fmt: skip
+
+
 # Task programs: 32 invocations a workgroup (a warp: the programs use lane masks and ballots), the payload as a uint
 # array, the mesh count in shared memory; EmitMeshTasksEXT runs once, after every invocation has finished the program
 # (on the console the last lane writes the count and exits).

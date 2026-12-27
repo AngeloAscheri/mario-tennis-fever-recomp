@@ -22,5 +22,6 @@ Run with `uv run pytest -q` (seconds). None needs the game: they run in CI on ev
 | `test_glsl_brx.py` | Each BRX/BRXU's own jump table in `c[1]`, and the structured form's jump per entry (`sm86/translate/glsl`) |
 | `test_glsl_tess.py` | Tessellation programs' layouts from SET_TESSELLATION_PARAMETERS (`sm86/translate/glsl`) |
 | `test_glsl_viewport.py` | Viewports past the device's limits: the last stage before the rasterizer applies the support buffer's `vp_fix` / `vs_fix`, laid out as the runtime fills it (`sm86/translate/glsl`) |
+| `test_glsl_unwritten.py` | Generic attributes a vertex program leaves partly unwritten start at (0, 0, 0, 1) |
 | `test_docs_check.py` | `tools/docs/check.py` finds the files a folder's README does not name |
 | `test_shaders_collect.py` | `tools/shaders/collect.py` runs and translates until nothing is missing, with fake runs |

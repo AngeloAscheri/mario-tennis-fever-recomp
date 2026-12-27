@@ -695,6 +695,20 @@ the comparison sees the shadows), and the passes take 0.38 ms.
 A replay needs `MTF_SPIRV` when the binary is not in `build/`: without the prepared shaders it skips the draws, and two
 builds then compare equal.
 
+### Attribute components a program does not write (27/12/2026)
+
+The Fire Bar racket (challenge tower 2, level 2) left four flat orange discs on the court instead of fireballs. A frame
+captured there and replayed (`mtf --replay`) shows two draws for each ball: the glow, which was seen, and the flames, a
+4x4 sheet of R8 frames, which changed no pixel. Its fragment program multiplies its alpha by the w of generic attribute
+3, and its vertex program writes only x, y and z of it. The console gives an unwritten component its value of
+(0, 0, 0, 1), so w is 1; in Vulkan it is undefined, and was 0 here. The translator already did this for the position. Now
+it does it for every generic attribute with a component left out in vertex and tessellation evaluation programs
+(`sm86/translate/glsl/head.py`, `unwritten_attrs`), and the balls are seen. The omission is common (most vertex programs
+leave some component out); it shows only where the fragment program reads it.
+
+A census of the archive's 50,288 vertex and fragment pairs finds 66 whose fragment program reads an attribute the vertex
+program does not have at all; none has been seen drawn wrong, and they are left as they are.
+
 ### A match in memory (23/12/2026)
 
 Update 327680, where `tools/run/autoplay.py` reads it (`basic` loads at 0x7000e00000):

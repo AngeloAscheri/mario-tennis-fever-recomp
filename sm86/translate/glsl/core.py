@@ -35,6 +35,7 @@ from glsl.head import (
     mesh_output_cs,
     task_head,
     task_head_cs,
+    unwritten_attrs,
 )
 from glsl import bindless
 from glsl.mem import MemOps
@@ -654,6 +655,8 @@ def translate(
         # (Turnip) interpolated the texture coordinates with a garbage 1/w, so the race's tonemap read a magnified,
         # stale corner of the scene and the frame came out black, and menus split along the triangle's diagonal (#26).
         decl.append("    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);")
+    if stage in ("vs", "tes") and not (b.task or b.mesh):
+        decl += unwritten_attrs(b.out_attrs, "\n".join(structured if structured is not None else body))
     head_cs = None   # task/mesh: the same body under the compute wrappers (b.reflection["cs_glsl"])
     if b.task:
         head_cs, tail_cs = task_head_cs(head), TASK_MAIN_CS
