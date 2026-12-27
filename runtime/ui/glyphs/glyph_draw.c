@@ -1,8 +1,8 @@
-// Drawing the button icons (glyph_draw.h): coverage canvases filled with signed-distance shapes and text, composed
-// into an RGBA cell in MKW's own look (white button, dark outline, grey symbol). The shapes and the text placement are
+// Drawing the button icons (glyph_draw.h): coverage canvases filled with signed-distance shapes and text, painted in the
+// game's looks by glyphs.c. The shapes and the text placement are
 // SavageWindRecomp's runtime/nvn/glyphs.c (https://github.com/Revivedx/SavageWindRecomp, branch exp/recorder, MIT,
 // Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors): sd(), the shape builders, text() with
-// stb_truetype, and the Xbox, PlayStation, keycap and mouse icons; adapted to a variable cell and to RGBA.
+// stb_truetype, and the Xbox, PlayStation, keycap and mouse icons; adapted to a variable cell.
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,12 +107,12 @@ static void text(GlyphCanvas *c, float *a, const char *s, float cx, float cy, fl
     }
 }
 
-// ---- icons: the body goes to c->body, symbols to c->mark (grey on the body)
-// MKW's labels are heavy and round: Roboto Medium is set, then grown by a disk of cap / 14 (a bold look without a second
+// ---- icons: the body goes to c->body, symbols to c->mark
+// The game's labels are heavy and round: Roboto Medium is set, then grown by a disk of cap / 22 (a bold look without a second
 // font; cap / 30 for words)
 static void label(GlyphCanvas *c, const char *s, float cx, float cy, float cap, float max_w) {
     static float t[GLYPH_CELL_MAX * GLYPH_CELL_MAX];
-    int n = c->size, r = (int)lroundf(cap / (strlen(s) > 2 ? 30 : 14));   // a word gets less: its counters close up
+    int n = c->size, r = (int)lroundf(cap / (strlen(s) > 2 ? 30 : 22));   // a word gets less: its counters close up
     memset(t, 0, sizeof(float) * (size_t)n * n);
     text(c, t, s, cx, cy, cap, max_w - 2 * r);
     for (int y = 0; y < n; y++)
@@ -227,26 +227,16 @@ void glyph_mouse(GlyphCanvas *c, GlyphBox b, int button) {
     if (button == 2) fill(c, c->mark, seg(x, y - hh * 0.62f, x, y - hh * 0.32f, hw * 0.32f));
 }
 
-// ---- composing: the outline (the body grown by o pixels, translucent), the body, the symbol on it; MKW's own glyphs
-// are a white body, a grey symbol and a 4-pixel black outline at 30 % (PicFont, measured 06/11/2026)
-void glyph_compose(const GlyphCanvas *c, uint8_t *rgba, size_t row, const GlyphLook *look) {
-    int n = c->size, o = look->outline;
-    for (int y = 0; y < n; y++)
-        for (int x = 0; x < n; x++) {
-            float body = c->body[y * n + x], edge = body;
-            for (int dy = -o; dy <= o && edge < 1; dy++)
-                for (int dx = -o; dx <= o; dx++) {
-                    int X = x + dx, Y = y + dy;
-                    if (X < 0 || Y < 0 || X >= n || Y >= n || dx * dx + dy * dy > o * o) continue;
-                    edge = maxf(edge, c->body[Y * n + X]);
-                }
-            float mark = minf(c->mark[y * n + x], body), ring = (edge - body) * look->outline_alpha;
-            float a = body + ring;   // body over the outline
-            uint8_t *p = rgba + (size_t)y * row + (size_t)x * 4;
-            for (int k = 0; k < 3; k++) {
-                float v = look->outline_col[k] * ring + (look->body[k] * (1 - mark) + look->mark[k] * mark) * body;
-                p[k] = (uint8_t)lroundf(clampf(a > 0 ? v / a : 0, 0, 255));
-            }
-            p[3] = (uint8_t)lroundf(clampf(a, 0, 1) * 255);
-        }
+void glyph_lit(GlyphCanvas *c, float cx, float cy, float r) {
+    fill(c, c->lit, circle(cx, cy, r));
+    c->has_lit = 1;
+}
+
+void glyph_sign(GlyphCanvas *c, float cx, float cy, float r, int slash) {
+    if (slash) {
+        fill(c, c->sign, seg(cx - r * 0.8f, cy + r * 1.9f, cx + r * 0.8f, cy - r * 1.9f, r * 0.25f));
+        return;
+    }
+    fill(c, c->sign, seg(cx - r * 0.8f, cy, cx + r * 0.8f, cy, r * 0.2f));
+    fill(c, c->sign, seg(cx, cy - r * 0.8f, cx, cy + r * 0.8f, r * 0.2f));
 }

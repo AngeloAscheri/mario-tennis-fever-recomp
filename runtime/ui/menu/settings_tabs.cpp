@@ -550,16 +550,6 @@ static void tab_sound(float scale) {
     opt_end();
 }
 
-// "in use: Xbox" under the layout when it is Automatic and a gamepad is connected; NULL otherwise.
-static const char *pad_layout_note(void) {
-    int got = input_pad_layout();
-    if (got < 0 || strcmp(cfg_value("MTF_PAD_LAYOUT"), "auto")) return nullptr;
-    static char note[96];
-    snprintf(note, sizeof note, menu_text(UI_MENU_PAD_LAYOUT_IN_USE),
-             menu_text(got == PAD_LAYOUT_XBOX ? UI_MENU_PAD_LAYOUT_XBOX : UI_MENU_PAD_LAYOUT_NINTENDO));
-    return note;
-}
-
 // "in use: Xbox" under the icons when they are Automatic; NULL otherwise.
 static const char *button_icons_note(void) {
     if (strcmp(cfg_value("MTF_BUTTON_ICONS"), "auto")) return nullptr;
@@ -603,8 +593,10 @@ static const char *shortcut_guide_note(void) {
 static void tab_controls(float scale) {
     opt_begin("##controls", scale);
     pad_rows();
-    static const UiTextId layout[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO, UI_MENU_PAD_LAYOUT_XBOX};
-    opt_choice("MTF_PAD_LAYOUT", UI_MENU_PAD_LAYOUT, layout, 3, UI_MENU_PAD_LAYOUT_DESC, pad_layout_note());
+    static const char *const layouts[] = {"nintendo", "xbox"};
+    const char *const layout[] = {menu_text(UI_MENU_PAD_LAYOUT_NINTENDO), menu_text(UI_MENU_PAD_LAYOUT_XBOX)};
+    opt_choice_list("MTF_PAD_LAYOUT", UI_MENU_PAD_LAYOUT, layouts, layout, 2, UI_MENU_PAD_LAYOUT_DESC,   // "auto": older files
+                    input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT")) == PAD_LAYOUT_XBOX, nullptr, nullptr);
     static const UiTextId icons[] = {UI_MENU_AUTO, UI_MENU_ICONS_NINTENDO, UI_MENU_ICONS_XBOX, UI_MENU_ICONS_PLAYSTATION,
                                      UI_MENU_ICONS_KEYBOARD};
     opt_choice("MTF_BUTTON_ICONS", UI_MENU_BUTTON_ICONS, icons, 5, UI_MENU_BUTTON_ICONS_DESC, button_icons_note());

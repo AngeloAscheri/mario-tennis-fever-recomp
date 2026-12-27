@@ -110,6 +110,9 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       saves and unlocks a character, and the next starts (`tools/run/scripts/matches.txt`,
       [research.md](research.md#a-match-to-its-end-27112026)). The intro movie's left channel was silent: fixed
       ([research.md](research.md#the-intro-movies-silent-left-channel-18122026)).
+- [x] The game's button icons follow the controller or keyboard in use, in pictures and in texts, and its buttons keep
+      their place on any controller ([research.md](research.md#the-button-icons-27112026)). Left: a text already on
+      screen changes only when the game writes it again.
 - [x] The main menu's network entries, offline (22/12/2026): Juego local and GameShare stopped the run (`nn::socket`'s
       `Initialize(Config)`, `nn::streamplay`). They answer as a console with nobody near: back to the menu, as Partido
       clasificatorio and Multijugador en línea already did.

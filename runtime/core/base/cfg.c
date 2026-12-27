@@ -113,7 +113,7 @@ static const CfgRow rows[] = {
     S("RUMBLE_CURVE", "input", "0.6", "0.2..1.5", LIVE),
     S("RUMBLE_TRIGGERS", "input", "0", "0|1", LIVE),
     S("RENHDRUM", "input", "0", "0|1", RESTART),   // Windows: renhdrum.dll beside the exe plays player 1's gamepad (renhdrum_host.h)
-    S("PAD_LAYOUT", "input", "auto", "auto|nintendo|xbox", LIVE),
+    S("PAD_LAYOUT", "input", "nintendo", "nintendo|xbox", LIVE),
     S("PAD_P2", "input", "0", "0|1", LIVE),
     S("JOYCON_COMBINE", "input", "1", "0|1", RESTART),   // 0: a left and a right Joy-Con stay two mini-gamepads, one each for two players (SDL joins them by default)
     S("BUTTON_ICONS", "input", "auto", "auto|nintendo|xbox|playstation|keyboard", LIVE),
@@ -283,7 +283,7 @@ static const CfgRow rows[] = {
     K("FLIGHT_FRAMES"),
     K("FLIGHT_THUMBS"),
     K("FREEZE_IDLE"),
-    K("GLYPH_DUMP"),
+    K("GLYPH_DUMP"), K("BUTTON_CODES"),
     K("GPL_DRAW_BUILD"),
     K("GPU"),
     K("GPU_CLOCKS"),

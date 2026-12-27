@@ -1,6 +1,6 @@
 // The start screen's input for the kit (shell_input.cpp): SDL's events and gamepads turned into one kit::Input a
-// frame. The controller's buttons go by the game's own layout (MTF_PAD_LAYOUT, input/input_map.h: with "auto" a pad
-// that labels its east button A confirms with it, as on the console), the keyboard by fixed keys, the mouse and one
+// frame. The controller's buttons go by the game's own layout (MTF_PAD_LAYOUT, input/input_map.h: the right
+// button confirms unless it is "xbox", as on the console), the keyboard by fixed keys, the mouse and one
 // finger are the pointer (a tap acts on release, a drag scrolls: the kit's rule).
 #pragma once
 
@@ -36,7 +36,6 @@ class InputMap {
   private:
     enum { kPads = 8 };
     SDL_Gamepad *pads_[kPads] = {};
-    bool east_a_[kPads] = {};
     bool nintendo_[kPads] = {}; // the pad confirms with its east button (Take)
     int last_pad_ = -1;         // the pad that pressed a button last
     uint32_t key_pressed_ = 0, key_held_ = 0; // buttons from keys

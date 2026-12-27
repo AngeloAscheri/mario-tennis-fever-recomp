@@ -876,12 +876,8 @@ msgstr ""
 msgctxt "UI_MENU_PAD_LAYOUT_DESC"
 msgid ""
 "Which button is A. Nintendo: the right one, as on a Switch. Xbox: the bottom one, as labelled on "
-"an Xbox controller (cross on a PlayStation controller). Automatic picks Nintendo for controllers "
-"with Nintendo labels and Xbox for the others."
-msgstr ""
-
-msgctxt "UI_MENU_PAD_LAYOUT_AUTO"
-msgid "Automatic"
+"an Xbox controller (cross on a PlayStation controller). With both, the game's button icons follow "
+"your controller."
 msgstr ""
 
 msgctxt "UI_MENU_PAD_LAYOUT_NINTENDO"
@@ -890,11 +886,6 @@ msgstr ""
 
 msgctxt "UI_MENU_PAD_LAYOUT_XBOX"
 msgid "Xbox (A bottom)"
-msgstr ""
-
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_MENU_PAD_LAYOUT_IN_USE"
-msgid "in use: %s"
 msgstr ""
 
 msgctxt "UI_MENU_KEYBOARD_MOUSE"

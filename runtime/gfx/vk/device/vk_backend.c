@@ -847,7 +847,7 @@ void gfx_exit_log(void) {
 
 static void vk_be_present(const tex_t *t, const int crop[4], uint64_t at_ns) {
     vk_sync_start();
-    if (vk_glyphs_due()) {   // the button icons changed: their sheet goes up again, as a WriteTexels would
+    if (vk_glyphs_due()) {   // the button icons changed: they go up again, as a WriteTexels would
         replay_drain(DR_WRITE_TEXELS);
         vk_present_drain();
         vk_glyphs_redo();

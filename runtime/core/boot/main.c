@@ -51,6 +51,7 @@
 #include "sha256.h"
 #include "ui/launcher/launcher.h"
 #include "core/base/brand.h"
+#include "ui/glyphs/glyphs.h"
 #include "ui/shell/host/shell.h"
 
 #define MAX_MODULES 16
@@ -712,7 +713,7 @@ static int selftest(void) {
 
 static int usage(const char *argv0) {
     fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR|FILE.nup|FILE.nx] [--nup FILE] [--profile DIR] [--mod NAME]... [--launcher | --play | --selftest | --probe-loader | --probe-plugin | "
-                    "--probe-cfg | --probe-kernel | --probe-audio | --probe-services | --probe-fs | --probe-gfx-abi | "
+                    "--probe-cfg | --probe-glyphs | --probe-kernel | --probe-audio | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-vkmem | "
                     "--probe-vkexec | --probe-astc | --probe-framegen | --probe-gpu-clocks | --probe-oflow | --probe-fsr-fg | --probe-fsr4 | --probe-merge | --probe-spill | --probe-share | --probe-discord | --probe-dsu | --probe-texpre | --texpre | --prewarm | --gpu-key | --boot |--seconds S [--shot PNG]]\n", argv0);
     return 2;
@@ -1156,6 +1157,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--selftest")) return selftest();
     if (!strcmp(mode, "--probe-loader")) return probe_loader();
     if (!strcmp(mode, "--probe-cfg")) return probe_cfg();
+    if (!strcmp(mode, "--probe-glyphs")) return probe_glyphs(cfg_get("MTF_GLYPH_DUMP"));
     if (!strcmp(mode, "--probe-plugin")) return probe_plugin();
     if (!strcmp(mode, "--probe-kernel")) return probe_kernel();
     if (!strcmp(mode, "--probe-audio")) return probe_audio();

@@ -27,3 +27,10 @@ spin sdk 24b0ec 24b0f0   # 2 instructions; loads
 spin sdk 2f7524 2f7538   # 6 instructions; loads
 spin sdk 556c04 556c24   # 9 instructions; loads
 spin sdk 686e40 686fa4   # 32 instructions; loads
+
+# The button icons of the texts (runtime/ui/glyphs/glyph_text.c): the engine's function from a button of a text and a
+# style to its code point, basic+0x1155b60, is called from two places; both go through host_button_code, which moves the
+# code point to the range of the icons in use (the controller's own labels, or the keyboard's keys).
+set button_codes MTF_BUTTON_CODES 1
+site button_codes basic 11541d4 94000663 97b8737f   # bl basic+0x1155b60 -> host_button_code (patch page + 0xfd0)
+site button_codes basic 1158338 97fff60a 97b86326   # bl basic+0x1155b60 -> host_button_code (patch page + 0xfd0)

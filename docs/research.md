@@ -319,6 +319,21 @@ shoulder shapes around Noto Sans Bold's letters, outlined or filled with the let
 unknown ones (since 22/12/2026 none: the face buttons by place are a diamond with one marked), so no "?" is left;
 `--ext` serves the console's own Nintendo extension font, dumped by the player, for exact icons.
 
+**Redrawn for the controller in use (27/12/2026).** The game names a face button by its place (the diamond with one
+filled), so on an Xbox pad its A, "the right one", is the button marked B. The default layout now keeps every button in
+its place on any controller, and the icons take the controller's labels (`runtime/ui/glyphs/`):
+
+- *Pictures.* Most icons are textures of the layouts, `layout/sys_padicon.narc` above all: `icon_*` (a letter), `nx_*`
+  (the diamond), `red_icon_*`, the sticks with arrows, "L + R", "- / +", and the controller of the Controls guide. An
+  upload has no name, so `tools/analysis/button_icons.py` lists the 100 of them by the hash of their texels; both
+  versions of the game have the same ones. They are drawn again at the upload, and uploaded again when the device or the
+  bindings change.
+- *Texts.* The function above runs when a text is laid out, not each frame (16 calls in a 40 s run), from two places:
+  basic+0x11c8754 and +0x11cc8b8 in 327680, +0x11541d4 and +0x1158338 in the base game, where it is basic+0x1155b60. The
+  glyph cache keeps a bitmap by its code point, so each set of icons gets code points of its own (U+E200 on) and
+  `ScalableFontEngine`'s answers for them are the original icon's, with the bitmap drawn over. A text already on screen
+  when the device changes keeps its icons until the game writes it again.
+
 ### Colour textures in shadow slots (15/12/2026)
 
 The match's lighting program (four variants of one fragment program) filters two shadow arrays with four-tap PCF. On

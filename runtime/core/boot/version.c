@@ -22,6 +22,7 @@ static const RtVersion versions[] = {
         .sdk_last_index = 0x2d5,
         .inits = {{"main", 7}, {"basic", 197}, {"sdk", 91}},
         .ro_module = "basic",
+        .button_code_fn = 0x1155b60,
     },
     {
         .number = 327680,
@@ -34,6 +35,7 @@ static const RtVersion versions[] = {
         .sdk_last_index = 0x2d5,
         .inits = {{"main", 7}, {"basic", 197}, {"sdk", 91}},
         .ro_module = "basic",
+        .button_code_fn = 0x11ca0e0,   // docs/research.md, "The button icons"; the base game's by its first and last words
     },
 };
 
@@ -55,9 +57,12 @@ const char *rt_version_name(void) {
     return "unknown";
 }
 
-uint64_t rt_main_addr(uint64_t off) {
+static uint64_t module_addr(const char *name, uint64_t off) {
     if (!off) return 0;
     for (int i = 0; i < ldr_count(); i++)
-        if (!strcmp(ldr_module(i)->name, "main")) return ldr_module(i)->base + off;
-    rt_fatal("version: main is not loaded");
+        if (!strcmp(ldr_module(i)->name, name)) return ldr_module(i)->base + off;
+    rt_fatal("version: %s is not loaded", name);
 }
+
+uint64_t rt_main_addr(uint64_t off) { return module_addr("main", off); }
+uint64_t rt_engine_addr(uint64_t off) { return module_addr(rt_version()->ro_module, off); }

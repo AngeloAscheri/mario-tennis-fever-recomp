@@ -39,7 +39,6 @@ static SDL_Gamepad *pad;
 static uint64_t next_scan;
 static int pad_rumble;               // the open gamepad has rumble motors
 static volatile int32_t pad_labels[4];  // ... and the labels of its south, east, west, north buttons (PAD_LABEL_*), any thread
-static int pad_east_a;               // ... and labels its east face button A (Nintendo layout under MTF_PAD_LAYOUT=auto)
 static int pad_layout = -1;          // PAD_LAYOUT_* in effect for the open gamepad, -1 to pick again; live (cfg_version)
 static unsigned pad_layout_seen;
 static volatile int32_t pad_dz_shown = -1;       // the open gamepad's default left dead zone in tenths of a %, for the menu (any thread), -1 none
@@ -80,7 +79,7 @@ static void shake_pad_lost(int player) {
 typedef struct {
     uint64_t generation;      // controller ownership when this sample was read
     uint8_t on;               // a connected gamepad plays this slot
-    uint8_t rumble, east_a;   // it has motors; its east face button is labelled A
+    uint8_t rumble;   // it has motors
     uint8_t guide, touch;     // its Guide and touchpad buttons
     uint8_t pd[PAD_COUNT];    // gamepad_physical
     int16_t ax[4];            // SDL's left x, y and right x, y
@@ -231,7 +230,7 @@ static void stick(int16_t x, int16_t y, float d, int32_t out[2]) {
 // Players 2-8 (input_poll_player): one gamepad each, given in connection order to the first player without one; player
 // 1's is `pad`. A player keeps the slot while the gamepad stays connected. Under lock.
 static SDL_Gamepad *extra[INPUT_MAX_PLAYERS];   // [0] unused
-static int extra_rumble[INPUT_MAX_PLAYERS], extra_east_a[INPUT_MAX_PLAYERS];
+static int extra_rumble[INPUT_MAX_PLAYERS];
 
 static int pad_is_open(SDL_JoystickID id) {
     if (pad && SDL_GetGamepadID(pad) == id) return 1;
@@ -371,7 +370,6 @@ static void pad_lost(void) {
 static void extra_adopt(int p) {
     SDL_Gamepad *g = extra[p];
     extra_rumble[p] = SDL_GetBooleanProperty(SDL_GetGamepadProperties(g), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
-    extra_east_a[p] = SDL_GetGamepadButtonLabel(g, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
 }
 
 // Close the gamepads that went away and open the new ones (player 1 first, then the first free player); logs each change.
@@ -413,7 +411,7 @@ static void scan_pads(void) {
 // Player 1's new gamepad: its rumble, button labels and layout.
 static void pad_adopt(void) {
     pad_rumble = SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
-    pad_east_a = SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
+    int east_a = SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
     for (int i = 0; i < 4; i++) {
         SDL_GamepadButtonLabel lb = SDL_GetGamepadButtonLabel(pad, pad_sdl[PAD_SOUTH + i]);
         plat_xchg32(&pad_labels[i], lb == SDL_GAMEPAD_BUTTON_LABEL_A          ? PAD_LABEL_A
@@ -431,7 +429,7 @@ static void pad_adopt(void) {
     raw_ids(SDL_GetGamepadID(pad), &rv, &rp);
     rt_log("input: gamepad \"%s\" %04x:%04x%s (%s, %s, east button %s)", SDL_GetGamepadName(pad), rv, rp,
            steam_virtual(pad) ? " Steam Input" : "", pad_rumble ? "rumble" : "no rumble",
-           has_motion(pad) ? "gyro and accelerometer" : "no motion sensors", pad_east_a ? "labelled A" : "not labelled A");
+           has_motion(pad) ? "gyro and accelerometer" : "no motion sensors", east_a ? "labelled A" : "not labelled A");
     const char *set = cfg_get("MTF_STICK_DEADZONE");
     plat_xchg32(&pad_dz_shown, (int32_t)lroundf(dead_zone_for(pad, 0) * 1000));
     rt_log("input: stick dead zones %.1f %% left, %.1f %% right (%s)", dead_zone_for(pad, 0) * 100,
@@ -506,18 +504,15 @@ static void pad_p2_follow(void) {
     }
 }
 
-// glock held: the layout of player 1's gamepad (east_a: its east button is labelled A), picked again when a setting
-// or the gamepad changed; logs each change. east_a is compared too: the sample a poll holds can still be the gamepad
-// before when it finds the reset.
-static int pad_layout_get(int east_a) {
-    static int east_seen = -1;
+// glock held: the layout of player 1's gamepad, picked again when a setting or the gamepad changed; logs each change.
+static int pad_layout_get(void) {
     unsigned ver = cfg_version();
     if (plat_xchg32(&pad_layout_reset, 0)) pad_layout = -1;
-    if (pad_layout >= 0 && ver == pad_layout_seen && east_a == east_seen) return pad_layout;
-    pad_layout_seen = ver, east_seen = east_a;
+    if (pad_layout >= 0 && ver == pad_layout_seen) return pad_layout;
+    pad_layout_seen = ver;
     int was = pad_layout;
     const char *set = cfg_value("MTF_PAD_LAYOUT");
-    pad_layout = input_pad_layout_pick(set, east_a);
+    pad_layout = input_pad_layout_pick(set);
     if (pad_layout != was)
         rt_log("input: gamepad layout %s (pad_layout = %s)", pad_layout == PAD_LAYOUT_XBOX ? "xbox" : "nintendo", set);
     plat_xchg32(&pad_layout_shown, pad_layout);
@@ -710,7 +705,6 @@ static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
         PadSnap *s = &out[p];
         s->on = 1;
         s->rumble = (uint8_t)((p ? extra_rumble[p] : pad_rumble) != 0);
-        s->east_a = (uint8_t)((p ? extra_east_a[p] : pad_east_a) != 0);
         gamepad_physical(g, s->pd);
         s->guide = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_GUIDE);
         s->touch = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD);
@@ -849,7 +843,7 @@ static int pad_physical(uint8_t pd[PAD_COUNT]) {
 static int pad_read(uint64_t *b, int32_t sl[2], int32_t sr[2]) {
     pads_update();
     if (!pad || !SDL_GamepadConnected(pad)) return 0;
-    gamepad_read(pad, 0, pad_layout_get(pad_east_a), b, sl, sr);
+    gamepad_read(pad, 0, pad_layout_get(), b, sl, sr);
     return 1;
 }
 
@@ -865,7 +859,7 @@ static int pad0_read(int direct, const PadSnap *s, uint64_t *b, int32_t sl[2], i
         return 1;
     }
     if (!s->on) return 0;
-    snap_read(s, pad_layout_get(s->east_a), b, sl, sr);
+    snap_read(s, pad_layout_get(), b, sl, sr);
     if (guide) *guide = s->guide;
     if (touch) *touch = s->touch;
     return 1;
@@ -1122,9 +1116,9 @@ void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int
     plat_mutex_lock(&glock);
     if (direct) {
         if (extra[1] && SDL_GamepadConnected(extra[1]))
-            gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
+            gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT")), &b2, sl2, sr2);
     } else if (s.on) {
-        snap_read(&s, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), s.east_a), &b2, sl2, sr2);
+        snap_read(&s, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT")), &b2, sl2, sr2);
     }
     plat_mutex_unlock(&glock);
     if (direct) plat_mutex_unlock(&lock);
@@ -1169,9 +1163,9 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
             pads_update();
             SDL_Gamepad *g = extra[player];
             if (g && SDL_GamepadConnected(g))
-                gamepad_read(g, player, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
+                gamepad_read(g, player, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT")), &b, sl, sr);
         } else if (s.on) {
-            snap_read(&s, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT"), s.east_a), &b, sl, sr);
+            snap_read(&s, input_pad_layout_pick(cfg_value("MTF_PAD_LAYOUT")), &b, sl, sr);
         }
         generation = direct ? shake_generation(player) : s.generation;
         plat_mutex_unlock(&glock);

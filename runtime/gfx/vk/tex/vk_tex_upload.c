@@ -181,16 +181,30 @@ int tracing(uint64_t addr) {
     return trace_addr && addr == trace_addr && plat_inc32(&traced) <= 64;
 }
 
-// The button icon sheet (ui/glyphs/glyphs.c): its texture object and the icons it was drawn with. When they change it is
-// uploaded again, redrawn, at the next present (vk_backend.c, the game thread, after the queued replays). Waiting for its next storage check was not enough: after the first
-// upload the binding memos never check it again while its pages stay clean (gl4, gl5, 06/11/2026).
-static uint64_t g_glyph_addr;
-static int g_glyph_known;
+// The button icons (ui/glyphs/glyphs.c): the addresses of the textures found to be one, and the icons they were drawn
+// with. When those change they are uploaded again, redrawn, at the next present (vk_backend.c, the game thread, after the
+// queued replays). Waiting for their next storage check was not enough: after the first upload the binding memos never
+// check it again while its pages stay clean (gl4, gl5, 06/11/2026). A storage used again for another texture stays on the
+// list: its upload finds no icon and is the same as before.
+enum { GLYPH_ADDRS = 256 };
+static uint64_t g_glyph_addr[GLYPH_ADDRS];
+static volatile int32_t g_glyph_n;
 static uint32_t g_glyph_gen;
 static void upload(Tex *e);
 
+// Under the texture lock or from an upload's own thread (the prefetch): the list only grows
+static void glyph_note(uint64_t addr) {
+    static PlatMutex m = PLAT_MUTEX_INIT;
+    plat_mutex_lock(&m);
+    int n = g_glyph_n, i = 0;
+    if (!n) g_glyph_gen = glyphs_generation();
+    while (i < n && g_glyph_addr[i] != addr) i++;
+    if (i == n && n < GLYPH_ADDRS) g_glyph_addr[n] = addr, __atomic_store_n(&g_glyph_n, n + 1, __ATOMIC_RELEASE);
+    plat_mutex_unlock(&m);
+}
+
 int vk_glyphs_due(void) {
-    if (!__atomic_load_n(&g_glyph_known, __ATOMIC_ACQUIRE)) return 0;
+    if (!__atomic_load_n(&g_glyph_n, __ATOMIC_ACQUIRE)) return 0;
     static uint64_t last_ns;
     uint64_t now = plat_now_ns();
     if (now - last_ns < 100000000ull) return 0;   // ten times a second: a device switch shows within a few frames
@@ -198,13 +212,15 @@ int vk_glyphs_due(void) {
     return glyphs_generation() != g_glyph_gen;
 }
 
-// Every live entry at the sheet's address: the game samples it through more than one (another view of the same
-// storage); uploading the one entry_of found again changed nothing on screen (gl6, 06/11/2026).
+// Every live entry at each address: the game samples one through more than one (another view of the same storage);
+// uploading the one entry_of found again changed nothing on screen (gl6, 06/11/2026).
 void vk_glyphs_redo(void) {
     lock();
     g_glyph_gen = glyphs_generation();
-    for (Tex *e = entries_at(g_glyph_addr); e; e = e->next_at)
-        if (e->uploaded && !e->released && e->pub.mirrored && !e->pub.gpu_owned) upload(e);
+    int n = __atomic_load_n(&g_glyph_n, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < n; i++)
+        for (Tex *e = entries_at(g_glyph_addr[i]); e; e = e->next_at)
+            if (e->uploaded && !e->released && e->pub.mirrored && !e->pub.gpu_owned) upload(e);
     unlock();
 }
 
@@ -387,11 +403,8 @@ static void upload_(Tex *e) {
                 rg[k].bufferRowLength = w, rg[k].bufferImageHeight = h;
             } else {
                 rg[k].bufferRowLength = rb / (uint32_t)bpb * (uint32_t)bw, rg[k].bufferImageHeight = rows * (uint32_t)bh;
-                if (lv == 0 && ly == 0 && sl == 1 && glyphs_apply(e->pub.addr, d->format, w, h, dst, rb)) {
-                    g_glyph_addr = e->pub.addr;   // the button icon sheet (vk_glyphs_due)
-                    g_glyph_gen = glyphs_generation();
-                    __atomic_store_n(&g_glyph_known, 1, __ATOMIC_RELEASE);
-                }
+                if (lv == 0 && ly == 0 && sl == 1 && glyphs_apply(e->pub.addr, d->format, w, h, dst, rb))
+                    glyph_note(e->pub.addr);   // a button icon (vk_glyphs_due)
             }
             free(tmp);
         }

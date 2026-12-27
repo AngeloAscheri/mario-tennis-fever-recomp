@@ -26,8 +26,10 @@ typedef struct {
     // loader maps and links it at boot with the others, but its DT_INIT runs when the game loads it (ov_mtf.c)
     const char *ro_module;
     const char *nvn_module;    // mtf-recomp: the module nvn_ret is an offset of; NULL: main
+    uint64_t button_code_fn;   // mtf-recomp, engine offset: a text's button and style -> code point (ui/glyphs/glyph_text.c)
 } RtVersion;
 
 const RtVersion *rt_version(void);                 // the row of the game code in use; fatal for a version not listed
 const char *rt_version_name(void);                // its display name for the menus, "unknown" when not listed
 uint64_t rt_main_addr(uint64_t main_offset);       // main's base + offset, 0 for an offset of 0
+uint64_t rt_engine_addr(uint64_t offset);          // the same for the engine (ro_module)

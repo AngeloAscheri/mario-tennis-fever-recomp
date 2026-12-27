@@ -68,7 +68,6 @@ void InputMap::Pads() {
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     for (int i = 0; ids && i < n && i < kPads; i++) {
         pads_[i] = SDL_OpenGamepad(ids[i]);
-        east_a_[i] = pads_[i] && SDL_GetGamepadButtonLabel(pads_[i], SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
     }
     SDL_free(ids);
 }
@@ -152,7 +151,7 @@ kit::Input InputMap::Take(bool typing) {
         SDL_Gamepad *g = pads_[i];
         if (!g) continue;
         in.pad_present = true;
-        const bool nintendo = input_pad_layout_pick(setting, east_a_[i]) == PAD_LAYOUT_NINTENDO;
+        const bool nintendo = input_pad_layout_pick(setting) == PAD_LAYOUT_NINTENDO;
         nintendo_[i] = nintendo;
         const uint32_t before = held;
         const auto on = [g](SDL_GamepadButton b) { return SDL_GetGamepadButton(g, b); };

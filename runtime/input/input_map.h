@@ -84,9 +84,10 @@ int input_map_bind(const char *button, const char *list);
 // Applies the MTF_BIND_<action> settings (cfg_get) over the defaults: at start, and again when one of them changes.
 void input_map_configure(void);
 
-// The layout for a MTF_PAD_LAYOUT value: "nintendo" or "xbox" (any case); anything else ("auto", NULL) picks Nintendo
-// when the pad's east button is labelled A (a Switch Pro Controller, a GuliKit) and Xbox otherwise.
-int input_pad_layout_pick(const char *setting, int east_labelled_a);
+// The layout for a MTF_PAD_LAYOUT value: "xbox" (any case), or Nintendo for anything else (NULL, and "auto", which
+// picked by the pad's labels until 27/12/2026). The game names its buttons by their place (its icons mark one of a diamond
+// of four, the serve is the right one), so they keep it on every pad and the icons show its labels (ui/glyphs/glyphs.c).
+int input_pad_layout_pick(const char *setting);
 // down[pad] != 0 for the gamepad inputs held. Returns the Switch button bits (0..15) the layout's pad table presses,
 // and the host's (INPUT_HOST_BITS), which the caller takes out before the game sees them.
 uint64_t input_map_pad_buttons(const uint8_t down[PAD_COUNT], int layout);
