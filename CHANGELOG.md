@@ -3,6 +3,46 @@
 Each version's section is the body of its GitHub release (`tools/build/notes.py`, with
 `docs/project/release-template.md`): a summary paragraph, `### Changes`, `### Tested` and optionally `### Known issues`.
 
+## 0.4.5
+
+The buttons on screen are the ones in your hands: the game's icons follow the controller or keyboard in use.
+
+### Changes
+
+- The game's button icons, in its pictures and in its texts, show the labels of the controller in use (Xbox,
+  PlayStation, Nintendo) or the keys of the keyboard. They follow your bindings and change when you change device; a
+  text already on screen changes the next time the game writes it.
+- Every controller keeps the game's buttons in their place: the serve is the right button of the four, whatever its
+  letter. Before, A/B and X/Y were swapped on a controller without Nintendo labels. The Xbox layout can still be chosen
+  in the settings.
+- The fireballs of the Fire Bar racket are drawn; they were flat orange discs. Other effects may gain from the same fix.
+
+### Tested
+
+- The AppImage built as the release workflow builds it (Steam Runtime sysroot, glibc 2.31), unpacked and run as
+  RecompLauncher runs it, on Fedora 45 with an RX 6700 XT (RADV), once for each version from a fresh folder and with no
+  save:
+  - update 327680: Easy Setup in 146 s; free matches for 6 minutes at 58.8-60.0 fps, but for one minute at 49.6 while
+    other programs took most of the processor; no fatal error and no program without SPIR-V.
+  - the base game: Easy Setup in 141 s; the tutorial and free matches for 6 minutes at 59.6-60.0 fps, no fatal error
+    and no program without SPIR-V.
+- From a development build, on update 327680: the modes below, with a script playing and its score helped along, no
+  stop: all of Popurrí's (the Spanish menu's name) special matches and score challenges, a doubles match with four
+  simulated controllers, the Flower Cup won, the Star Cup up to its final, the doubles Mushroom Cup's first two
+  matches and the second tower's first two levels. The racket's fireballs were compared on the same captured frame
+  before and after the fix.
+- The icons were checked with simulated controllers and the keyboard, not with a real controller through Steam.
+- `uv run pytest -q` (299 tests), the content guard and the runtime built with `--werror`.
+
+### Known issues
+
+- After an update, the setup has to prepare the shaders again for the racket's fix: press **Set up** if it does not
+  start by itself.
+- Story mode was played up to its first match, in the first class; the later classes have not been played. Neither have
+  the last tower, the second one past its second level, or the end of the Star Cup and of a doubles cup.
+- Not measured on a Steam Deck: if it is slow there, please open an issue with `logs/mtf.log`.
+- A report of an RX 9070 XT at 100 % load is still open.
+
 ## 0.4.4
 
 Lighter on the GPU, which should help a Steam Deck most: the internal resolution setting works, and shadows cost a third
