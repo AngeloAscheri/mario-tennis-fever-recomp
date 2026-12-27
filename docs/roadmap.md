@@ -130,10 +130,11 @@ The open work, in order. Each item becomes one or more issues; the issue says wh
       class's last two stickers, then levels E to A), the other cups and towers.
       27/12/2026: the Flower Cup won, the Star Cup up to its final against Bowser (played, not won); Popurrí's special
       matches (galactic, Wonder, racket factory, pinball, forest, ring shot) and its score challenges (rings for two and
-      four, Piranha Plants, Pasabolas); a doubles match with four controllers on one PC; the second tower's first two
+      four, Piranha Plants, Pasabolas); a doubles match with four controllers on one PC; the doubles Mushroom Cup's first
+      two matches; the second tower's first two
       levels. One failure found, fixed: the Fire Bar racket's flames were not drawn
-      ([research.md](research.md#attribute-components-a-program-does-not-write-27122026)). Not reached: the doubles cups,
-      the rest of the second tower and the third.
+      ([research.md](research.md#attribute-components-a-program-does-not-write-27122026)). Not reached: the end of a
+      doubles cup, the rest of the second tower and the third.
 - [x] Reflections were black everywhere (22/12/2026): the reflection cubes are 2D arrays the runtime could not read as
       cubes. See [research.md](research.md), "Reflection probes".
 - [x] The GPU ran hotter than the game needs on a discrete AMD card under Linux: its clock was held at the peak. It follows
